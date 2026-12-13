@@ -1,0 +1,48 @@
+{
+  "name": "Local Model Library",
+  "plugin": "Local Model Library/Local_Model_Library_any_any.py",
+  "var": "PAGE_HTML",
+  "version": "1.5.0",
+  "js": "lml_mock.js",
+  "shots": [
+    {
+      "out": "Local Model Library/branding/howto-1-first-run.png",
+      "theme": "dark",
+      "title": "First run: tell it where your models live",
+      "pre": "window.LML_EMPTY=true;",
+      "callouts": [
+        {"sel": ".wcard:nth-child(1)", "n": 1, "text": "Paste or browse to the folders where you keep your models (fastest)."},
+        {"sel": ".wcard:nth-child(2)", "n": 2, "text": "Or scan every drive. Windows, program and game folders are skipped."},
+        {"sel": ".welcome .note", "n": 3, "text": "The first scan takes from seconds to half an hour. After that, Refresh only re-reads folders that changed."}
+      ]
+    },
+    {
+      "out": "Local Model Library/branding/howto-2-browse-and-add.png",
+      "theme": "dark",
+      "title": "Find a model and put it on the plate",
+      "setup": "for(const id of [2,6,10]) document.querySelector('.card[data-id=\"'+id+'\"]').click();",
+      "callouts": [
+        {"sel": "#tree", "n": 1, "text": "Pick a folder. Zip downloads show up as folders too."},
+        {"sel": ".search", "n": 2, "text": "Search file and folder names."},
+        {"sel": "#chips", "n": 3, "text": "Filter by type. Previews are coloured: STL teal, STEP blue, OBJ amber, 3MF purple."},
+        {"sel": ".card[data-id=\"2\"]", "n": 4, "text": "Click cards to select them. Double-click one to add it straight away."},
+        {"sel": ".card[data-id=\"1\"] .star", "n": 5, "text": "Star your favourites, or open the file in Explorer with the folder button.", "pad": 2},
+        {"sel": "#loadSel", "n": 6, "text": "Add the whole selection to the plate in one click."}
+      ]
+    },
+    {
+      "out": "Local Model Library/branding/howto-3-settings.png",
+      "theme": "light",
+      "height": 940,
+      "title": "Settings (works in OrcaSlicer's light and dark themes)",
+      "setup": "document.getElementById('openSettings').click();",
+      "callouts": [
+        {"sel": "#rootsField", "n": 1, "text": "Add or remove model folders, or switch to Whole PC."},
+        {"sel": "#excludes", "n": 2, "text": "Folders to skip, one per line."},
+        {"sel": "label:has(#scanZips)", "n": 3, "text": "Look inside zip downloads and skip system and program folders."},
+        {"sel": "#stepMax", "n": 4, "text": "STEP preview size limit and automatic refresh."},
+        {"sel": "#saveSettings", "n": 5, "text": "Save. Full rescan re-reads everything; Refresh only re-reads changed folders."}
+      ]
+    }
+  ]
+}
