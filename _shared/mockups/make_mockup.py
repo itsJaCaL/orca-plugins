@@ -61,7 +61,8 @@ window.__callouts=function(list){
 def build(scn_path):
     scn = json.load(open(scn_path, encoding="utf-8"))
     base = os.path.dirname(os.path.abspath(scn_path))
-    raw = page_html(os.path.join(ROOT, scn["plugin"]), scn["var"])
+    url = scn.get("url")  # live page from a preview server instead of the .py constant
+    raw = "" if url else page_html(os.path.join(ROOT, scn["plugin"]), scn["var"])
     py = os.path.join(ROOT, scn["plugin"])
     try:
         ver = scn.get("version") or page_html(py, "VERSION")
@@ -72,13 +73,19 @@ def build(scn_path):
     for k, v in scn.get("replace", {}).items():
         raw = raw.replace(k, page_html(py, v["var"]) if isinstance(v, dict) else v)
     mock_js = (open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "helpers.js"), encoding="utf-8").read()
-               + "\n{\n" + open(os.path.join(base, scn["js"]), encoding="utf-8").read() + "\n}")
+               + "\n{\n" + (open(os.path.join(base, scn["js"]), encoding="utf-8").read() if scn.get("js") else "") + "\n}")
     tmp = tempfile.mkdtemp(prefix="mockup_")
     for shot in scn["shots"]:
         w, h = shot.get("width", 1366), shot.get("height", 768)
         theme = shot.get("theme", "dark")
-        doc = raw
-        head_inject = STUB + CALLOUT_JS + "<script>\n" + mock_js + "\n" + shot.get("pre", "") + "\n</script>"
+        if url:
+            import urllib.request
+            u = url.rstrip("/") + shot.get("path", "/")
+            doc = urllib.request.urlopen(u).read().decode("utf-8").replace("__VERSION__", ver)
+            head_inject = f'<base href="{url.rstrip("/")}/">' + CALLOUT_JS
+        else:
+            doc = raw
+            head_inject += "<script>\n" + mock_js + "\n" + shot.get("pre", "") + "\n</script>"
         i =doc.lower().find("<script")
         doc = doc[:i] + head_inject + doc[i:] if i >= 0 else doc + head_inject
         doc = doc.replace("<html", f'<html data-orca-theme="{theme}"', 1)
@@ -110,8 +117,9 @@ iframe{{display:block;border:0;width:{w}px;height:{h}px}}
         open(outer_p, "w", encoding="utf-8").write(outer)
         out = os.path.join(ROOT, shot["out"])
         os.makedirs(os.path.dirname(out), exist_ok=True)
-        r = subprocess.run([EDGE, "--headless=new", "--disable-gpu", "--hide-scrollbars",
-                        "--allow-file-access-from-files", f"--window-size={w},{h + legend_h}",
+        r = subprocess.run([EDGE, "--headless=new", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--hide-scrollbars",
+                        "--allow-file-access-from-files",
+                        *(["--disable-web-security", "--user-data-dir=" + os.path.join(tmp, "prof")] if url else []), f"--window-size={w},{h + legend_h}",
                         f"--virtual-time-budget={shot.get('budget', 8000)}",
                         f"--screenshot={out}", "file:///" + outer_p.replace(os.sep, "/")]
                        + (["--enable-logging=stderr", "--v=0"] if os.environ.get("MOCK_DEBUG") else []),

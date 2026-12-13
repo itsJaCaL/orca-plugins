@@ -1,0 +1,104 @@
+{
+ "name": "MagForge",
+ "plugin": "MagForge/MagForge_any_any.py",
+ "url": "http://localhost:8765",
+ "version": "1.1.0",
+ "shots": [
+  {
+   "out": "MagForge/branding/howto-1-find-holes.png",
+   "theme": "dark",
+   "wait": 2500,
+   "calloutDelay": 3500,
+   "budget": 20000,
+   "title": "Find the magnet holes and see what fits",
+   "setup": "document.getElementById('btnDetect').click();",
+   "callouts": [
+    {
+     "sel": "#printerLine",
+     "n": 1,
+     "text": "Your printer and filament, so clearances match your machine.",
+     "pos": "tr"
+    },
+    {
+     "sel": "#btnDetect",
+     "n": 2,
+     "text": "Find magnet holes searches every object on the plate."
+    },
+    {
+     "sel": "#detList",
+     "n": 3,
+     "text": "Each hole with the magnets that fit snug, fit loose or are too tight. Press Use on one."
+    },
+    {
+     "sel": "#viewWrap",
+     "n": 4,
+     "text": "The 3D view colours each hole: green snug, amber loose, red too tight.",
+     "pad": -6
+    },
+    {
+     "sel": "#tabs",
+     "n": 5,
+     "text": "Add / Edit to place new pockets, Library, Calibrate, and the BOM."
+    }
+   ]
+  },
+  {
+   "out": "MagForge/branding/howto-2-add-pocket.png",
+   "theme": "dark",
+   "wait": 2500,
+   "calloutDelay": 2500,
+   "budget": 20000,
+   "title": "Add a pocket where you want one",
+   "setup": "document.querySelector('#tabs [data-tab=add]').click(); document.querySelector('#fitSeg [data-fit=sealed]').click(); document.getElementById('optBox').open=true;",
+   "callouts": [
+    {
+     "sel": "#btnPickMag",
+     "n": 1,
+     "text": "Choose a magnet from 800+ standard sizes or your own."
+    },
+    {
+     "sel": "#fitSeg",
+     "n": 2,
+     "text": "Pick the fit: press-fit, glue, sealed (MagForge adds the pause) or side slot."
+    },
+    {
+     "sel": "#optBox",
+     "n": 3,
+     "text": "Options: shape, chamfer, crush ribs, glue channel, vents, patterns and polarity."
+    },
+    {
+     "sel": "#viewWrap",
+     "n": 4,
+     "text": "Click a face in the 3D view. A card then gives the exact steps to add the negative part in Orca.",
+     "pad": -6
+    }
+   ]
+  },
+  {
+   "out": "MagForge/branding/howto-3-bom-and-pauses.png",
+   "theme": "dark",
+   "wait": 2500,
+   "calloutDelay": 2500,
+   "budget": 20000,
+   "title": "Bill of materials and pauses",
+   "setup": "document.querySelector('#tabs [data-tab=bom]').click(); document.getElementById('bRefresh').click();",
+   "callouts": [
+    {
+     "sel": "#bTable",
+     "n": 1,
+     "text": "Every magnet you need and which pause it goes in."
+    },
+    {
+     "sel": "#bPauses",
+     "n": 2,
+     "text": "The print pauses right before the layer that covers each sealed magnet."
+    },
+    {
+     "sel": "#bCsv",
+     "n": 3,
+     "text": "Export it as CSV or text, or keep it as G-code comments."
+    }
+   ]
+  }
+ ]
+}

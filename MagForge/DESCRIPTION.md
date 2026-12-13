@@ -1,5 +1,5 @@
 > **🧲 The magnet tool for OrcaSlicer**
-> Find the magnet holes in any model, see which magnets fit *your* printer, plan pockets, and let MagForge pause the print so magnets get sealed in.
+> Find the magnet holes in any model, see which magnets fit on *your* printer, plan the pockets, and let MagForge pause the print so you can seal the magnets in.
 
 ---
 
@@ -16,9 +16,15 @@
 ## 🚀 Getting Started
 
 1. Subscribe to the plugin, then in OrcaSlicer open **Plugins**, click **Refresh** and tick **Activate**.
-2. **Switch on the pause step (once):** Process settings → **Others** tab → **Add plugin** under Slicing Pipeline → **MagForge pauses**, then save the process preset. Without it MagForge plans everything but no pauses reach your G-code; it reminds you until it's on.
+2. **Switch on the pause step (once):** Process settings → **Others** tab → **Add plugin** under Slicing Pipeline → **MagForge pauses**, then save the process preset. Without it, MagForge still plans everything, but no pauses reach your G-code. It keeps reminding you until it's on.
 3. Open the **MagForge** tab at the top of OrcaSlicer and press **Find magnet holes**.
-4. Press **Use** on a hole, or pick a magnet and click a face in **Add / Edit**. Slice and export as usual.
+4. Press **Use** on a hole, or pick a magnet and click a face in **Add / Edit**. Then slice and export as usual.
+
+![Find the magnet holes and see what fits](https://raw.githubusercontent.com/itsJaCaL/orca-plugins/main/MagForge/branding/howto-1-find-holes.png)
+
+![Add a pocket where you want one](https://raw.githubusercontent.com/itsJaCaL/orca-plugins/main/MagForge/branding/howto-2-add-pocket.png)
+
+![Bill of materials and pauses](https://raw.githubusercontent.com/itsJaCaL/orca-plugins/main/MagForge/branding/howto-3-bom-and-pauses.png)
 
 ## 🪄 Sealed voids are automatic
 
