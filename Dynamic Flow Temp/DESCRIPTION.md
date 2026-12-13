@@ -31,8 +31,6 @@ G1 X182.646 Y171.08 E1.02992
 
 **1. Open the Flow Temp tab** at the top of OrcaSlicer. It shows whether the plugin is on for your current process: click **Turn on for this process** (then save the process preset), or add it by hand:
 Process settings → **Others** tab → **Add plugin** under Slicing Pipeline → **Dynamic Flow Temp Adjuster**.
-![Screenshot-2026-11-12-161214.png](https://api.orcaslicer.com/api/v1/bundles/media/51a870a4-f7b9-4a15-bf1b-081d6861330c/content){align=center}
-![Screenshot-2026-11-12-161224.png](https://api.orcaslicer.com/api/v1/bundles/media/560d46e1-47f9-4bab-909f-f2ea9f12069d/content){align=center}
 
 **2. Set your limits** in the tab (see the table below), and add rows for your materials. Settings are shared by every process preset.
 

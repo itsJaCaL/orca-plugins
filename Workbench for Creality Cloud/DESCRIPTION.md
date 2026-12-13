@@ -30,24 +30,6 @@
 
 Commands go through Creality Cloud, the same way Creality's own app sends them. Works with Creality cloud printers and with Klipper printers connected through CrealityBridge.
 
-## 📸 Screenshots
-
-*Every printer in one tab, with Control on*
-
-![1-dashboard-control.png](https://api.orcaslicer.com/api/v1/bundles/media/5bb2a1b2-ec2b-46f0-87a5-bbb69cca2667/content){align=center}
-
-*Controls on each online printer*
-
-![2-control-cards.png](https://api.orcaslicer.com/api/v1/bundles/media/5dabc6ae-a479-4a66-b821-2663dcccf6b0/content){align=center}
-
-*Click a printer for the details window*
-
-![3-printer-details.png](https://api.orcaslicer.com/api/v1/bundles/media/5c1b41fa-2bde-4cdc-a8a1-82e2edb7d2b1/content){align=center}
-
-*CFS slots and the files on the printer*
-
-![4-cfs-and-files.webp](https://api.orcaslicer.com/api/v1/bundles/media/5e489a48-5657-4453-a868-f07787dba3e7/content){align=center}
-
 ## 🚀 Getting Started
 
 1. Subscribe to the plugin, then in OrcaSlicer open **Plugins**, click **Refresh** and tick **Activate**.
