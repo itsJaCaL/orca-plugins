@@ -61,7 +61,7 @@ MESH_THUMB_EXTS = (".stl", ".obj", ".3mf", ".ply", ".amf", ".step", ".stp")
 ZIP_SEP = "::"  # path of a model inside a zip: C:\x\pack.zip::folder/part.stl
 
 MAX_THUMB_TRIS = 120000        # triangles sent to the page for a thumbnail render
-STEP_READER = 8              # bump when the STEP reader changes (redoes STEP previews once)
+STEP_READER = 9              # bump when the STEP reader changes (redoes STEP previews once)
 THUMB_RENDERER = 3             # bump when the preview renderer changes
 MAX_MEM_BYTES = 200 * 1024**2  # biggest file we read fully into memory (zip members, OBJ, ASCII STL)
 MAX_IMG_BYTES = 6 * 1024**2
@@ -1010,6 +1010,7 @@ def _amf_mesh(fh):
 # ---- STEP previews (B-rep faces skinned in plain Python; see dev/step_mesh.py) ----
 STEP_SEG = 40            # segments for a full circle
 MAX_LOOP_PTS = 1500      # loops longer than this are thinned before filling
+FLAT_MAX_PTS = 600       # points per flat face at most (filling cost grows fast)
 
 _ENT = re.compile(rb"#(\d+)\s*=\s*([A-Z0-9_]*)\s*(\(.*?\))\s*;\s*(?=#\d|ENDSEC)", re.S)
 _WANT = {b"CARTESIAN_POINT", b"DIRECTION", b"AXIS2_PLACEMENT_3D", b"LINE", b"CIRCLE", b"ELLIPSE",
@@ -1354,10 +1355,16 @@ class _Step:
                 group_items.setdefault(find(i), []).extend(x for x in self.args(i)[1] if isinstance(x, int))
         children = {}                              # group -> [(child group, matrix)]
         is_child = set()
+        # most exporters write (child, parent), SolidWorks writes (parent, child):
+        # the side with fewer distinct reps is the assemblies (parents)
+        flip = len({find(p[0]) for p in self.placements}) < len({find(p[1]) for p in self.placements})
         for child, par, tr in self.placements:
             try:
                 ta = self.args(tr)
-                m = _compose(self._matrix(ta[3]), _invert(self._matrix(ta[2])))
+                i1, i2 = (ta[3], ta[2]) if flip else (ta[2], ta[3])
+                if flip:
+                    child, par = par, child
+                m = _compose(self._matrix(i2), _invert(self._matrix(i1)))
             except (TypeError, IndexError, ValueError, KeyError):
                 continue
             children.setdefault(find(par), []).append((find(child), m))
@@ -1557,6 +1564,10 @@ def _fill_once(pts2, outer_idx, holes_idx):
 # ---- face skinning -----------------------------------------------------------
 def _skin_flat(loops3, normal_hint=None):
     """Fill loops lying (roughly) on one plane."""
+    total = sum(len(l) for l in loops3)
+    if total > FLAT_MAX_PTS:      # filling slows down fast with long outlines: thin them
+        k = FLAT_MAX_PTS / total
+        loops3 = [l if len(l) * k < 3 else [l[int(i / k)] for i in range(int(len(l) * k))] for l in loops3]
     outer = loops3[0]
     if normal_hint is None:
         n = [0.0, 0.0, 0.0]
@@ -1837,20 +1848,20 @@ class _BSurf:
 
     def invert(self, pts, grid):
         """(u, v) of each point: nearest grid sample, then a few Newton steps."""
-        G = len(grid) - 1
+        Gu, Gv = len(grid) - 1, len(grid[0]) - 1
         out = []
         du, dv = (self.u1 - self.u0), (self.v1 - self.v0)
         hu, hv = du * 1e-4, dv * 1e-4
         for p in pts:
             best, bi, bj = 1e300, 0, 0
-            for i in range(G + 1):
+            for i in range(Gu + 1):
                 row = grid[i]
-                for j in range(G + 1):
+                for j in range(Gv + 1):
                     c = row[j]
                     dd = (c[0] - p[0]) ** 2 + (c[1] - p[1]) ** 2 + (c[2] - p[2]) ** 2
                     if dd < best:
                         best, bi, bj = dd, i, j
-            u, v = self.u0 + du * bi / G, self.v0 + dv * bj / G
+            u, v = self.u0 + du * bi / Gu, self.v0 + dv * bj / Gv
             for _ in range(4):
                 S = self.at(u, v)
                 Su = _mul(_sub(self.at(min(u + hu, self.u1), v), S), 1 / hu)
@@ -1869,20 +1880,29 @@ class _BSurf:
 
 BSPLINE_INV_PTS = 160      # loop points looked up per B-spline face (more are thinned)
 BSPLINE_GRID = 12
+BSPLINE_GRID_CELLS = 6000  # lookup grid points per face at most
+BSPLINE_GRID_MAX = 800    # lookup grid cap each way (long thread ribbons)
 
 
 def _skin_bspline(loops3, st, sid, seg_len):
     S = _BSurf(st, sid)
-    G = BSPLINE_GRID
-    grid = [[S.at(S.u0 + (S.u1 - S.u0) * i / G, S.v0 + (S.v1 - S.v0) * j / G) for j in range(G + 1)]
-            for i in range(G + 1)]
+    # lookup grid: at least 12 each way, more for long surfaces (thread ribbons)
+    Gu = max(BSPLINE_GRID, min(BSPLINE_GRID_MAX, 2 * len(S.P)))
+    Gv = max(BSPLINE_GRID, min(BSPLINE_GRID_MAX, 2 * len(S.P[0])))
+    while Gu * Gv > BSPLINE_GRID_CELLS and max(Gu, Gv) > BSPLINE_GRID:     # keep the lookup quick
+        if Gu >= Gv:
+            Gu = max(BSPLINE_GRID, Gu * 3 // 4)
+        else:
+            Gv = max(BSPLINE_GRID, Gv * 3 // 4)
+    grid = [[S.at(S.u0 + (S.u1 - S.u0) * i / Gu, S.v0 + (S.v1 - S.v0) * j / Gv) for j in range(Gv + 1)]
+            for i in range(Gu + 1)]
     # how long the patch is each way -> how finely to split it
-    lu = max(sum(math.sqrt(_dot(_sub(grid[i + 1][j], grid[i][j]), _sub(grid[i + 1][j], grid[i][j]))) for i in range(G))
-             for j in (0, G // 2, G))
-    lv = max(sum(math.sqrt(_dot(_sub(grid[i][j + 1], grid[i][j]), _sub(grid[i][j + 1], grid[i][j]))) for j in range(G))
-             for i in (0, G // 2, G))
-    nu = max(1 if S.p == 1 else 2, min(24, int(lu / seg_len)))
-    nv = max(1 if S.q == 1 else 2, min(24, int(lv / seg_len)))
+    lu = max(sum(math.sqrt(_dot(_sub(grid[i + 1][j], grid[i][j]), _sub(grid[i + 1][j], grid[i][j]))) for i in range(Gu))
+             for j in (0, Gv // 2, Gv))
+    lv = max(sum(math.sqrt(_dot(_sub(grid[i][j + 1], grid[i][j]), _sub(grid[i][j + 1], grid[i][j]))) for j in range(Gv))
+             for i in (0, Gu // 2, Gu))
+    nu = max(1 if S.p == 1 else 2, min(max(24, len(S.P)), 400, int(lu / seg_len)))
+    nv = max(1 if S.q == 1 else 2, min(max(24, len(S.P[0])), 400, int(lv / seg_len)))
     params = []
     err, size = 0.0, max(lu, lv) or 1.0
     for loop in loops3:
@@ -1897,10 +1917,22 @@ def _skin_bspline(loops3, st, sid, seg_len):
         params.append(uv)
     if err > size * 0.05:
         raise ValueError("loop doesn't sit on the surface")   # caller fills it flat
+    if nv > nu:      # run the strips along the long way (rows are capped lower than columns)
+        params = [[(v, u) for u, v in uv] for uv in params]
+        return _strips(params, lambda a, b: S.at(b, a), ustep=(S.v1 - S.v0) / nv, vstep=(S.u1 - S.u0) / nu)
     return _strips(params, S.at, ustep=(S.u1 - S.u0) / nu, vstep=(S.v1 - S.v0) / nv)
 
 
-def mesh_from_step(data: bytes):
+def _tri_a2(t):
+    a, b, c = t
+    u, v = _sub(b, a), _sub(c, a)
+    n = _cross(u, v)
+    return _dot(n, n)
+
+
+def mesh_from_step(data: bytes, max_tris=None):
+    """(count, flat triangles in mm). With max_tris, only the biggest triangles
+    are kept, picked before parts used many times are copied into place."""
     st = _Step(data)
     seg_len = 2.0 / _unit_scale(data)              # split freeform faces about every 2 mm
     placed = st.face_instances()
@@ -1954,13 +1986,35 @@ def mesh_from_step(data: bytes):
                 ft = _skin_flat(loops)
         except (ValueError, ZeroDivisionError, IndexError, TypeError):
             continue
-        if mats:
-            for m in mats:
-                tris.extend((_apply(m, a), _apply(m, b), _apply(m, c)) for a, b, c in ft)
-        else:
-            tris.extend(ft)
+        if ft:
+            tris.append((ft, mats))
     if not tris and placed is not None:          # assembly tree we couldn't follow: show parts unplaced
         return _mesh_unplaced(st)
+    total = sum(len(ft) * (len(m) if m else 1) for ft, m in tris)
+    cut = -1.0
+    if max_tris and total > max_tris:
+        # area doesn't change when a part is moved into place, so pick the
+        # size cut-off first and only copy what passes it
+        sizes = sorted(((_tri_a2(t), len(m) if m else 1) for ft, m in tris for t in ft), reverse=True)
+        kept = 0
+        for a2, cnt in sizes:
+            kept += cnt
+            if kept >= max_tris:
+                cut = a2
+                break
+        del sizes
+    placed_tris = []
+    for ft, mats in tris:
+        if cut >= 0:
+            ft = [t for t in ft if _tri_a2(t) > cut]
+            if not ft:
+                continue
+        if mats:
+            for m in mats:
+                placed_tris.extend((_apply(m, a), _apply(m, b), _apply(m, c)) for a, b, c in ft)
+        else:
+            placed_tris.extend(ft)
+    tris = placed_tris
     k = _unit_scale(data)
     flat = [(a[0] * k, a[1] * k, a[2] * k, b[0] * k, b[1] * k, b[2] * k, c[0] * k, c[1] * k, c[2] * k)
             for a, b, c in tris]
@@ -2140,7 +2194,7 @@ class ThumbWorker:
                 limit_mb = self.lib.settings().get("step_max_mb", 40)
                 if limit_mb and size > limit_mb * 1024 ** 2:
                     raise ValueError("STEP too large for a preview")
-                n, tris = mesh_from_step(fh.read())
+                n, tris = mesh_from_step(fh.read(), MAX_THUMB_TRIS)
                 if len(tris) > MAX_THUMB_TRIS:
                     # keep the biggest triangles: tiny details go, big faces stay whole
                     def area2(t):
