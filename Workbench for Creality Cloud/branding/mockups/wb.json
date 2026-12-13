@@ -1,0 +1,25 @@
+{
+  "name": "Creality Cloud Workbench",
+  "plugin": "Workbench for Creality Cloud/Workbench_for_Creality_Cloud_any_any.py",
+  "var": "PAGE_HTML", "js": "wb_mock.js",
+  "shots": [
+    {"out": "Workbench for Creality Cloud/branding/howto-1-printers.png", "theme": "dark", "wait": 800, "pre": "window.WB_CONTROL=true;",
+     "title": "Every printer in one tab",
+     "callouts": [
+       {"sel": "#authBtn", "n": 1, "text": "Sign in with the same Creality Cloud account as the Creality app."},
+       {"sel": "#summary", "n": 2, "text": "Filter by Printing, Ready, Problem or Offline. 🎮 Control puts controls on every card."},
+       {"sel": ".card[data-dn=chris] .card-head", "n": 3, "text": "Each card shows state, temperatures, progress, time left and the CFS colours. Click it for details."},
+       {"sel": ".card[data-dn=chris] .ctl", "n": 4, "text": "Pause, resume, cancel, light, home, jog and your own macro buttons."},
+       {"sel": ".tabs", "n": 5, "text": "Send a sliced plate to many printers, or look back through your print history."}
+     ]},
+    {"out": "Workbench for Creality Cloud/branding/howto-2-send-to-many.png", "theme": "light", "wait": 800, "height": 840,
+     "title": "Send one plate to many printers (light theme)",
+     "setup": "document.querySelector('.tabs [data-tab=send]').click(); setTimeout(()=>{ document.getElementById('farmAll').click(); },300);",
+     "calloutDelay": 900,
+     "callouts": [
+       {"sel": "#plateSel", "n": 1, "text": "Pick a plate you sliced in OrcaSlicer (Find plates looks again)."},
+       {"sel": "#farmList", "n": 2, "text": "Tick the printers. Busy or offline ones can't be ticked, and a different model is flagged."},
+       {"sel": "#farmGo", "n": 3, "text": "Print. It's uploaded once and started on every printer you ticked, with CFS slots picked for you."}
+     ]}
+  ]
+}

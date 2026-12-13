@@ -9,7 +9,7 @@
 
 * **All your printers at a glance:** each card shows its state (Printing, Paused, Idle, Error, Offline), nozzle, bed and chamber temps, progress, layer and time left. It refreshes every 5 seconds while the tab is open.
 * **🔔 Orca pop-ups when a printer needs you:** when a print finishes, pauses or a printer reports an error, OrcaSlicer shows a pop-up like "Chris: print finished (Benchy.gcode)", even when you're on the Prepare tab. One pop-up per change, never for what printers were already doing when Orca started. When the tab isn't refreshing, Workbench checks once a minute.
-* **Filters for big setups:** All, Printing, Ready, Problem and Offline, with a count on each.
+* **Filters for big print farms:** All, Printing, Ready, Problem and Offline, with a count on each.
 * **🎮 Control mode:** puts controls on every online printer's card:
   * Pause / Resume.
   * Cancel (it asks first).
@@ -28,7 +28,7 @@
 * **Print history:** what you printed, on which printer, when, how long it took and whether it finished.
 * **Your account:** sign in through your browser with Google, Apple, Facebook, X or email, or with your email and password.
 
-Commands go through Creality Cloud the same way Creality's own app and Workbench send them. Works with Creality cloud printers and with Klipper printers connected through CrealityBridge.
+Commands go through Creality Cloud, the same way Creality's own app sends them. Works with Creality cloud printers and with Klipper printers connected through CrealityBridge.
 
 ## 📸 Screenshots
 
@@ -54,6 +54,10 @@ Commands go through Creality Cloud the same way Creality's own app and Workbench
 2. Open the new **Creality Cloud Workbench** tab at the top of OrcaSlicer.
 3. Click **Sign In** and use the same Creality Cloud account as the Creality app.
 4. Turn on **🎮 Control** to drive your printers, or click any printer for the details.
+
+![Every printer in one tab](https://raw.githubusercontent.com/itsJaCaL/orca-plugins/main/Workbench%20for%20Creality%20Cloud/branding/howto-1-printers.png)
+
+![Send one plate to many printers](https://raw.githubusercontent.com/itsJaCaL/orca-plugins/main/Workbench%20for%20Creality%20Cloud/branding/howto-2-send-to-many.png)
 
 ---
 
