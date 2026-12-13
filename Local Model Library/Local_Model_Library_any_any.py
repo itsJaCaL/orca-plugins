@@ -253,7 +253,7 @@ CREATE TABLE IF NOT EXISTS files(
     archive TEXT, member TEXT,
     cloud INTEGER DEFAULT 0,
     favorite INTEGER DEFAULT 0,
-    thumb INTEGER DEFAULT 0,          -- 0 unknown, 1 cached, -1 none available
+    thumb INTEGER DEFAULT 0,          -- 0 unknown, 1 3MF picture, 2 page-drawn preview, -1 none
     tris INTEGER, dx REAL, dy REAL, dz REAL,
     last_loaded REAL);
 CREATE INDEX IF NOT EXISTS ix_files_folder ON files(folder);
@@ -2177,7 +2177,9 @@ class ThumbWorker:
         if not row:
             return
         cache = self.lib.thumb_path(fid)
-        if row["thumb"] == 1 and cache.exists():
+        # 2 = drawn by the page; 1 = picture from a 3MF. Older page drawings were
+        # saved as 1 too: redraw those (smooth shading, colour per file type).
+        if (row["thumb"] == 2 or (row["thumb"] == 1 and row["ext"] == ".3mf")) and cache.exists():
             self.notify("thumb", {"id": fid, "url": _img_data_url(cache.read_bytes())})
             return
         if row["thumb"] == -1 or row["cloud"] or row["ext"] not in MESH_THUMB_EXTS:
@@ -2235,7 +2237,7 @@ class ThumbWorker:
             if not data.startswith(b"\x89PNG") or len(data) > MAX_IMG_BYTES:
                 return
             self.lib.thumb_path(fid).write_bytes(data)
-            self.lib.set_thumb(fid, 1)
+            self.lib.set_thumb(fid, 2)
         except (ValueError, OSError) as exc:
             _log(f"could not cache thumbnail {fid}: {exc!r}")
 
@@ -3227,13 +3229,18 @@ function onThumb(m){
 function pumpMesh(){
   if(meshBusy||!meshQ.length) return; meshBusy=true;
   setTimeout(()=>{ const m=meshQ.shift();
-    try{ const url=renderMesh(m.mesh,m.dims,m.tris); S.thumbs.set(m.id,url); const c=cardEl(m.id); if(c){ setImg(c,url); const mt=c.querySelectorAll(".cmeta")[1]; const it=S.byId.get(m.id); if(mt&&it) mt.textContent=[fmtBytes(it.size), Math.round(m.dims[0])+"\u00D7"+Math.round(m.dims[1])+"\u00D7"+Math.round(m.dims[2])+" mm"].join(" \u00B7 "); }
+    try{ const it0=S.byId.get(m.id); const url=renderMesh(m.mesh,m.dims,m.tris,it0&&it0.ext); S.thumbs.set(m.id,url); const c=cardEl(m.id); if(c){ setImg(c,url); const mt=c.querySelectorAll(".cmeta")[1]; const it=S.byId.get(m.id); if(mt&&it) mt.textContent=[fmtBytes(it.size), Math.round(m.dims[0])+"\u00D7"+Math.round(m.dims[1])+"\u00D7"+Math.round(m.dims[2])+" mm"].join(" \u00B7 "); }
       send({action:"thumb_png", id:m.id, png:url}); }
     catch(e){ console.error(e); }
     meshBusy=false; pumpMesh(); }, 0);
 }
-/* Flat-shaded isometric render of the sampled triangles (painter's algorithm). */
-function renderMesh(b64, dims, tris){
+/* Smooth-shaded isometric render of the sampled triangles, one colour per file type. */
+const TYPE_COL={ /* [dark, light] */
+  ".stl":[[40,110,105],[100,215,200]], ".step":[[40,80,140],[110,170,240]], ".stp":[[40,80,140],[110,170,240]],
+  ".obj":[[130,85,30],[240,180,90]], ".3mf":[[95,60,135],[190,150,240]],
+  ".ply":[[120,50,70],[235,130,150]], ".amf":[[80,110,40],[175,215,110]] };
+function renderMesh(b64, dims, tris, ext){
+  const [C0,C1]=TYPE_COL[ext]||TYPE_COL[".stl"];
   const bin=atob(b64), u8=new Uint8Array(bin.length);
   for(let i=0;i<bin.length;i++) u8[i]=bin.charCodeAt(i);
   const q=new Uint16Array(u8.buffer), n=(q.length/9)|0;
@@ -3258,16 +3265,31 @@ function renderMesh(b64, dims, tris){
   const bg=big.getContext("2d"), img=bg.createImageData(W2,H2), px=img.data;
   const zb=new Float32Array(W2*H2).fill(1e30);
   const L=[0.35,0.75,-0.55], ll=Math.hypot(...L); L[0]/=ll; L[1]/=ll; L[2]/=ll;
+  // Face normals (turned to face the viewer), then per-corner normals averaged
+  // over the faces that share that point and bend less than ~40 degrees, so
+  // curves look smooth but box edges stay sharp.
+  const fn=new Float32Array(n*3), share=new Map();
+  for(let t=0;t<n;t++){
+    const a=t*3,b=a+1,c=a+2;
+    const ux=sx[b]-sx[a], uy=sy[b]-sy[a], uz=dp[b]-dp[a], vx=sx[c]-sx[a], vy=sy[c]-sy[a], vz=dp[c]-dp[a];
+    let nx=uy*vz-uz*vy, ny=uz*vx-ux*vz, nz=ux*vy-uy*vx;
+    const nl=Math.hypot(nx,ny,nz)||1, sg=nz>0?-1:1; fn[a]=nx/nl*sg; fn[b]=ny/nl*sg; fn[c]=nz/nl*sg;
+    for(let k=0;k<3;k++){ const v=a+k, key=q[v*3]+","+q[v*3+1]+","+q[v*3+2];
+      let l=share.get(key); if(!l) share.set(key,l=[]); l.push(t); }
+  }
+  const vl=new Float32Array(n*3);
+  for(let t=0;t<n;t++){
+    const a=t*3;
+    for(let k=0;k<3;k++){ const v=a+k, l=share.get(q[v*3]+","+q[v*3+1]+","+q[v*3+2]);
+      let x=0,y=0,z=0;
+      for(const o of l){ const d=fn[a]*fn[o*3]+fn[a+1]*fn[o*3+1]+fn[a+2]*fn[o*3+2]; if(d>0.77){ x+=fn[o*3]; y+=fn[o*3+1]; z+=fn[o*3+2]; } }
+      const h=Math.hypot(x,y,z)||1; vl[v]=0.28+0.72*Math.abs((x*L[0]+y*L[1]+z*L[2])/h); }
+  }
   // a sampled mesh has gaps between the triangles it kept: grow each one a little
   const grow = (tris && tris>n) ? Math.min(2.5, 0.5*Math.sqrt(tris/n)) : 0;
   for(let t=0;t<n;t++){
     const a=t*3,b=a+1,c=a+2;
-    const ux=sx[b]-sx[a], uy=sy[b]-sy[a], uz=dp[b]-dp[a];
-    const vx=sx[c]-sx[a], vy=sy[c]-sy[a], vz=dp[c]-dp[a];
-    let nx=uy*vz-uz*vy, ny=uz*vx-ux*vz, nz=ux*vy-uy*vx;
-    const nl=Math.hypot(nx,ny,nz)||1; nx/=nl; ny/=nl; nz/=nl;
-    const lum=0.28+0.72*Math.abs(nx*L[0]+ny*L[1]+nz*L[2]);
-    const R=Math.round(40+60*lum), G=Math.round(110+105*lum), B=Math.round(105+95*lum);
+    const l0=vl[a], l1=vl[b], l2=vl[c];
     let X0=ox+sx[a]*s, Y0=oy-sy[a]*s, X1=ox+sx[b]*s, Y1=oy-sy[b]*s, X2=ox+sx[c]*s, Y2=oy-sy[c]*s;
     if(grow){ const cx=(X0+X1+X2)/3, cy=(Y0+Y1+Y2)/3;
       const gr=(x,y)=>{ const d=Math.hypot(x-cx,y-cy)||1; return [x+(x-cx)/d*grow, y+(y-cy)/d*grow]; };
@@ -3286,7 +3308,8 @@ function renderMesh(b64, dims, tris){
         const w2=1-w0-w1;
         if(w0<0||w1<0||w2<0) continue;
         const z=w0*D0+w1*D1+w2*D2, i=y*W2+x;
-        if(z<zb[i]){ zb[i]=z; const k=i*4; px[k]=R; px[k+1]=G; px[k+2]=B; px[k+3]=255; }
+        if(z<zb[i]){ zb[i]=z; const k=i*4, lum=w0*l0+w1*l1+w2*l2;
+          px[k]=C0[0]+(C1[0]-C0[0])*lum; px[k+1]=C0[1]+(C1[1]-C0[1])*lum; px[k+2]=C0[2]+(C1[2]-C0[2])*lum; px[k+3]=255; }
       }
     }
   }
