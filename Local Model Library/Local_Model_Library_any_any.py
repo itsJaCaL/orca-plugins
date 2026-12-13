@@ -61,7 +61,7 @@ MESH_THUMB_EXTS = (".stl", ".obj", ".3mf", ".ply", ".amf", ".step", ".stp")
 ZIP_SEP = "::"  # path of a model inside a zip: C:\x\pack.zip::folder/part.stl
 
 MAX_THUMB_TRIS = 120000        # triangles sent to the page for a thumbnail render
-STEP_READER = 3              # bump when the STEP reader changes (redoes STEP previews once)
+STEP_READER = 4              # bump when the STEP reader changes (redoes STEP previews once)
 THUMB_RENDERER = 3             # bump when the preview renderer changes
 MAX_MEM_BYTES = 200 * 1024**2  # biggest file we read fully into memory (zip members, OBJ, ASCII STL)
 MAX_IMG_BYTES = 6 * 1024**2
@@ -1534,12 +1534,21 @@ def _skin_revolved(loops3, o, x, y, z, radius_at):
     if len(params) == 2 and all(closes):
         (v1, v2) = (sum(v for _, v in params[0]) / len(params[0]), sum(v for _, v in params[1]) / len(params[1]))
         return _band(o, x, y, z, radius_at, v1, v2)
-    if any(closes):
-        return _skin_flat(loops3)
-
     def wrap(u, v):
         r = radius_at(v)
         return _add(o, _add(_add(_mul(x, r * math.cos(u)), _mul(y, r * math.sin(u))), _mul(z, v)))
+
+    if any(closes):
+        # goes all the way round and has windows/notches: unroll onto -pi..pi,
+        # dropping the edges that jump across the seam
+        edges = []
+        for uv in params:
+            w = [(((u + math.pi) % (2 * math.pi)) - math.pi, v) for u, v in uv]
+            for i in range(len(w)):
+                a, b = w[i], w[(i + 1) % len(w)]
+                if abs(a[0] - b[0]) < math.pi:
+                    edges.append((a, b))
+        return _strips(params, wrap, edges, (-math.pi, math.pi))
 
     return _strips(params, wrap)
 
@@ -1554,17 +1563,21 @@ def _cuts(edges, x):
     return [(vs[i], vs[i + 1]) for i in range(0, len(vs) - 1, 2)]
 
 
-def _strips(params, wrap):
+def _strips(params, wrap, edges=None, urange=None):
     """Fill a face given in (angle, height) space by cutting it into thin
     strips around the axis (each at most one circle segment wide). Each strip
     becomes quads between the outline's crossings at its two sides, so the
     skin follows the curve, holes stay open, and the count stays linear."""
-    edges = []
-    for uv in params:
-        for i in range(len(uv)):
-            edges.append((uv[i], uv[(i + 1) % len(uv)]))
-    us = [u for uv in params for u, _ in uv]
-    u0, u1 = min(us), max(us)
+    if edges is None:
+        edges = []
+        for uv in params:
+            for i in range(len(uv)):
+                edges.append((uv[i], uv[(i + 1) % len(uv)]))
+    if urange:
+        u0, u1 = urange
+    else:
+        us = [u for uv in params for u, _ in uv]
+        u0, u1 = min(us), max(us)
     n = max(1, int(math.ceil((u1 - u0) / (2 * math.pi / STEP_SEG))))
     eps = (u1 - u0) * 1e-6
     out = []
