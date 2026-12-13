@@ -61,7 +61,7 @@ MESH_THUMB_EXTS = (".stl", ".obj", ".3mf", ".ply", ".amf", ".step", ".stp")
 ZIP_SEP = "::"  # path of a model inside a zip: C:\x\pack.zip::folder/part.stl
 
 MAX_THUMB_TRIS = 120000        # triangles sent to the page for a thumbnail render
-STEP_READER = 7              # bump when the STEP reader changes (redoes STEP previews once)
+STEP_READER = 8              # bump when the STEP reader changes (redoes STEP previews once)
 THUMB_RENDERER = 3             # bump when the preview renderer changes
 MAX_MEM_BYTES = 200 * 1024**2  # biggest file we read fully into memory (zip members, OBJ, ASCII STL)
 MAX_IMG_BYTES = 6 * 1024**2
@@ -1450,14 +1450,29 @@ def _fill(pts2, outer_idx, holes_idx):
     """Ear-clip with holes, then check the area: if the triangles overlap (a bad
     hole join), fill again without the holes (they're usually small screw holes)."""
     want = abs(_area2([pts2[i] for i in outer_idx])) / 2
+    hole_area = {id(h): abs(_area2([pts2[i] for i in h])) / 2 for h in holes_idx}
+
+    def good(tris, holes):
+        w = want - sum(hole_area[id(h)] for h in holes)
+        return _tri_area(pts2, tris) <= max(w, 0) * 1.02 + 1e-18
+
     tris = _fill_once(pts2, outer_idx, holes_idx)
-    if holes_idx:
-        want_h = want - sum(abs(_area2([pts2[i] for i in h])) / 2 for h in holes_idx)
-        if _tri_area(pts2, tris) > max(want_h, 0) * 1.02 + 1e-18:
-            tris2 = _fill_once(pts2, outer_idx, [])
-            if _tri_area(pts2, tris2) <= want * 1.02 + 1e-18:
-                return tris2
-    return tris
+    if not holes_idx or good(tris, holes_idx):
+        return tris
+    # a join went wrong: add the holes back one at a time, biggest first, keeping
+    # each one only if the fill stays right (a bad hole no longer costs all the others)
+    kept = []
+    best = _fill_once(pts2, outer_idx, [])
+    if not good(best, []):
+        return tris
+    if len(holes_idx) > 24 or len(pts2) > 1500:
+        return best                 # too many to retry one by one: plain face
+    for h in sorted(holes_idx, key=lambda h: -hole_area[id(h)]):
+        t = _fill_once(pts2, outer_idx, kept + [h])
+        if good(t, kept + [h]):
+            kept.append(h)
+            best = t
+    return best
 
 
 def _fill_once(pts2, outer_idx, holes_idx):
