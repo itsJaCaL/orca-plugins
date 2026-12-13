@@ -1,0 +1,81 @@
+{
+ "name": "Cloud Uploader for Creality",
+ "plugin": "Creality Cloud Uploader/creality_cloud_direct_uploader_any_any.py",
+ "var": "PAGE_HTML",
+ "version": "1.8.0",
+ "js": "up_mock.js",
+ "shots": [
+  {
+   "out": "Creality Cloud Uploader/branding/howto-2-upload-and-print.png",
+   "theme": "dark",
+   "height": 1300,
+   "wait": 700,
+   "title": "Slice, pick the plate and printer, then print",
+   "callouts": [
+    {
+     "sel": "#userBadge",
+     "n": 1,
+     "text": "Sign in once through your browser (Google, Apple, Facebook, X or email)."
+    },
+    {
+     "sel": "#syncPrintersBtn",
+     "n": 2,
+     "text": "Auto-Fetch Cloud Printers fills the list with your bound printers."
+    },
+    {
+     "sel": "#plateField",
+     "n": 3,
+     "text": "Pick the sliced plate. Its picture shows so you can check before sending."
+    },
+    {
+     "sel": "#cfsBox",
+     "n": 4,
+     "text": "Multi-colour: each filament is matched to a CFS slot. Click a swatch to change it."
+    },
+    {
+     "sel": "#lowFilWarn",
+     "n": 5,
+     "text": "Warns you if a spool hasn't got enough filament left for the print."
+    },
+    {
+     "sel": "#CALIBRATE",
+     "n": 6,
+     "text": "Tick Calibrate before printing or Timelapse if you want them.",
+     "pad": 6
+    },
+    {
+     "sel": "#uploadBtn",
+     "n": 7,
+     "text": "Upload & Print. Or Send to Printer to print later, or Save to Cloud."
+    }
+   ],
+   "width": 1060
+  },
+  {
+   "out": "Creality Cloud Uploader/branding/howto-1-sign-in.png",
+   "theme": "light",
+   "width": 1060,
+   "height": 900,
+   "wait": 700,
+   "pre": "window.SIGNED_OUT=true;",
+   "title": "First time: sign in and add your printers (light theme)",
+   "callouts": [
+    {
+     "sel": "#browserLoginBtn",
+     "n": 1,
+     "text": "Sign in through your browser. Creality's own login page opens; come back when it's done."
+    },
+    {
+     "sel": "#EMAIL_INPUT",
+     "n": 2,
+     "text": "Or type your Creality Cloud email and password here."
+    },
+    {
+     "sel": "#syncPrintersBtn",
+     "n": 3,
+     "text": "Then Auto-Fetch Cloud Printers, or add one by hand."
+    }
+   ]
+  }
+ ]
+}

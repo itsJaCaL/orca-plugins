@@ -86,7 +86,8 @@ def build(scn_path):
             f'<div class="s"><b>{c["n"]}</b><span>{html.escape(c["text"])}</span></div>'
             for c in shot.get("callouts", []) if c.get("text"))
         dark = theme == "dark"
-        legend_h = shot.get("legend", 118 if steps else 0)
+        n_c = len([c for c in shot.get("callouts", []) if c.get("text")])
+        legend_h = shot.get("legend", (52 + 42 * -(-n_c // 3)) if steps else 0)
         outer = f"""<!doctype html><html><head><meta charset="utf-8"><style>
 body{{margin:0;background:{'#0d0f12' if dark else '#e9ecef'};font:14px "Segoe UI",sans-serif;color:{'#eef1f4' if dark else '#1b1f24'}}}
 iframe{{display:block;border:0;width:{w}px;height:{h}px}}
