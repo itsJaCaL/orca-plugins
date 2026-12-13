@@ -1,0 +1,76 @@
+> **Every Creality Cloud printer you own, in one OrcaSlicer tab.**
+> Live status, CFS colours, files on each printer and print history, plus controls, your own macro buttons and sending prints to one or many printers.
+>
+> *Unofficial, not affiliated with Creality.*
+
+---
+
+## ✨ Features
+
+* **All your printers at a glance:** each card shows its state (Printing, Paused, Idle, Error, Offline), nozzle, bed and chamber temps, progress, layer and time left. It refreshes every 5 seconds while the tab is open.
+* **🔔 Orca pop-ups when a printer needs you:** when a print finishes, pauses or a printer reports an error, OrcaSlicer shows a pop-up like "Chris: print finished (Benchy.gcode)", even when you're on the Prepare tab. One pop-up per change, never for what printers were already doing when Orca started. When the tab isn't refreshing, Workbench checks once a minute.
+* **Filters for big setups:** All, Printing, Ready, Problem and Offline, with a count on each.
+* **🎮 Control mode:** puts controls on every online printer's card:
+  * Pause / Resume.
+  * Cancel (it asks first).
+  * Light on/off.
+  * Home All / XY / Z.
+  * A jog pad for X, Y and Z (1, 10 or 50 mm).
+
+  Moving and homing are switched off while a print is running.
+* **Printer details:** click a printer for full status, the same controls, nozzle and bed temps with one-click presets, a part fan slider, print speed, every CFS slot (material, colour, % left, humidity) and the files stored on the printer.
+* **Print what's already on a printer:** every file stored on the printer has a ▶ Print button (it asks first).
+* **📤 Send a sliced plate to one or many printers:** pick a plate you sliced in OrcaSlicer, tick the printers and press Print. It's uploaded to Creality Cloud once and started on every printer you ticked. Printers with a CFS get slots picked automatically (same material, closest colour). Printers that don't match the model the plate was sliced for are flagged before you send.
+* **Macros & G-code:**
+  * Save your own buttons (`CLEAN_NOZZLE`, `G28`, anything) for one printer or for all of them.
+  * Send any G-code from the details window.
+  * During a print, macros and G-code ask before sending.
+* **Print history:** what you printed, on which printer, when, how long it took and whether it finished.
+* **Your account:** sign in through your browser with Google, Apple, Facebook, X or email, or with your email and password.
+
+Commands go through Creality Cloud the same way Creality's own app and Workbench send them. Works with Creality cloud printers and with Klipper printers connected through CrealityBridge.
+
+## 📸 Screenshots
+
+*Every printer in one tab, with Control on*
+
+![1-dashboard-control.png](https://api.orcaslicer.com/api/v1/bundles/media/5bb2a1b2-ec2b-46f0-87a5-bbb69cca2667/content){align=center}
+
+*Controls on each online printer*
+
+![2-control-cards.png](https://api.orcaslicer.com/api/v1/bundles/media/5dabc6ae-a479-4a66-b821-2663dcccf6b0/content){align=center}
+
+*Click a printer for the details window*
+
+![3-printer-details.png](https://api.orcaslicer.com/api/v1/bundles/media/5c1b41fa-2bde-4cdc-a8a1-82e2edb7d2b1/content){align=center}
+
+*CFS slots and the files on the printer*
+
+![4-cfs-and-files.webp](https://api.orcaslicer.com/api/v1/bundles/media/5e489a48-5657-4453-a868-f07787dba3e7/content){align=center}
+
+## 🚀 Getting Started
+
+1. Subscribe to the plugin, then in OrcaSlicer open **Plugins**, click **Refresh** and tick **Activate**.
+2. Open the new **Creality Cloud Workbench** tab at the top of OrcaSlicer.
+3. Click **Sign In** and use the same Creality Cloud account as the Creality app.
+4. Turn on **🎮 Control** to drive your printers, or click any printer for the details.
+
+---
+
+## 🧩 More from 3D Royal Lab
+
+| Plugin | What it does |
+| :--- | :--- |
+| **[Cloud Uploader for Creality](https://cloud.orcaslicer.com/app/plugins/shared-plugins/56485060-8704-482c-bc19-b7a6ab3368df)** | Send sliced G-code to Creality Cloud and start the print, with CFS colour mapping and calibrate before printing. |
+| **[Model Browser for Creality Cloud](https://cloud.orcaslicer.com/app/plugins/shared-plugins/58125aac-0db4-4f11-891a-692891cb2708)** | Search Creality Cloud and put models on your plate in one click. |
+| **[Profile Bridge for Creality Print](https://cloud.orcaslicer.com/app/plugins/shared-plugins/52f6c3bb-a15e-40a9-9d78-bc07eaa9778f)** | Bring your Creality Print profiles into OrcaSlicer. |
+| **[Local Model Library](https://cloud.orcaslicer.com/app/plugins/shared-plugins/547349b5-7598-40ba-80dc-bc7ed65e0aad)** | Every 3D model on your PC, grouped by folder, one click from the plate. |
+| **[Dynamic Flow Temp](https://cloud.orcaslicer.com/app/plugins/shared-plugins/5e8d3425-234e-488e-8a09-c62d048597db)** | Nozzle temperature that follows your volumetric flow. |
+| **[MagForge](https://cloud.orcaslicer.com/app/plugins/shared-plugins/55759785-848b-4abe-8942-3d4d456f3f01)** | Find magnet holes, match magnets to your printer and add the pauses to seal them in. |
+| **[Orca Mega Debugger](https://cloud.orcaslicer.com/app/plugins/shared-plugins/58199527-b821-47ba-abe8-401b34c98155)** | Developer toolkit: explore the orca API, events, slicing steps and Orca's log. |
+| **[Listing Exporter](https://cloud.orcaslicer.com/app/plugins/shared-plugins/56775fdc-ead0-45b8-84ab-c7bf9d11f8e8)** | Write your model listing from the sliced plate, post it to Thingiverse and fill the forms on the other sites. |
+| **[CrealityBridge](https://github.com/itsJaCaL/crealitybridge)** | Open-source bridge that connects any Klipper printer to Creality Cloud: app control, live video, Happy Hare gates as CFS slots and calibrate before printing. |
+
+☕ **Saved you some time?** These plugins are free. If you'd like to say thanks, you can **[buy me a spool on Ko-fi](https://ko-fi.com/itsjacal)**. It helps me test on real printers. ❤️
+
+💬 **Need help or have an idea?** Join **[Creality Helpful Tips and Tricks](https://discord.gg/ydeFctQzee)** on Discord.

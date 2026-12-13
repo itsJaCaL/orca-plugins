@@ -1,0 +1,55 @@
+# Changelog: Listing Exporter
+
+Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
+Paste the top entry into the Orca Cloud **Changelog** box when you publish.
+
+## 1.1.0 (published 2026-12-04, Orca Cloud review: Low risk)
+
+- 🌗 Follows OrcaSlicer's light or dark theme, and switches live when you change it in Orca.
+- ♿ Works with Windows contrast themes: selected items, buttons and focus stay visible.
+
+## 1.0.0 (published 2026-11-29, first public release)
+First public release.
+- **Write:** after you slice, the tab writes the title, summary, description, print settings, filament per colour, print time and tags for Printables, MakerWorld, Creality Cloud, Thingiverse, Cults3D and plain Markdown, with the preview picture from the G-code. Copy each box, or save it all as Markdown + picture.
+- **Upload to all:** your plate's objects are added as STLs, plus your saved project 3MF. Tick the sites, review every listing, then Confirm.
+- **Thingiverse** is posted for you through its official API (sign in once in your browser). Publish straight away or keep it as a draft.
+- **Printables, MakerWorld, Creality Cloud and Cults3D** are filled in for you by the optional browser helper (free Tampermonkey extension): files, title, summary, description, category, tags, cover and gallery pictures. It never clicks Publish: you check the page and publish it yourself.
+- No helper? Every box has a Copy button, and **Show files to drag in** puts your files in one folder.
+
+## 0.3.2 (internal testing, not published)
+- Fixed: **tags** went into the **Category** box on MakerWorld and Creality Cloud (their category box says "search by keywords"), so they vanished. Tags now go into the tag box.
+- New: **Category** under "Every listing" in Write. The helper picks the matching category on MakerWorld and Creality Cloud, and Thingiverse uses it too. Choose "Other" to pick it yourself on each site.
+- Fixed: **pictures** on MakerWorld and Creality Cloud. The preview now goes into the cover box (the helper presses the crop window's Submit/Confirm for you) and into Model Pictures / Model Images.
+- Fixed: the Creality Cloud **Name** box was skipped.
+- MakerWorld still asks for 3 real photos of the print: add those yourself.
+
+## 0.3.1 (internal testing, not published)
+- Fixed: on MakerWorld the helper put the preview picture into the site's hidden **search by picture** box, which ran an image search and left the upload page. Search bars, menus and hidden boxes are now skipped.
+- Creality Cloud: your project **3MF goes into "Creality Print file (Print Settings)"** (Creality converts it), and the STLs into **Model files**. Before, both went into Model files.
+- Tampermonkey now sees helper updates (**Reinstall / update helper** in the plugin).
+
+## 0.3.0 (internal testing, not published)
+- **Browser helper** (optional, needs the free Tampermonkey extension): **Open & fill** opens each site's upload page and fills in your files, title, summary, description, tags and preview picture. You check it and click the site's own Publish button.
+- Works on Printables, MakerWorld, Creality Cloud and Cults3D. Multi-step forms are filled as each step appears, and boxes you've already typed in are left alone.
+- The listing stays on your PC: the helper fetches it from the plugin over a local-only address.
+- The copy buttons and the files folder are still there as a backup.
+- **Model files are added automatically:** after you slice, each object on the plate becomes an STL (true size, sitting on the bed, mirrored parts kept correct; modifiers and negative parts left out), plus a copy of your saved project 3MF. **⟳ From the plate** makes them again after you save or change the model.
+- MakerWorld: the helper answers "I have STL/CAD files" if you haven't picked an option, so the file box appears.
+- The plugin's data folder is fixed at start-up, so Orca's approval covers every file it writes.
+- Fixed: model files failed to upload ("audit permission required" / HTTP 404). Your files are now kept in memory instead of on disk, because OrcaSlicer only lets plugins open files from its main window.
+- Fixed: "Port 12346 is busy" after reinstalling the plugin. The new copy now takes over from the old one.
+
+## 0.2.0 (internal testing, not published)
+- **Upload to all** (new 🚀 Upload view): add your 3MF/STL files, tick the sites, review every listing, then Confirm.
+- **Thingiverse posts for you** through its official API: sign in once in your browser, then it creates the listing, uploads the files and preview picture, and publishes it (or keeps it as a draft).
+- **Printables, MakerWorld, Creality Cloud and Cults3D:** a checklist per site that opens the upload page, shows your files in one folder to drag in, and copies each box in one click. No sign-ins stored for these.
+- Warns before posting if Thingiverse isn't signed in or doesn't offer your licence (it has no CC BY-NC).
+- Thingiverse sign-in works out of the box: the plugin's own Thingiverse app is built in, so there's no setup.
+- **Open upload page** now goes straight to each site's upload form (Printables, MakerWorld, Creality Cloud), not the home page.
+- Fixed: object names ending in `.drc` (Draco), quoted SuperSlicer names, and zero first-layer heights.
+
+## 0.1.0 (internal testing, not published)
+- First build: Pages tab that reads the sliced plate and writes listings for Printables, MakerWorld, Creality Cloud, Thingiverse, Cults3D and plain Markdown.
+- Print settings, per-filament grams/metres and colour names, totals and the preview picture from the G-code.
+- Copy per box, Copy everything, Save as Markdown + picture, Show in folder.
+- Licence, links, sign-off, emoji headings and the last site are remembered.

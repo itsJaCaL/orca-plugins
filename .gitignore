@@ -1,0 +1,26 @@
+# Whitelist: only the plugin folders, shared tools and top-level docs are published.
+/*
+!/.gitignore
+!/LICENSE
+!/README.md
+!/Creality Cloud Browser/
+!/Creality Cloud Uploader/
+!/Creality Print Profile Bridge/
+!/Dynamic Flow Temp/
+!/Listing Exporter/
+!/Local Model Library/
+!/MagForge/
+!/Orca Mega Debugger/
+!/Workbench for Creality Cloud/
+!/_shared/
+
+# never published
+dev/
+__pycache__/
+*.pyc
+desktop.ini
+/Workbench for Creality Cloud/CAPTURE.md
+/Workbench for Creality Cloud/screenshots/
+/_shared/screens_1366x768/
+/MagForge/.preview-data/
+/MagForge/dist/

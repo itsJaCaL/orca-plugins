@@ -1,0 +1,50 @@
+# Changelog: Local Model Library
+
+Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
+Paste the top entry into the Orca Cloud **Changelog** box when you publish.
+
+## 1.4.0 (not yet published)
+- **Version shown next to the title** (e.g. "Model Library v1.4.0"), so you can tell which version you have.
+- **PLY and AMF previews.** PLY (text or binary) and AMF (plain or zipped) files now get a rendered preview like STL and OBJ, instead of a blank card. Files that were already in your library are tried again once.
+
+## 1.3.0 (published 2026-12-08, Orca Cloud review: Low risk)
+- **Selected view.** A new "Selected" entry under Library shows every model you've ticked, with a live count, so you can move between folders and still find your picks in one place.
+
+## 1.2.0 (published 2026-12-04, Orca Cloud review: Low risk)
+- **Light theme and contrast themes.** The tab now follows OrcaSlicer's light or dark theme (and switches live when you change it). Before, light mode put dark text on dark cards. Windows contrast themes are supported too: selected items, buttons and focus stay clearly marked.
+
+## 1.1.0 (published 2026-12-02, Orca Cloud review: Low risk)
+- **One quick approval instead of a prompt per folder.** When OrcaSlicer starts, the plugin asks for each library folder plus `folder\*`, which Orca treats as that folder and everything inside it. The approval shows a couple of lines (e.g. `D:\` and `D:\*`), and Full access is no longer needed.
+- **Adding a folder:** OrcaSlicer only accepts this while starting, so a newly added folder is scanned after one OrcaSlicer restart. The tab says so, instead of setting off a prompt for every folder.
+- **No more slow-downs and freezes on whole drives.** Folders OrcaSlicer refuses (Windows system folders such as `DeliveryOptimization`) are remembered and skipped on later scans. Each refusal could stall a scan for about 18 seconds and, with many of them, freeze OrcaSlicer. Common Windows system folders are now always skipped. A full rescan tries remembered folders again.
+
+## 1.0.1 (published 2026-11-29, Orca Cloud review: Low risk)
+- **New look.** Gradient title, glowing header line, gradient buttons and filters, highlighted cards on hover.
+
+## 1.0.0 (published 2026-11-20, Orca Cloud review: Low risk)
+- **Scan your folders or the whole PC** into a fast SQLite index. After the first scan, only changed folders are re-read.
+- **Folder tree** that mirrors where your models live, with zip archives shown as folders.
+- **Thumbnails:** 3MF previews, plus full-mesh rendered previews for STL, OBJ and 3MF (up to 120,000 triangles).
+- **Skips program folders:** folders containing `.dll` files (slicers, games, apps) are skipped, so their bundled models don't clutter your library. Can be turned off in Settings.
+- **Search, filters, sorting and favourites.**
+- **Add to plate** (one model or a selection) and **Show in folder**.
+- Folders Orca blocks are skipped without losing their indexed models, with a warning in the status bar.
+
+## 0.2.0 (internal testing, not published)
+- Full-mesh thumbnails (sampled up to 120,000 triangles) and the program-folder skip.
+
+## 0.1.3 (internal testing, not published)
+- Renamed to `Local_Model_Library_any_any.py` for Orca Cloud.
+- Tab icon regenerated with the shared logo style.
+
+## 0.1.2 (internal testing, not published)
+- Mini logo shown as the tab icon (it was invisible before because the SVG had no size).
+- New 512 px logo for Orca Cloud.
+
+## 0.1.1 (internal testing, not published)
+- Asks for minimal permissions on install. Scanning needs **Full access** (Plugins → Permissions).
+- Folders blocked by Orca are skipped without deleting their indexed models, and the status bar warns about them.
+- Sharper thumbnails for large models (up to 16,000 triangles, wider edges).
+
+## 0.1.0 (internal testing, not published)
+- First build: folder or whole-PC scanning, SQLite index with fast refresh, folder tree, search and filters, thumbnails, zip support, Add to plate, Show in folder.

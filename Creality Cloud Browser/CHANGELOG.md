@@ -1,0 +1,42 @@
+# Changelog: Creality Cloud Browser
+
+Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
+Paste the top entry into the Orca Cloud **Changelog** box when you publish.
+
+## 1.4.0 (published 2026-12-08, Orca Cloud review: Low risk)
+
+- ❤️ New **My Account** list in the sidebar: your Likes, Downloads, Browsing History, all favourites and each of your favourite folders (public and private) from Creality Cloud, shown in the normal model grid (sign-in needed).
+- 🗂️ Categories now come live from Creality Cloud, with their sub-categories, and show that category's real models instead of a keyword search.
+- 🏷️ Model tags keep the hand-picked set and add Creality's current popular tags (holiday tags only in their season).
+- 💻 Fits small laptop screens (1366×768): the top bar wraps to a second row instead of running off the edge.
+
+## 1.3.0 (published 2026-12-04, Orca Cloud review: Low risk)
+
+- 🌗 Follows OrcaSlicer's light or dark theme, and switches live when you change it in Orca.
+- ♿ Works with Windows contrast themes: selected items, buttons and focus stay visible.
+- 🖼️ Models without a picture show a plain outline that suits either theme.
+
+## 1.2.1 (published 2026-11-29, Orca Cloud review: Low risk)
+- **New name: Model Browser for Creality Cloud.** Same plugin, same settings. Unofficial, not affiliated with Creality.
+- **New look.** Gradient title, glowing header line, gradient buttons and selected filters, highlighted cards on hover.
+
+## 1.2.0 (published 2026-11-25, Orca Cloud review: Low risk)
+- New **🖨 My G-code** button: your Creality Cloud G-code library, with thumbnails, print time, weight and material, 20 per page.
+- Pick a G-code and a printer and press **Print** to reprint it. No need to slice or upload again.
+- **CFS colour mapping** for multi-colour printers (K2 series, Creality Hi, SPARKX i7): the plugin reads what's loaded in the CFS and matches each filament to a slot (same material first, then closest colour). Change any slot by hand. It's sent the same way Creality Print sends it.
+
+## 1.1.0 (published 2026-11-23, Orca Cloud review: Low risk)
+- New **Sign in with Google, Apple, Facebook, X or email** button in the Sign In window. It opens Creality's own login page in your web browser, and after you sign in there the plugin is signed in automatically.
+- Works for accounts that were made with Google or Apple and have no Creality password.
+- If the browser doesn't open, the window shows the link to copy. Email & password and UID/token sign-in still work.
+- The plugin briefly listens on this PC only (127.0.0.1, port 18765 or nearby) to receive the sign-in, then stops. OrcaSlicer may ask you to allow "Network sockets" for 127.0.0.1.
+- Narrower permissions: file access only to the plugin's own folder, and macOS/Linux declare the system tool used to open downloads in OrcaSlicer. (The first 1.1.0 review rated the old broad permissions Medium risk.)
+
+## 1.0.1 (published 2026-11-20, Orca Cloud review: Low risk)
+- New logo and tab icon, matching the rest of the 3D Royal Lab plugins.
+- Clearer one-line description in OrcaSlicer's Plugins window.
+- Rewritten Orca Cloud description.
+- No changes to how the plugin works.
+
+## 1.0.0 (published)
+- First public release: full-tab Creality Cloud browser with search, filters, model details, print profile inspector, sign-in, and one-click Download & Open onto the build plate.

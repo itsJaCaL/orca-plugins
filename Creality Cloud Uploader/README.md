@@ -1,0 +1,41 @@
+# Creality Cloud Uploader & Dispatcher
+
+> Upload sliced G-code to Creality Cloud and start prints on your Creality printers without leaving OrcaSlicer.
+
+| | |
+| :--- | :--- |
+| **Version** | 1.4.0 (live on Orca Cloud) |
+| **Type** | Pages tab ("Creality Cloud Uploader") + slicing pipeline step |
+| **File** | `creality_cloud_direct_uploader_any_any.py` |
+| **Orca Cloud** | [Plugin page](https://cloud.orcaslicer.com/app/plugins/shared-plugins/56485060-8704-482c-bc19-b7a6ab3368df) |
+
+## What it does
+- Signs in to Creality Cloud and lists your bound printers.
+- Reads print time, layer height, filament and temperatures from the G-code to build the file name.
+- Uploads the final G-code (after other post-processing plugins) and starts the print on the chosen printer.
+- If the printer is offline or busy, the file stays in your Creality Cloud library.
+
+## Install
+- **From Orca Cloud:** subscribe, then OrcaSlicer → Plugins → **Refresh** → tick **Activate**.
+- **Local test:** Plugins → arrow next to Install plugin → **Install local plugin** → pick the `.py` → Activate.
+
+## Permissions it asks for
+| Permission | Why |
+| :--- | :--- |
+| `network_http` (Creality and upload hosts) | Sign-in, printer list, upload, starting the print |
+| `fs_read` | Reading the sliced G-code |
+| `fs_readwrite` | Plugin storage (state, tab icon) |
+| `threading` | Uploads run in the background |
+
+## Files
+| File | What it is |
+| :--- | :--- |
+| `creality_cloud_direct_uploader_any_any.py` | The plugin |
+| `DESCRIPTION.md` | Paste into the Orca Cloud description box |
+| `CHANGELOG.md` | Version history |
+| `branding/logo.png` | Upload as the Orca Cloud plugin image |
+| `branding/mini_logo.svg` | Tab icon (already inside the `.py`) |
+
+## Notes
+- Sign-in token, UID and printer presets are kept in OrcaSlicer's plugin config, on this PC only.
+- Older versions are in `_archive/`.

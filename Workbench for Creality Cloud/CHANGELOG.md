@@ -1,0 +1,65 @@
+# Changelog: Creality Cloud Workbench
+
+Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
+Paste the top entry into the Orca Cloud **Changelog** box when you publish.
+
+## 1.3.0 (published 2026-12-13, Orca Cloud review: Low risk)
+
+- 🔔 **Orca pop-ups when a printer changes state.** When a print finishes, pauses or a printer reports an error, OrcaSlicer shows a pop-up starting with the printer's name, like "Chris: print finished (Benchy.gcode)", so you see it on the Prepare tab too. You get one pop-up per change, and none for what printers were already doing when Orca started. While the Workbench tab is refreshing, it uses those results (no extra requests). Otherwise it checks Creality Cloud once a minute, only while you're signed in. Older OrcaSlicer versions without pop-ups write the message to the log instead.
+
+## 1.2.1 (published 2026-12-06, Orca Cloud review: Low risk)
+
+- 🛑 If Creality Cloud rejects the uploaded file, Workbench stops straight away and says why, instead of waiting 10 minutes. The wait now shows the check state, and Creality Cloud's full reply goes to the OrcaSlicer log.
+
+## 1.2.0 (published 2026-12-04, Orca Cloud review: Low risk)
+
+- 🌗 Follows OrcaSlicer's light or dark theme, and switches live when you change it in Orca.
+- ♿ Works with Windows contrast themes: selected items, buttons and focus stay visible.
+- 🎨 Buttons use a deeper purple so their text is easier to read.
+
+## 1.1.0 (published 2026-12-03, Orca Cloud review: Low risk)
+- **Print a file that's already on the printer:** every file in the details window has a ▶ Print button (it asks "Start print?" first). Only when the printer is online and not printing. Sends `opGcodeFile` with the file's path, like Creality's app.
+- **New 📤 Send tab:** pick a plate you sliced in OrcaSlicer, tick one or more printers and press Print. The file is uploaded to Creality Cloud once, checked by the cloud, then started on every ticked printer (`addSingleTask`, the same as Cloud Uploader).
+  - Only online, ready printers can be ticked. If the plate's printer model doesn't match the printer (custom printer presets often have their own model name, like "cre e3s1p"), the row shows a warning and you can still tick it. "Tick every ready match" only picks matching models.
+  - Printers with a CFS get slots picked automatically (same material, closest colour), and the result shows which slot each filament uses.
+  - Up to 20 printers at a time. Cancel stops it before any printer starts.
+  - It sends the G-code as Orca sliced it. Post-processing plugins aren't run: use Cloud Uploader for that.
+- **Renamed to Creality Cloud Workbench.** An **Unofficial** tag sits next to the name in the tab, and the description still says it isn't made by or affiliated with Creality. Orca keeps settings under the tab name, so sign in once more after updating; the Control setting and saved macros start fresh.
+- New permissions: read Orca's own sliced-plate folder (`orcaslicer_model` in temp), and Creality Cloud's file storage hosts for the upload.
+
+## 1.0.0 (published 2026-12-03, first public release)
+- **Every Creality Cloud printer in one tab:** live status, temps, progress, layer and time left, refreshed every 5 seconds. Filter by All, Printing, Ready, Problem or Offline.
+- **🎮 Control:** pause/resume, cancel, light, home and a jog pad on every online printer's card.
+- **Printer details:** status readouts, controls, nozzle and bed presets, part fan slider, print speed, CFS slots and the files on the printer.
+- **Macros and G-code:** save your own buttons for one printer or all of them, or type any G-code.
+- **Print history**, and sign-in with Google, Apple, Facebook, X or email.
+- Unofficial, not affiliated with Creality.
+
+## 0.3.0 (internal testing, not published)
+- **Saved macros.** Add a button name and some G-code or a macro name (e.g. `CLEAN_NOZZLE`) for one printer or for all printers. They show as buttons on each card in Control and in the details window. Delete them in the details window.
+- **G-code box** in the details window: send any G-code or macro, one command per line. Recent commands show as buttons to send again. Creality Cloud only confirms that the printer received the command; nothing comes back from the printer.
+- While a printer is printing or paused, macros and G-code ask "…during print?" first.
+- Control only adds controls to online printers. The All, Ready and Offline filters still show every printer they match.
+- Fixed: browser sign-in failed with "module 'http' has no attribute 'server'" (two imports were missing).
+- **Tidier layout.** Printer cards are all the same size, with controls lined up at the bottom. In the details window, nozzle, bed, chamber and speed are small readouts above the status, build volume is gone, and Temperature, fan and speed is a neat table with presets (200–260° nozzle, 50–80° bed, fan slider, 50–150% speed).
+- Fixed: the whole tab stopped responding in OrcaSlicer because the page used the browser's local storage, which Orca's page can refuse. Control mode is now remembered in the plugin's own settings.
+
+## 0.2.0 (internal testing, not published)
+- **Printer controls.** A new **🎮 Control** button next to the filters puts controls on every online printer's card. The plugin remembers the setting.
+  - Pause / Resume, and Cancel (asks "Really cancel?" first).
+  - Light on/off.
+  - Home All / XY / Z.
+  - Jog X, Y and Z by 1, 10 or 50 mm.
+- Moving and homing are turned off while a print is running or paused.
+- **Details window** (click a printer) has the same controls, plus nozzle and bed target with Set and Off, part fan %, and print speed %.
+- Commands use the same Creality Cloud calls as Creality's own Workbench: `pause`, `stop`, `led`, `nozzleTemp`, `bedTemp`, `modelFanPct`, `setFeedratePct`, and `gcodeCmd` for home (G28) and moves (relative G1). The page can only ask for named commands. The plugin builds the G-code and checks every value (temps up to 350/130°C, set step sizes), so no raw G-code comes from the page.
+
+## 0.1.0 (internal testing, not published)
+- First build. **Read-only**: it never sends a command to a printer.
+- **Printers:** every printer on your Creality Cloud account in one tab, refreshed every 5 seconds while the tab is open. Shows online/offline, Idle, Printing, Paused, Complete, Error and Cancelled, nozzle, bed and chamber temps, progress, layer and time left. Filter by All, Printing, Ready, Problem or Offline.
+- **CFS:** a colour swatch for every slot on the card. The details window shows each box's slots with material, name and % left, plus humidity.
+- **Files on the printer:** count on the card. The details window lists name, size and date.
+- **History:** past prints with thumbnail, printer, start time, duration and result, 20 at a time.
+- Sign in with Google, Apple, Facebook, X or email (browser), or with email and password. Same sign-in code as the Model Browser.
+
+Built from the 2026-12-03 capture. See CAPTURE.md.

@@ -1,0 +1,129 @@
+/* ==== 3D RoyaL Lab theme: start (copied from _shared/theme.css by apply_theme.py; edit it there) ==== */
+/* Follows OrcaSlicer's light / dark theme and Windows contrast themes.
+   Orca injects --orca-bg/fg/muted/border/accent/accent-fg/font and sets
+   <html data-orca-theme="dark|light">, and updates both live when the theme changes.
+   Plugins use only the --rl-* names below, never fixed colours. */
+:root{
+  color-scheme:dark;
+  --rl-bg:var(--orca-bg,#16181c);
+  --rl-fg:var(--orca-fg,#eef1f4);
+  --rl-muted:var(--orca-muted,#98a1ad);
+  --rl-font:var(--orca-font,system-ui,-apple-system,"Segoe UI",sans-serif);
+  /* surfaces (dark fallbacks; mixed from Orca's colours below when supported) */
+  --rl-canvas:#16181c; --rl-panel:#1c2025; --rl-card:#23282f; --rl-card2:#2b3139; --rl-hover:#2f353e;
+  --rl-field:#16181c; --rl-well:#111418; --rl-faint:#3b434d;
+  --rl-border:#343942; --rl-border-strong:#4a525e; --rl-scroll:#3a414c;
+  /* brand + status */
+  --rl-accent:#19b3a3; --rl-accent-2:#64d8cb; --rl-accent-text:#4fd1c1;
+  --rl-accent-soft:rgba(25,179,163,.18); --rl-accent-glow:rgba(25,179,163,.22);
+  --rl-on-accent:#04110a;
+  --rl-grad:linear-gradient(135deg,#19b3a3,#64d8cb);
+  --rl-grad-text:linear-gradient(90deg,#19b3a3,#64d8cb);
+  --rl-halo:rgba(25,179,163,.13);
+  --rl-sheen:rgba(255,255,255,.035);
+  --rl-danger:#ff7b72; --rl-warn:#f0b429; --rl-ok:#37c871; --rl-info:#8ec5ff;
+  --rl-shadow:rgba(0,0,0,.35); --rl-overlay:rgba(0,0,0,.55);
+}
+@supports (color:color-mix(in srgb,red,blue)){
+  :root{
+    --rl-canvas:var(--rl-bg);
+    --rl-field:var(--rl-bg);
+    --rl-panel:color-mix(in srgb,var(--rl-bg) 95%,var(--rl-fg));
+    --rl-card:color-mix(in srgb,var(--rl-bg) 91%,var(--rl-fg));
+    --rl-card2:color-mix(in srgb,var(--rl-bg) 87%,var(--rl-fg));
+    --rl-hover:color-mix(in srgb,var(--rl-bg) 84%,var(--rl-fg));
+    --rl-well:color-mix(in srgb,var(--rl-bg) 72%,#000);
+    --rl-faint:color-mix(in srgb,var(--rl-bg) 78%,var(--rl-fg));
+    --rl-border:color-mix(in srgb,var(--rl-bg) 80%,var(--rl-fg));
+    --rl-border-strong:color-mix(in srgb,var(--rl-bg) 66%,var(--rl-fg));
+    --rl-scroll:color-mix(in srgb,var(--rl-bg) 76%,var(--rl-fg));
+  }
+}
+:root[data-orca-theme="light"]{
+  color-scheme:light;
+  --rl-bg:var(--orca-bg,#ffffff);
+  --rl-fg:var(--orca-fg,#262e30);
+  --rl-muted:var(--orca-muted,#5f6b76);
+  --rl-canvas:#f3f4f6; --rl-panel:#ffffff; --rl-card:#ffffff; --rl-card2:#f6f7f9; --rl-hover:#eef0f3;
+  --rl-field:#ffffff; --rl-well:#eef0f3; --rl-faint:#b9c0c8;
+  --rl-border:#d5d9de; --rl-border-strong:#aab2bc; --rl-scroll:#c3c9d0;
+  --rl-accent:#00796b; --rl-accent-2:#00a392; --rl-accent-text:#00695c;
+  --rl-accent-soft:rgba(0,137,123,.12); --rl-accent-glow:rgba(0,137,123,.20);
+  --rl-on-accent:#ffffff;
+  --rl-grad:linear-gradient(135deg,#00695c,#00796b);
+  --rl-grad-text:linear-gradient(90deg,#00796b,#00a392);
+  --rl-halo:rgba(0,137,123,.08);
+  --rl-sheen:rgba(255,255,255,0);
+  --rl-danger:#b42318; --rl-warn:#a15c00; --rl-ok:#137333; --rl-info:#2563aa;
+  --rl-shadow:rgba(16,24,40,.10); --rl-overlay:rgba(16,24,40,.40);
+}
+@supports (color:color-mix(in srgb,red,blue)){
+  :root[data-orca-theme="light"]{
+    --rl-canvas:color-mix(in srgb,var(--rl-bg) 96%,var(--rl-fg));
+    --rl-panel:var(--rl-bg);
+    --rl-card:var(--rl-bg);
+    --rl-field:var(--rl-bg);
+    --rl-card2:color-mix(in srgb,var(--rl-bg) 96%,var(--rl-fg));
+    --rl-hover:color-mix(in srgb,var(--rl-bg) 93%,var(--rl-fg));
+    --rl-well:color-mix(in srgb,var(--rl-bg) 94%,var(--rl-fg));
+    --rl-faint:color-mix(in srgb,var(--rl-bg) 70%,var(--rl-fg));
+    --rl-border:color-mix(in srgb,var(--rl-bg) 82%,var(--rl-fg));
+    --rl-border-strong:color-mix(in srgb,var(--rl-bg) 62%,var(--rl-fg));
+    --rl-scroll:color-mix(in srgb,var(--rl-bg) 74%,var(--rl-fg));
+  }
+}
+/* "Increase contrast" without a full contrast theme: stronger lines and grey text */
+@media (prefers-contrast:more){
+  :root{--rl-border:var(--rl-border-strong);}
+  @supports (color:color-mix(in srgb,red,blue)){
+    :root{--rl-muted:color-mix(in srgb,var(--orca-muted,#98a1ad) 40%,var(--rl-fg));}
+  }
+}
+
+/* ---- always on: scrollbars and keyboard focus ---- */
+::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:var(--rl-scroll);border-radius:8px}::-webkit-scrollbar-thumb:hover{background:var(--rl-accent)}
+:focus-visible{outline:2px solid var(--rl-accent);outline-offset:1px;}
+
+/* ---- 3D RoyaL Lab look: start (left out for a page that has the comment rl: no-look) ---- */
+html,body{font-family:var(--rl-font);background:radial-gradient(1100px 460px at 50% -220px,var(--rl-halo) 0%,var(--rl-canvas) 62%) fixed !important;color:var(--rl-fg);}
+.topbar,.top{background:linear-gradient(180deg,var(--rl-sheen),transparent),var(--rl-panel) !important;border-bottom:1px solid transparent !important;
+  border-image:linear-gradient(90deg,transparent,var(--rl-accent) 30%,var(--rl-accent-2) 70%,transparent) 1 !important;box-shadow:0 6px 24px var(--rl-shadow);}
+.brand{font-size:16px !important;letter-spacing:.2px;}
+.brand svg{color:var(--rl-accent);}
+.brand .bt{background:var(--rl-grad-text);-webkit-background-clip:text;background-clip:text;color:transparent;font-weight:800;}
+.unoff{font-size:10.5px;color:var(--rl-muted);border:1px solid var(--rl-border);border-radius:999px;padding:2px 8px;font-weight:600;}
+.card,.panel,.modal,.lib-card,.model-card,.grid-card,section{border-radius:12px !important;}
+.card:hover,.model-card:hover,.lib-card:hover{border-color:var(--rl-accent) !important;box-shadow:0 8px 22px var(--rl-shadow),0 0 0 1px var(--rl-accent-glow);}
+.btn-primary,.primary-btn,.btn.primary,.search-wrap button{background:var(--rl-grad) !important;color:var(--rl-on-accent) !important;border:0 !important;box-shadow:0 4px 14px var(--rl-accent-glow);}
+.btn-primary:hover,.primary-btn:hover,.btn.primary:hover{transform:translateY(-1px);filter:brightness(1.08);}
+input:focus,select:focus,textarea:focus,.search:focus-within,.search-wrap:focus-within{box-shadow:0 0 0 3px var(--rl-accent-glow) !important;border-color:var(--rl-accent) !important;}
+nav button.on,nav button.active,.cat-tab.on,.cat-tab.active,.tab.on,.tab.active{background:linear-gradient(90deg,var(--rl-accent-soft),transparent) !important;box-shadow:inset 3px 0 0 var(--rl-accent);}
+.pill.on,.chip.on,.pill.active{background:var(--rl-grad) !important;color:var(--rl-on-accent) !important;border-color:transparent !important;}
+/* ---- 3D RoyaL Lab look: end ---- */
+
+/* ---- Windows contrast themes ----
+   The browser swaps every colour for the user's contrast colours. Undo the effects that
+   would hide things (gradient text, background-only selection) and mark state with
+   system colours, which are kept as written. */
+@media (forced-colors:active){
+  html,body{background:Canvas !important;}
+  .topbar,.top{background:Canvas !important;border-image:none !important;border-bottom:1px solid CanvasText !important;box-shadow:none;}
+  .brand .bt{background:none;-webkit-background-clip:border-box;background-clip:border-box;color:CanvasText;}
+  .btn-primary,.primary-btn,.btn.primary,.search-wrap button{background:ButtonFace !important;color:ButtonText !important;border:2px solid ButtonText !important;box-shadow:none;}
+  button:disabled,.btn:disabled{color:GrayText !important;border-color:GrayText !important;}
+  /* Only controls (buttons, links, list rows, tabs...): pages and panels shown with .on/.active stay
+     normal. Add class rl-sel to any other element whose selected state should show.
+     :root lifts these above the look rules (.chip.on etc.). forced-color-adjust:none stops the
+     browser drawing a Canvas box behind the HighlightText; every colour set here is a system one. */
+  :root :is(button,a,li,label,option,summary,[role="tab"],[role="option"],.rl-sel,.chip,.pill,.trow,.cfs-row,.cat-btn,.tag-chip,.prof-item,.lib-row,.file-opt):is(.on,.active,[aria-selected="true"],[aria-pressed="true"]){forced-color-adjust:none;background:Highlight !important;color:HighlightText !important;border-color:Highlight !important;box-shadow:none !important;}
+  .sel{outline:3px solid Highlight !important;outline-offset:-1px;border-color:Highlight !important;box-shadow:none !important;}
+  :root :is(button,a,li,label,option,summary,[role="tab"],[role="option"],.rl-sel,.chip,.pill,.trow,.cfs-row,.cat-btn,.tag-chip,.prof-item,.lib-row,.file-opt):is(.on,.active,[aria-selected="true"],[aria-pressed="true"]) *:not(input,select,textarea,option){forced-color-adjust:none;color:HighlightText !important;}
+  :root :is(button,a,li,label,option,summary,[role="tab"],[role="option"],.rl-sel,.chip,.pill,.trow,.cfs-row,.cat-btn,.tag-chip,.prof-item,.lib-row,.file-opt):is(.on,.active,[aria-selected="true"],[aria-pressed="true"]) :is(input,select,textarea){forced-color-adjust:auto;}
+  /* Colour data (filament swatches, colour pickers) keeps its real colour. Give such elements
+     class "sw" or "swatch" (or a data-colour attribute). */
+  .sw,.swatch,[data-colour]{forced-color-adjust:none;border:1px solid CanvasText !important;}
+  .card:hover,.model-card:hover,.lib-card:hover{border-color:Highlight !important;box-shadow:none;}
+  input:focus,select:focus,textarea:focus,.search:focus-within,.search-wrap:focus-within,:focus-visible{outline:2px solid Highlight !important;outline-offset:1px;box-shadow:none !important;}
+  ::-webkit-scrollbar-thumb{background:CanvasText}
+}
+/* ==== 3D RoyaL Lab theme: end ==== */

@@ -1,0 +1,1022 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MagForge</title>
+<style>
+:root{
+  --bg:var(--orca-bg,#1f2124);--fg:var(--orca-fg,#e6e6e6);--muted:var(--orca-muted,#9aa0a6);
+  --accent:var(--orca-accent,#009688);--accent-fg:var(--orca-accent-fg,#fff);--border:var(--orca-border,#3a3d42);
+  --font:var(--orca-font,system-ui,-apple-system,"Segoe UI",sans-serif);
+  --panel:color-mix(in srgb,var(--bg) 92%,var(--fg) 8%);
+  --panel2:color-mix(in srgb,var(--bg) 85%,var(--fg) 15%);
+  --ok:#2e9e5b;--warn:#c98a12;--bad:#d0473a;
+  /* status colours as text: the fills above match the 3D view, these stay readable on the background */
+  --ok-text:#3fbf73;--warn-text:#e0a030;--bad-text:#ef6b5f;
+}
+/* rl: no-look */
+:root[data-orca-theme="light"]{--ok-text:#1e7b45;--warn-text:#8a5a00;--bad-text:#b42318}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:13px/1.4 var(--font)}
+button,input,select,textarea{font:inherit;color:inherit}
+/* Orca styles every <button> with its accent colour; these rules win so states stay readable */
+#app button,#toast button{background:var(--panel2)!important;color:var(--fg)!important;border:1px solid var(--border)!important;border-radius:5px;padding:4px 10px;cursor:pointer;box-shadow:none!important;outline:none}
+#app button:hover{border-color:var(--accent)!important}
+#app button:focus-visible{outline:2px solid var(--accent)}
+#app button.primary{background:var(--accent)!important;color:var(--accent-fg)!important;border-color:var(--accent)!important}
+#app .seg button.on{background:var(--accent)!important;color:var(--accent-fg)!important}
+#app #tabs button{background:transparent!important;border:0!important;border-bottom:2px solid transparent!important;border-radius:0}
+#app #tabs button.on{border-bottom-color:var(--accent)!important;color:var(--accent)!important}
+button.small{padding:1px 7px;font-size:12px}
+button:disabled{opacity:.5;cursor:default}
+input,select,textarea{background:var(--bg);border:1px solid var(--border);border-radius:4px;padding:3px 6px}
+input[type=number]{width:72px}
+input[type=checkbox],input[type=radio]{accent-color:var(--accent)}
+label{display:inline-flex;gap:5px;align-items:center}
+h3{margin:12px 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.muted{color:var(--muted)}
+a,a:visited{color:var(--accent);text-decoration:underline;cursor:pointer}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0}
+.grow{flex:1}
+#app{display:grid;grid-template-columns:minmax(300px,1fr) minmax(400px,44%);grid-template-rows:auto 1fr;height:100%}
+header{grid-column:1/3;display:flex;gap:12px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--border)}
+header .brand{font-weight:700;font-size:15px}
+header .brand span{color:var(--accent)}
+#printerLine{color:var(--muted);flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#viewWrap{position:relative;border-right:1px solid var(--border);min-height:0}
+#gl{width:100%;height:100%;display:block;cursor:crosshair}
+#viewBar{position:absolute;top:8px;left:8px;display:flex;gap:6px;flex-wrap:wrap}
+#viewHint{position:absolute;bottom:8px;left:8px;right:8px;color:var(--muted);font-size:12px;pointer-events:none}
+#legend{position:absolute;top:8px;right:8px;background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:6px 8px;font-size:12px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:-1px}
+#side{display:flex;flex-direction:column;min-height:0}
+#tabs{display:flex;border-bottom:1px solid var(--border)}
+#tabs button{flex:1;border:0;border-bottom:2px solid transparent;border-radius:0;background:none;padding:8px 2px}
+#tabs button.on{border-bottom-color:var(--accent);color:var(--accent);font-weight:600}
+.tab{display:none;overflow:auto;padding:10px 12px;flex:1}
+.tab.on{display:block}
+.banner{margin:6px 10px 0;padding:7px 10px;border-radius:6px;border:1px solid var(--warn);background:color-mix(in srgb,var(--warn) 14%,var(--bg))}
+.banner.bad{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 14%,var(--bg))}
+.card{border:1px solid var(--border);border-radius:7px;padding:8px 10px;margin:6px 0;background:var(--panel)}
+.card.sel{border-color:var(--accent)}
+.card h4{margin:0 0 4px;font-size:13px}
+.chip{display:inline-block;padding:0 7px;border-radius:9px;font-size:11px;border:1px solid var(--border);margin-right:4px}
+.chip.ok{border-color:var(--ok);color:var(--ok-text)}.chip.warn{border-color:var(--warn);color:var(--warn-text)}.chip.bad{border-color:var(--bad);color:var(--bad-text)}
+.chip.acc{border-color:var(--accent);color:var(--accent)}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:3px 5px;border-bottom:1px solid var(--border);vertical-align:top}
+th{color:var(--muted);font-weight:600;font-size:12px}
+tr.click:hover td{background:var(--panel2);cursor:pointer}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 10px}
+code,.mono{font-family:ui-monospace,Consolas,monospace;font-size:12px}
+.steps{counter-reset:s;padding-left:0;list-style:none;margin:4px 0}
+.steps li{counter-increment:s;margin:3px 0;padding-left:22px;position:relative}
+.steps li::before{content:counter(s);position:absolute;left:0;top:1px;width:16px;height:16px;border-radius:50%;background:var(--accent);color:var(--accent-fg);font-size:10px;text-align:center;line-height:16px}
+.orca{background:var(--panel2);border-radius:6px;padding:6px 8px;margin:6px 0}
+.orca .vals{display:grid;grid-template-columns:70px repeat(3,1fr);gap:2px 6px;font-family:ui-monospace,Consolas,monospace;font-size:12px}
+.warnline{color:var(--warn-text);font-size:12px}.badline{color:var(--bad-text);font-size:12px}
+#toast{position:fixed;bottom:14px;right:14px;max-width:420px;background:var(--panel2);border:1px solid var(--border);border-radius:8px;padding:8px 12px;display:none;z-index:9}
+#toast.bad{border-color:var(--bad)}
+#busy{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:color-mix(in srgb,var(--bg) 60%,transparent);font-size:14px}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:6px;overflow:hidden}
+.seg button{border:0;border-radius:0;border-right:1px solid var(--border)}
+.seg button:last-child{border-right:0}
+.seg button.on{background:var(--accent);color:var(--accent-fg)}
+details summary{cursor:pointer;color:var(--muted);margin:6px 0}
+.fitdesc{font-size:12px;color:var(--muted);margin:2px 0 6px}
+.empty{color:var(--muted);padding:12px 0;text-align:center}
+/* ==== 3D RoyaL Lab theme: start (copied from _shared/theme.css by apply_theme.py; edit it there) ==== */
+/* Follows OrcaSlicer's light / dark theme and Windows contrast themes.
+   Orca injects --orca-bg/fg/muted/border/accent/accent-fg/font and sets
+   <html data-orca-theme="dark|light">, and updates both live when the theme changes.
+   Plugins use only the --rl-* names below, never fixed colours. */
+:root{
+  color-scheme:dark;
+  --rl-bg:var(--orca-bg,#16181c);
+  --rl-fg:var(--orca-fg,#eef1f4);
+  --rl-muted:var(--orca-muted,#98a1ad);
+  --rl-font:var(--orca-font,system-ui,-apple-system,"Segoe UI",sans-serif);
+  /* surfaces (dark fallbacks; mixed from Orca's colours below when supported) */
+  --rl-canvas:#16181c; --rl-panel:#1c2025; --rl-card:#23282f; --rl-card2:#2b3139; --rl-hover:#2f353e;
+  --rl-field:#16181c; --rl-well:#111418; --rl-faint:#3b434d;
+  --rl-border:#343942; --rl-border-strong:#4a525e; --rl-scroll:#3a414c;
+  /* brand + status */
+  --rl-accent:#19b3a3; --rl-accent-2:#64d8cb; --rl-accent-text:#4fd1c1;
+  --rl-accent-soft:rgba(25,179,163,.18); --rl-accent-glow:rgba(25,179,163,.22);
+  --rl-on-accent:#04110a;
+  --rl-grad:linear-gradient(135deg,#19b3a3,#64d8cb);
+  --rl-grad-text:linear-gradient(90deg,#19b3a3,#64d8cb);
+  --rl-halo:rgba(25,179,163,.13);
+  --rl-sheen:rgba(255,255,255,.035);
+  --rl-danger:#ff7b72; --rl-warn:#f0b429; --rl-ok:#37c871; --rl-info:#8ec5ff;
+  --rl-shadow:rgba(0,0,0,.35); --rl-overlay:rgba(0,0,0,.55);
+}
+@supports (color:color-mix(in srgb,red,blue)){
+  :root{
+    --rl-canvas:var(--rl-bg);
+    --rl-field:var(--rl-bg);
+    --rl-panel:color-mix(in srgb,var(--rl-bg) 95%,var(--rl-fg));
+    --rl-card:color-mix(in srgb,var(--rl-bg) 91%,var(--rl-fg));
+    --rl-card2:color-mix(in srgb,var(--rl-bg) 87%,var(--rl-fg));
+    --rl-hover:color-mix(in srgb,var(--rl-bg) 84%,var(--rl-fg));
+    --rl-well:color-mix(in srgb,var(--rl-bg) 72%,#000);
+    --rl-faint:color-mix(in srgb,var(--rl-bg) 78%,var(--rl-fg));
+    --rl-border:color-mix(in srgb,var(--rl-bg) 80%,var(--rl-fg));
+    --rl-border-strong:color-mix(in srgb,var(--rl-bg) 66%,var(--rl-fg));
+    --rl-scroll:color-mix(in srgb,var(--rl-bg) 76%,var(--rl-fg));
+  }
+}
+:root[data-orca-theme="light"]{
+  color-scheme:light;
+  --rl-bg:var(--orca-bg,#ffffff);
+  --rl-fg:var(--orca-fg,#262e30);
+  --rl-muted:var(--orca-muted,#5f6b76);
+  --rl-canvas:#f3f4f6; --rl-panel:#ffffff; --rl-card:#ffffff; --rl-card2:#f6f7f9; --rl-hover:#eef0f3;
+  --rl-field:#ffffff; --rl-well:#eef0f3; --rl-faint:#b9c0c8;
+  --rl-border:#d5d9de; --rl-border-strong:#aab2bc; --rl-scroll:#c3c9d0;
+  --rl-accent:#00796b; --rl-accent-2:#00a392; --rl-accent-text:#00695c;
+  --rl-accent-soft:rgba(0,137,123,.12); --rl-accent-glow:rgba(0,137,123,.20);
+  --rl-on-accent:#ffffff;
+  --rl-grad:linear-gradient(135deg,#00695c,#00796b);
+  --rl-grad-text:linear-gradient(90deg,#00796b,#00a392);
+  --rl-halo:rgba(0,137,123,.08);
+  --rl-sheen:rgba(255,255,255,0);
+  --rl-danger:#b42318; --rl-warn:#a15c00; --rl-ok:#137333; --rl-info:#2563aa;
+  --rl-shadow:rgba(16,24,40,.10); --rl-overlay:rgba(16,24,40,.40);
+}
+@supports (color:color-mix(in srgb,red,blue)){
+  :root[data-orca-theme="light"]{
+    --rl-canvas:color-mix(in srgb,var(--rl-bg) 96%,var(--rl-fg));
+    --rl-panel:var(--rl-bg);
+    --rl-card:var(--rl-bg);
+    --rl-field:var(--rl-bg);
+    --rl-card2:color-mix(in srgb,var(--rl-bg) 96%,var(--rl-fg));
+    --rl-hover:color-mix(in srgb,var(--rl-bg) 93%,var(--rl-fg));
+    --rl-well:color-mix(in srgb,var(--rl-bg) 94%,var(--rl-fg));
+    --rl-faint:color-mix(in srgb,var(--rl-bg) 70%,var(--rl-fg));
+    --rl-border:color-mix(in srgb,var(--rl-bg) 82%,var(--rl-fg));
+    --rl-border-strong:color-mix(in srgb,var(--rl-bg) 62%,var(--rl-fg));
+    --rl-scroll:color-mix(in srgb,var(--rl-bg) 74%,var(--rl-fg));
+  }
+}
+/* "Increase contrast" without a full contrast theme: stronger lines and grey text */
+@media (prefers-contrast:more){
+  :root{--rl-border:var(--rl-border-strong);}
+  @supports (color:color-mix(in srgb,red,blue)){
+    :root{--rl-muted:color-mix(in srgb,var(--orca-muted,#98a1ad) 40%,var(--rl-fg));}
+  }
+}
+
+/* ---- always on: scrollbars and keyboard focus ---- */
+::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:var(--rl-scroll);border-radius:8px}::-webkit-scrollbar-thumb:hover{background:var(--rl-accent)}
+:focus-visible{outline:2px solid var(--rl-accent);outline-offset:1px;}
+
+
+/* ---- Windows contrast themes ----
+   The browser swaps every colour for the user's contrast colours. Undo the effects that
+   would hide things (gradient text, background-only selection) and mark state with
+   system colours, which are kept as written. */
+@media (forced-colors:active){
+  html,body{background:Canvas !important;}
+  .topbar,.top{background:Canvas !important;border-image:none !important;border-bottom:1px solid CanvasText !important;box-shadow:none;}
+  .brand .bt{background:none;-webkit-background-clip:border-box;background-clip:border-box;color:CanvasText;}
+  .btn-primary,.primary-btn,.btn.primary,.search-wrap button{background:ButtonFace !important;color:ButtonText !important;border:2px solid ButtonText !important;box-shadow:none;}
+  button:disabled,.btn:disabled{color:GrayText !important;border-color:GrayText !important;}
+  /* Only controls (buttons, links, list rows, tabs...): pages and panels shown with .on/.active stay
+     normal. Add class rl-sel to any other element whose selected state should show.
+     :root lifts these above the look rules (.chip.on etc.). forced-color-adjust:none stops the
+     browser drawing a Canvas box behind the HighlightText; every colour set here is a system one. */
+  :root :is(button,a,li,label,option,summary,[role="tab"],[role="option"],.rl-sel,.chip,.pill,.trow,.cfs-row,.cat-btn,.tag-chip,.prof-item,.lib-row,.file-opt):is(.on,.active,[aria-selected="true"],[aria-pressed="true"]){forced-color-adjust:none;background:Highlight !important;color:HighlightText !important;border-color:Highlight !important;box-shadow:none !important;}
+  .sel{outline:3px solid Highlight !important;outline-offset:-1px;border-color:Highlight !important;box-shadow:none !important;}
+  :root :is(button,a,li,label,option,summary,[role="tab"],[role="option"],.rl-sel,.chip,.pill,.trow,.cfs-row,.cat-btn,.tag-chip,.prof-item,.lib-row,.file-opt):is(.on,.active,[aria-selected="true"],[aria-pressed="true"]) *:not(input,select,textarea,option){forced-color-adjust:none;color:HighlightText !important;}
+  :root :is(button,a,li,label,option,summary,[role="tab"],[role="option"],.rl-sel,.chip,.pill,.trow,.cfs-row,.cat-btn,.tag-chip,.prof-item,.lib-row,.file-opt):is(.on,.active,[aria-selected="true"],[aria-pressed="true"]) :is(input,select,textarea){forced-color-adjust:auto;}
+  /* Colour data (filament swatches, colour pickers) keeps its real colour. Give such elements
+     class "sw" or "swatch" (or a data-colour attribute). */
+  .sw,.swatch,[data-colour]{forced-color-adjust:none;border:1px solid CanvasText !important;}
+  .card:hover,.model-card:hover,.lib-card:hover{border-color:Highlight !important;box-shadow:none;}
+  input:focus,select:focus,textarea:focus,.search:focus-within,.search-wrap:focus-within,:focus-visible{outline:2px solid Highlight !important;outline-offset:1px;box-shadow:none !important;}
+  ::-webkit-scrollbar-thumb{background:CanvasText}
+}
+/* ==== 3D RoyaL Lab theme: end ==== */
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="brand">Mag<span>Forge</span></div>
+    <div id="printerLine">Starting…</div>
+    <button id="btnReload" title="Read the plate from OrcaSlicer again">⟳ Reload plate</button>
+  </header>
+  <div id="viewWrap">
+    <canvas id="gl"></canvas>
+    <div id="viewBar">
+      <select id="objSel" title="Object"></select>
+      <button class="small" data-view="iso">3D</button><button class="small" data-view="top">Top</button>
+      <button class="small" data-view="front">Front</button><button class="small" data-view="side">Side</button>
+      <button class="small" id="btnFit">Fit</button>
+    </div>
+    <div id="legend">
+      <div><span class="dot" data-colour style="background:var(--ok)"></span>snug fit</div>
+      <div><span class="dot" data-colour style="background:var(--warn)"></span>loose fit</div>
+      <div><span class="dot" data-colour style="background:var(--bad)"></span>too tight / none</div>
+      <div><span class="dot" data-colour style="background:#4aa3ff"></span>planned pocket</div>
+      <div><span class="dot" data-colour style="background:#b05cff"></span>negative part in Orca</div>
+    </div>
+    <div id="viewHint">Drag to turn · right-drag or Shift-drag to pan · wheel to zoom · click a face to place a pocket (Add tab)</div>
+    <div id="busy">Working…</div>
+  </div>
+  <div id="side">
+    <div id="banners"></div>
+    <div id="tabs">
+      <button data-tab="detect" class="on">Detect</button><button data-tab="add">Add / Edit</button>
+      <button data-tab="lib">Library</button><button data-tab="mine">My Magnets</button>
+      <button data-tab="cal">Calibrate</button><button data-tab="bom">BOM</button><button data-tab="set" title="Settings">⚙</button>
+    </div>
+
+    <!-- DETECT -->
+    <section class="tab on" id="t-detect">
+      <div class="row"><button class="primary" id="btnDetect">Find magnet holes</button>
+        <label><input type="checkbox" id="detAll" checked> all objects</label></div>
+      <div class="fitdesc">MagForge looks for round, hex and rectangular holes (blind, through, at any angle) and sealed voids, then matches them to magnets with your printer's clearance.</div>
+      <div id="detList"><div class="empty">Press <b>Find magnet holes</b>.</div></div>
+      <div id="detDetail"></div>
+    </section>
+
+    <!-- ADD / EDIT -->
+    <section class="tab" id="t-add">
+      <div class="card">
+        <h4 id="addTitle">Add a pocket</h4>
+        <ol class="steps">
+          <li>Magnet: <b id="curMag">none</b> <button class="small" id="btnPickMag">Choose…</button></li>
+          <li>Fit:
+            <div class="seg" id="fitSeg"><button data-fit="press" class="on">Press-fit</button><button data-fit="glue">Glue</button><button data-fit="sealed">Sealed</button><button data-fit="side_slot">Side slot</button></div>
+            <div class="fitdesc" id="fitDesc"></div></li>
+          <li>Click a face in the 3D view.</li>
+        </ol>
+        <details id="optBox"><summary>Options</summary>
+          <div class="row"><label>Pocket shape <select id="oShape"><option value="">auto</option><option value="round">round</option><option value="hex">hex (vents at corners)</option><option value="rect">rectangle</option></select></label>
+            <label>Turn <input type="number" id="oSpin" value="0" step="15">°</label></div>
+          <div class="row" data-fits="sealed"><label>Cover over magnet <input type="number" id="oCover" value="1.0" step="0.2" min="0.2"> mm</label></div>
+          <div class="row" data-fits="press glue"><label>Entry chamfer <input type="number" id="oChamfer" value="0" step="0.1" min="0"> mm</label>
+            <label>Depth offset <input type="number" id="oDepth" value="0" step="0.1"> mm</label></div>
+          <div class="row" data-fits="press"><label>Crush ribs <select id="oRibs"><option value="0">none</option><option>3</option><option>4</option><option>6</option></select></label></div>
+          <div class="row" data-fits="glue"><label><input type="checkbox" id="oGlue"> glue channel</label></div>
+          <div class="row"><label><input type="checkbox" id="oVents"> corner vents (rect)</label></div>
+          <div class="row"><label>Pole facing out of the face <select id="oPole"><option value="">not tracked</option><option>N</option><option>S</option></select></label></div>
+        </details>
+        <div id="preview"></div>
+      </div>
+      <div class="row"><h3 class="grow">Pockets <span class="muted" id="pkCount"></span></h3>
+        <button class="small" id="btnCheck" title="Look for the negative parts in Orca">Check parts</button>
+        <button class="small" id="btnStlAll" title="One STL with every selected pocket">STL of selected</button></div>
+      <div id="pkList"><div class="empty">No pockets yet.</div></div>
+      <div id="unmatched"></div>
+    </section>
+
+    <!-- LIBRARY -->
+    <section class="tab" id="t-lib">
+      <div class="row"><input id="lText" class="grow" placeholder="Search: 6x3, ring, countersunk m3, N52…"></div>
+      <div class="row">
+        <select id="lShape"><option value="">all shapes</option><option value="disc">disc</option><option value="rod">rod</option><option value="block">block</option><option value="cube">cube</option><option value="ring">ring</option><option value="cs_ring">countersunk ring</option><option value="cs_block">countersunk block</option><option value="sphere">sphere</option><option value="pot">pot / cup</option><option value="arc">arc</option></select>
+        <label>size <input type="number" id="lMin" placeholder="min" step="1"> – <input type="number" id="lMax" placeholder="max" step="1"> mm</label>
+      </div>
+      <div class="row">
+        <select id="lMat"><option value="">any material</option><option>NdFeB</option><option>Ferrite</option><option>SmCo</option></select>
+        <select id="lGrade"><option value="">any grade</option><option>N35</option><option>N42</option><option>N45</option><option>N48</option><option>N50</option><option>N52</option><option>Y30</option></select>
+        <select id="lTag"><option value="">any tag</option><option value="popular">popular</option><option value="tabletop">tabletop / wargaming</option><option value="high-temp">high temperature</option></select>
+        <label><input type="checkbox" id="lFav"> ★ only</label>
+      </div>
+      <div class="muted" id="lCount"></div>
+      <table><thead><tr><th>Magnet</th><th>Grade</th><th>Pull*</th><th></th></tr></thead><tbody id="lBody"></tbody></table>
+      <div class="row"><button class="small" id="lMore" style="display:none">Show more</button></div>
+      <div class="muted" style="font-size:11px">* Pull force is a rough estimate on thick steel, not a rating.</div>
+    </section>
+
+    <!-- MY MAGNETS -->
+    <section class="tab" id="t-mine">
+      <div class="row"><button class="primary" id="mNew">+ New magnet</button>
+        <label class="grow" style="justify-content:flex-end"><button class="small" id="mImportBtn">Import JSON/CSV…</button><input type="file" id="mFile" accept=".json,.csv,text/csv,application/json" hidden></label>
+        <button class="small" id="mExpJson">Export JSON</button><button class="small" id="mExpCsv">Export CSV</button></div>
+      <div id="mForm"></div>
+      <div id="mList"></div>
+      <div class="muted" style="font-size:12px">Your magnets are saved in MagForge's data folder and are never changed by catalogue updates.</div>
+    </section>
+
+    <!-- CALIBRATE -->
+    <section class="tab" id="t-cal">
+      <div id="calPrinter" class="muted"></div>
+      <h3>Clearance now in use (per side)</h3>
+      <table><thead><tr><th>Fit</th><th>Round</th><th>Rect</th><th>Depth (Z)</th><th>From</th></tr></thead><tbody id="calTable"></tbody></table>
+      <div class="muted" style="font-size:12px;margin-top:4px" id="calComp"></div>
+      <h3>Calibration coupon</h3>
+      <ol class="steps">
+        <li>Magnet: <b id="calMag">none</b> <button class="small" id="calPick">Choose…</button>, fit
+          <select id="calFit"><option value="press">press-fit</option><option value="glue">glue</option><option value="sealed">sealed</option><option value="side_slot">side slot</option></select></li>
+        <li><label>Holes <select id="calCount"><option>5</option><option>7</option><option selected>9</option><option>11</option></select></label>
+          <label>step <select id="calStep"><option>0.025</option><option selected>0.05</option><option>0.1</option></select> mm</label>
+          <button class="primary" id="calMake">Make coupon</button></li>
+        <li>Print it, press the magnet into the holes, and pick the number that fits best.</li>
+      </ol>
+      <div id="calResult"></div>
+      <details><summary>Set clearances by hand</summary>
+        <div class="row"><select id="ovFit"><option value="press">press-fit</option><option value="glue">glue</option><option value="sealed">sealed</option><option value="side_slot">side slot</option></select>
+          <label>round <input type="number" id="ovRound" step="0.01"></label><label>rect <input type="number" id="ovRect" step="0.01"></label><label>Z <input type="number" id="ovZ" step="0.05"></label>
+          <button class="small" id="ovSave">Save for this printer</button></div>
+        <div class="row"><button class="small" id="calReset">Forget this printer's calibration</button></div>
+      </details>
+    </section>
+
+    <!-- BOM -->
+    <section class="tab" id="t-bom">
+      <div class="row"><button class="small" id="bRefresh">Refresh</button><span class="grow"></span>
+        <button class="small" id="bCsv">Export CSV</button><button class="small" id="bTxt">Export text</button></div>
+      <div id="bTable"></div>
+      <h3>Pauses</h3>
+      <div id="bPauses"></div>
+      <h3>Last G-code export</h3>
+      <div id="lastG" class="muted">Nothing yet.</div>
+      <div class="muted" style="font-size:12px;margin-top:10px">Pause and pocket options are in <a href="#" onclick="showTab('set');return false">Settings</a>.</div>
+    </section>
+
+    <!-- SETTINGS -->
+    <section class="tab" id="t-set">
+      <h3>Pauses</h3>
+      <div class="row"><label><input type="radio" name="pmode" value="auto"> MagForge adds the pauses to the G-code</label></div>
+      <div class="row"><label><input type="radio" name="pmode" value="layer_only"> Just tell me the layers (I add them on Orca's slider)</label></div>
+      <div class="row"><label><input type="checkbox" id="sMsg"> show the message on the printer (M117)</label>
+        <label><input type="checkbox" id="sBomC"> BOM as G-code comments</label></div>
+      <div class="row"><label><input type="checkbox" id="sPark"> park the head during the pause</label></div>
+      <div class="row" style="padding-left:22px"><label>X <input type="number" id="sPx" step="5"></label><label>Y <input type="number" id="sPy" step="5"></label>
+        <label>Z hop <input type="number" id="sHop" step="1"> mm</label></div>
+      <div class="row" style="padding-left:22px"><label>after resume: purge <input type="number" id="sPurge" step="1" min="0"> mm</label><label>retract <input type="number" id="sRet" step="0.2" min="0"> mm</label></div>
+      <div class="row" id="pipeInfo"></div>
+      <h3>Printer pause G-code</h3>
+      <div id="pgInfo"></div>
+      <h3>Sealed voids</h3>
+      <div class="row"><label><input type="checkbox" id="sAuto"> plan sealed voids automatically</label></div>
+      <div class="fitdesc">When a model has a hidden void a magnet fits in, MagForge plans it and its pause by itself, every time the plate changes. Off: use Detect and press Use.</div>
+      <div class="row"><button class="small" id="sRestore">Bring back automatic pockets I deleted</button></div>
+      <h3>Pockets</h3>
+      <div class="row"><label>default cover over sealed magnets <input type="number" id="sCover" step="0.2" min="0.2"> mm</label></div>
+      <div class="row"><label>warn when walls are under <input type="number" id="sWall" step="0.1" min="0.2"> mm</label></div>
+      <div class="row"><label><input type="checkbox" id="sScrew"> show screw holes in Detect</label></div>
+      <h3>Window</h3>
+      <div class="row"><label><input type="checkbox" id="sDock"> side panel in Prepare / Preview</label></div>
+      <div class="row" style="margin-top:12px"><button class="primary" id="sSave">Save settings</button></div>
+      <div class="muted" style="font-size:12px;margin-top:10px" id="sInfo"></div>
+    </section>
+  </div>
+</div>
+<div id="toast"></div>
+
+<script>
+"use strict";
+/* ---------------- bridge ---------------- */
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]));
+let reqId = 0; const pending = new Map();
+function call(cmd, args = {}) {
+  return new Promise((res, rej) => {
+    const id = ++reqId; pending.set(id, {res, rej});
+    try { orca.postMessage({type: "cmd", id, cmd, args}); }
+    catch (e) { pending.delete(id); rej({code: "bridge", detail: String(e)}); }
+    setTimeout(() => { if (pending.has(id)) { pending.delete(id); rej({code: "timeout", detail: cmd + " took too long"}); } }, 180000);
+  });
+}
+function onMsg(m) {
+  if (typeof m === "string") { try { m = JSON.parse(m); } catch (e) { return; } }
+  if (!m) return;
+  if (m.type === "reply" && pending.has(m.id)) {
+    const p = pending.get(m.id); pending.delete(m.id);
+    m.error ? p.rej(m.error) : p.res(m.result);
+  } else if (m.type === "event") onEvent(m.name, m.data);
+}
+try { orca.onMessage(onMsg); } catch (e) { console.warn("no orca bridge", e); }
+function toast(text, bad) {
+  const t = $("toast"); t.textContent = text; t.className = bad ? "bad" : ""; t.style.display = "block";
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = "none", bad ? 9000 : 4000);
+}
+function fail(e) { toast((e && e.detail) || String(e), true); busy(false); }
+let busyN = 0;
+function busy(on, text) { busyN = Math.max(0, busyN + (on ? 1 : -1)); $("busy").style.display = busyN ? "flex" : "none"; if (text) $("busy").textContent = text; }
+async function run(cmd, args, text) { busy(true, text || "Working…"); try { return await call(cmd, args); } finally { busy(false); } }
+
+/* ---------------- state ---------------- */
+const S = {printer: null, settings: {}, objects: [], meshes: {}, cav: [], selCav: null, pockets: [], unmatched: [],
+  magnet: null, fit: "press", preview: null, sel: new Set(), editing: null, libOffset: 0, calMagnet: null, coupon: null};
+
+/* ---------------- WebGL viewer ---------------- */
+const gl = $("gl").getContext("webgl", {antialias: true, alpha: false});
+const V = {yaw: -0.7, pitch: 0.6, dist: 200, target: [0, 0, 0], items: [], lines: []};
+const vsSrc = `attribute vec3 p; attribute vec3 n; uniform mat4 mvp; varying vec3 vn; void main(){ vn=n; gl_Position=mvp*vec4(p,1.0);} `;
+const fsSrc = `precision mediump float; varying vec3 vn; uniform vec4 col; uniform vec3 ld; uniform float lit;
+ void main(){ float d=abs(dot(normalize(vn),ld)); float k=mix(1.0,0.35+0.65*d,lit); gl_FragColor=vec4(col.rgb*k,col.a);} `;
+function shader(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; }
+const prog = gl.createProgram();
+gl.attachShader(prog, shader(gl.VERTEX_SHADER, vsSrc)); gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, fsSrc)); gl.linkProgram(prog);
+const loc = {p: gl.getAttribLocation(prog, "p"), n: gl.getAttribLocation(prog, "n"), mvp: gl.getUniformLocation(prog, "mvp"),
+  col: gl.getUniformLocation(prog, "col"), ld: gl.getUniformLocation(prog, "ld"), lit: gl.getUniformLocation(prog, "lit")};
+const ext32 = gl.getExtension("OES_element_index_uint");
+
+function cssColor(name, fallback) {
+  const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+  const c = document.createElement("canvas").getContext("2d"); c.fillStyle = v; const h = c.fillStyle;
+  if (h[0] === "#") return [parseInt(h.slice(1,3),16)/255, parseInt(h.slice(3,5),16)/255, parseInt(h.slice(5,7),16)/255];
+  const m = h.match(/[\d.]+/g); return m ? [m[0]/255, m[1]/255, m[2]/255] : [0.12, 0.13, 0.14];
+}
+function makeItem(pos, idx, color, alpha, tag) {
+  // flat shading: expand to one vertex per corner with the face normal
+  const nt = idx.length / 3, P = new Float32Array(nt * 9), N = new Float32Array(nt * 9);
+  for (let t = 0; t < nt; t++) {
+    const a = idx[3*t]*3, b = idx[3*t+1]*3, c = idx[3*t+2]*3;
+    const ux = pos[b]-pos[a], uy = pos[b+1]-pos[a+1], uz = pos[b+2]-pos[a+2];
+    const vx = pos[c]-pos[a], vy = pos[c+1]-pos[a+1], vz = pos[c+2]-pos[a+2];
+    let nx = uy*vz-uz*vy, ny = uz*vx-ux*vz, nz = ux*vy-uy*vx; const l = Math.hypot(nx, ny, nz) || 1; nx/=l; ny/=l; nz/=l;
+    for (let k = 0; k < 3; k++) { const s = idx[3*t+k]*3; P.set([pos[s], pos[s+1], pos[s+2]], 9*t+3*k); N.set([nx, ny, nz], 9*t+3*k); }
+  }
+  const pb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, pb); gl.bufferData(gl.ARRAY_BUFFER, P, gl.STATIC_DRAW);
+  const nb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, nb); gl.bufferData(gl.ARRAY_BUFFER, N, gl.STATIC_DRAW);
+  return {pb, nb, count: nt * 3, color, alpha, tag, pos, idx};
+}
+function dropItems(pred) { V.items = V.items.filter(it => { if (pred(it)) { gl.deleteBuffer(it.pb); gl.deleteBuffer(it.nb); return false; } return true; }); }
+function setLines(list) { // list of {pts:[x,y,z,...], color}
+  V.lines.forEach(l => gl.deleteBuffer(l.b)); V.lines = [];
+  for (const l of list) { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(l.pts), gl.STATIC_DRAW); V.lines.push({b, n: l.pts.length / 3, color: l.color, strip: l.strip !== false}); }
+  draw();
+}
+function mat4mul(a, b) { const o = new Float32Array(16); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k*4+j] * b[i*4+k]; o[i*4+j] = s; } return o; }
+function camera() {
+  const cw = $("gl").clientWidth, ch = $("gl").clientHeight;
+  const eye = [V.target[0] + V.dist*Math.cos(V.pitch)*Math.cos(V.yaw), V.target[1] + V.dist*Math.cos(V.pitch)*Math.sin(V.yaw), V.target[2] + V.dist*Math.sin(V.pitch)];
+  const f = norm(sub(V.target, eye)); let up = [0, 0, 1]; if (Math.abs(f[2]) > 0.999) up = [0, 1, 0];
+  const s = norm(cross(f, up)), u = cross(s, f);
+  const view = new Float32Array([s[0],u[0],-f[0],0, s[1],u[1],-f[1],0, s[2],u[2],-f[2],0, -dot(s,eye),-dot(u,eye),dot(f,eye),1]);
+  const near = Math.max(0.1, V.dist/100), far = V.dist*20, fov = 0.7, asp = cw/Math.max(1,ch), t = 1/Math.tan(fov/2);
+  const proj = new Float32Array([t/asp,0,0,0, 0,t,0,0, 0,0,(far+near)/(near-far),-1, 0,0,2*far*near/(near-far),0]);
+  return {mvp: mat4mul(proj, view), eye, f, s, u, fov, asp};
+}
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]], add=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]], mul=(a,k)=>[a[0]*k,a[1]*k,a[2]*k];
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2], cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const norm=a=>{const l=Math.hypot(a[0],a[1],a[2])||1;return [a[0]/l,a[1]/l,a[2]/l];};
+function draw() {
+  const c = $("gl"), dpr = window.devicePixelRatio || 1;
+  if (c.width !== c.clientWidth*dpr || c.height !== c.clientHeight*dpr) { c.width = c.clientWidth*dpr; c.height = c.clientHeight*dpr; }
+  gl.viewport(0, 0, c.width, c.height);
+  const bg = cssColor("--bg", "#1f2124"); gl.clearColor(bg[0], bg[1], bg[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.useProgram(prog); const cam = camera(); gl.uniformMatrix4fv(loc.mvp, false, cam.mvp);
+  gl.uniform3fv(loc.ld, norm([-cam.f[0]+0.3, -cam.f[1]+0.2, -cam.f[2]+0.5])); gl.enable(gl.DEPTH_TEST);
+  const pass = (opaque) => { for (const it of V.items) { if ((it.alpha >= 1) !== opaque) continue;
+    gl.bindBuffer(gl.ARRAY_BUFFER, it.pb); gl.enableVertexAttribArray(loc.p); gl.vertexAttribPointer(loc.p, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, it.nb); gl.enableVertexAttribArray(loc.n); gl.vertexAttribPointer(loc.n, 3, gl.FLOAT, false, 0, 0);
+    gl.uniform4f(loc.col, it.color[0], it.color[1], it.color[2], it.alpha); gl.uniform1f(loc.lit, 1); gl.drawArrays(gl.TRIANGLES, 0, it.count); } };
+  gl.disable(gl.BLEND); gl.depthMask(true); pass(true);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); pass(false); gl.depthMask(true);
+  gl.disable(gl.DEPTH_TEST);
+  for (const l of V.lines) { gl.bindBuffer(gl.ARRAY_BUFFER, l.b); gl.enableVertexAttribArray(loc.p); gl.vertexAttribPointer(loc.p, 3, gl.FLOAT, false, 0, 0);
+    gl.disableVertexAttribArray(loc.n); gl.vertexAttrib3f(loc.n, 0, 0, 1); gl.uniform4f(loc.col, l.color[0], l.color[1], l.color[2], 1); gl.uniform1f(loc.lit, 0);
+    gl.drawArrays(l.strip ? gl.LINE_STRIP : gl.LINES, 0, l.n); }
+}
+window.addEventListener("resize", draw);
+// mouse
+let drag = null;
+$("gl").addEventListener("contextmenu", e => e.preventDefault());
+$("gl").addEventListener("mousedown", e => { drag = {x: e.clientX, y: e.clientY, b: e.button, shift: e.shiftKey, moved: false}; });
+window.addEventListener("mouseup", e => { if (drag && !drag.moved && drag.b === 0) pick(e); drag = null; });
+window.addEventListener("mousemove", e => {
+  if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
+  drag.x = e.clientX; drag.y = e.clientY;
+  if (drag.b === 2 || drag.shift) { const cam = camera(), k = V.dist * 0.0015; V.target = add(V.target, add(mul(cam.s, -dx*k), mul(cam.u, dy*k))); }
+  else { V.yaw -= dx * 0.008; V.pitch = Math.max(-1.55, Math.min(1.55, V.pitch + dy * 0.008)); }
+  draw();
+});
+// Orca changes data-orca-theme (and its colours) live: redraw so the 3D background follows.
+new MutationObserver(() => draw()).observe(document.documentElement, {attributes: true, attributeFilter: ["data-orca-theme"]});
+$("gl").addEventListener("wheel", e => { e.preventDefault(); V.dist *= Math.exp(e.deltaY * 0.001); draw(); }, {passive: false});
+document.querySelectorAll("[data-view]").forEach(b => b.onclick = () => {
+  const v = b.dataset.view; if (v === "top") { V.yaw = -Math.PI/2; V.pitch = 1.5; } else if (v === "front") { V.yaw = -Math.PI/2; V.pitch = 0.05; }
+  else if (v === "side") { V.yaw = 0; V.pitch = 0.05; } else { V.yaw = -0.7; V.pitch = 0.6; } draw(); });
+$("btnFit").onclick = () => fitView();
+function fitView(obj) {
+  let lo = [1e9,1e9,1e9], hi = [-1e9,-1e9,-1e9]; const list = obj ? [obj] : S.objects;
+  for (const o of list) if (o.bbox) for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], o.bbox[0][i]); hi[i] = Math.max(hi[i], o.bbox[1][i]); }
+  if (lo[0] > hi[0]) { lo = [-50,-50,0]; hi = [50,50,20]; }
+  V.target = mul(add(lo, hi), 0.5); V.dist = Math.max(20, Math.hypot(hi[0]-lo[0], hi[1]-lo[1], hi[2]-lo[2]) * 1.4); draw();
+}
+function rayFromMouse(e) {
+  const r = $("gl").getBoundingClientRect(), cam = camera();
+  const x = ((e.clientX - r.left) / r.width) * 2 - 1, y = 1 - ((e.clientY - r.top) / r.height) * 2, t = Math.tan(cam.fov/2);
+  return {o: cam.eye, d: norm(add(cam.f, add(mul(cam.s, x*t*cam.asp), mul(cam.u, y*t))))};
+}
+function pick(e) {
+  const ray = rayFromMouse(e); let best = null;
+  for (const it of V.items) {
+    if (it.tag.kind !== "model") continue; const P = it.pos, I = it.idx;
+    for (let t = 0; t < I.length; t += 3) {
+      const a = I[t]*3, b = I[t+1]*3, c = I[t+2]*3;
+      const v0 = [P[a],P[a+1],P[a+2]], e1 = [P[b]-P[a],P[b+1]-P[a+1],P[b+2]-P[a+2]], e2 = [P[c]-P[a],P[c+1]-P[a+1],P[c+2]-P[a+2]];
+      const p = cross(ray.d, e2), det = dot(e1, p); if (Math.abs(det) < 1e-12) continue; const inv = 1/det;
+      const s = sub(ray.o, v0), u = dot(s, p)*inv; if (u < 0 || u > 1) continue; const q = cross(s, e1), v = dot(ray.d, q)*inv; if (v < 0 || u+v > 1) continue;
+      const tt = dot(e2, q)*inv; if (tt > 1e-6 && (!best || tt < best.t)) best = {t: tt, n: norm(cross(e1, e2)), obj: it.tag.obj};
+    }
+  }
+  if (!best) return;
+  const point = add(ray.o, mul(ray.d, best.t));
+  if (dot(best.n, ray.d) > 0) best.n = mul(best.n, -1);
+  onFaceClick(best.obj, point, best.n);
+}
+
+/* ---------------- scene ---------------- */
+function b64bytes(s) { const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
+async function fetchMesh(m) {
+  const parts = []; let total = 0;
+  for (let i = 0; i < m.chunks; i++) { const r = await call("mesh.chunk", {key: m.key, i}); const b = b64bytes(r.data); parts.push(b); total += b.length; }
+  const all = new Uint8Array(total); let off = 0; for (const p of parts) { all.set(p, off); off += p.length; }
+  const dv = new DataView(all.buffer), nv = dv.getUint32(0, true), nf = dv.getUint32(4, true);
+  const pos = new Float32Array(all.buffer.slice(8, 8 + nv*12)), idx = new Uint32Array(all.buffer.slice(8 + nv*12, 8 + nv*12 + nf*12));
+  return {pos, idx};
+}
+const COL = {model: [0.62,0.66,0.70], neg: [0.69,0.36,1.0], pocket: [0.29,0.64,1.0], ok: [0.18,0.62,0.36], warn: [0.79,0.54,0.07], bad: [0.82,0.28,0.23], sel: [1,1,1]};
+async function loadScene() {
+  try {
+    busy(true, "Reading the plate…");
+    const r = await call("scene.load");
+    S.objects = r.objects; S.pockets = r.pockets; S.unmatched = r.unmatched;
+    S.cav = []; S.selCav = null; $("detList").innerHTML = '<div class="empty">Press <b>Find magnet holes</b>.</div>'; $("detDetail").innerHTML = "";
+    dropItems(() => true);
+    const sel = $("objSel"); sel.innerHTML = '<option value="">all objects</option>' + S.objects.map(o => `<option value="${o.id}">${esc(o.name)}${o.instances>1?` (×${o.instances})`:""}</option>`).join("");
+    for (const o of S.objects) for (const m of o.meshes) {
+      const g = await fetchMesh(m);
+      V.items.push(makeItem(g.pos, g.idx, m.kind === "model" ? COL.model : COL.neg, m.kind === "model" ? 1 : 0.45, {kind: m.kind, obj: o.id, name: m.name}));
+    }
+    if (!S.objects.length) toast("The plate is empty. Add a model in OrcaSlicer, then Reload.");
+    fitView(); renderPockets(); drawMarkers(); busy(false);
+  } catch (e) { fail(e); }
+}
+$("btnReload").onclick = () => loadScene();
+$("objSel").onchange = () => { const id = +$("objSel").value; fitView(S.objects.find(o => o.id === id)); };
+
+function circlePts(c, axis, r, n = 40) {
+  const a = norm(axis), ref = Math.abs(a[0]) < 0.9 ? [1,0,0] : [0,1,0], u = norm(cross(a, ref)), v = cross(a, u), pts = [];
+  for (let i = 0; i <= n; i++) { const t = i/n*2*Math.PI; pts.push(...add(c, add(mul(u, r*Math.cos(t)), mul(v, r*Math.sin(t))))); }
+  return pts;
+}
+function outlinePts(at, u, v, ol, grow) {
+  const pts = [];
+  for (let i = 0; i <= ol.length; i++) { const q = ol[i % ol.length], r = Math.hypot(q[0], q[1]) || 1, k = (r + grow) / r;
+    pts.push(...add(at, add(mul(u, q[0]*k), mul(v, q[1]*k)))); }
+  return pts;
+}
+function cornerIdx(ol) { // vertical edges only at real corners (few-sided holes); round holes get 4 guide lines
+  if (ol.length <= 12) return ol.map((_, i) => i);
+  return [0, 1, 2, 3].map(i => Math.floor(i * ol.length / 4));
+}
+function drawMarkers() {
+  const L = [];
+  for (const c of S.cav) {
+    const col = !c.best ? COL.bad : c.best.verdict === "snug" ? COL.ok : c.best.verdict === "loose" ? COL.warn : COL.bad;
+    const color = S.selCav && S.selCav.id === c.id && S.selCav.object_id === c.object_id ? COL.sel : col;
+    if (c.outline && c.outline.length >= 3) {
+      // the hole's own shape, traced at its opening and floor, pushed 0.25 mm out so it sits on the edge
+      for (const at of [c.opening, c.floor]) L.push({pts: outlinePts(at, c.u, c.v, c.outline, 0.25), color});
+      for (const k of cornerIdx(c.outline)) {
+        const q = c.outline[k], a = add(c.opening, add(mul(c.u, q[0]), mul(c.v, q[1]))), b = add(c.floor, add(mul(c.u, q[0]), mul(c.v, q[1])));
+        L.push({pts: [...a, ...b], color});
+      }
+    } else {
+      const r = (c.d_usable || Math.max(c.length || 0, c.width || 0)) / 2 + 0.3;
+      L.push({pts: circlePts(c.opening, c.axis, r), color}); L.push({pts: circlePts(c.floor, c.axis, r), color});
+    }
+  }
+  for (const p of S.pockets.filter(onPlate)) {
+    const r = Math.max(...(p.footprint && p.footprint.length ? p.footprint : [3])) / 2;
+    const col = p.status === "ok" ? COL.ok : p.status === "missing" ? COL.pocket : COL.warn;
+    L.push({pts: circlePts(p.point, p.normal, r + 0.5), color: col});
+  }
+  setLines(L);
+}
+
+/* ---------------- tabs, banners ---------------- */
+document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
+function showTab(t) {
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
+  document.querySelectorAll(".tab").forEach(s => s.classList.toggle("on", s.id === "t-" + t));
+  if (t === "bom") loadBom(); if (t === "set") { loadSettings(); loadPauseG(); } if (t === "lib" && !$("lBody").children.length) search(); if (t === "mine") loadMine(); if (t === "cal") loadCal();
+}
+function renderBanners() {
+  const pr = S.printer; if (!pr) return;
+  $("printerLine").textContent = `${pr.printer} · ${pr.filament || pr.filament_type} · layer ${pr.layer_height} mm (first ${pr.first_layer})` +
+    (pr.xy_hole_compensation ? ` · hole compensation ${pr.xy_hole_compensation} mm (allowed for)` : "");
+  const sealed = S.pockets.some(p => p.fit === "sealed");
+  $("banners").innerHTML = pr.warnings.filter(w => w.code !== "pipeline_off" || sealed).map(w => `<div class="banner ${w.code === "by_object" ? "bad" : ""}">${esc(w.text)}
+    ${w.code === "no_pause_gcode" ? ' <button class="small" onclick="showTab(\'set\')">Fix pause G-code</button>' : ""}</div>`).join("");
+}
+function onEvent(name, data) {
+  if (name === "model_changed") { S.pockets = data.pockets; S.unmatched = data.unmatched; renderPockets(); drawMarkers();
+    if (["ObjectTransformed","ObjectChanged","ObjectAdded","ObjectDeleted","ProjectOpened","NewProject"].includes(data.event)) toast("The plate changed in OrcaSlicer. Press Reload plate to update the 3D view.");
+    if (data.event === "PresetSelected") call("printer.get").then(p => { S.printer = p; renderBanners(); }); }
+}
+
+/* ---------------- detect ---------------- */
+$("btnDetect").onclick = async () => {
+  try {
+    if (!S.objects.length) await loadScene();
+    const id = $("detAll").checked ? "all" : (+$("objSel").value || "all");
+    const r = await run("detect.run", {object_id: id}, "Looking for holes…");
+    S.printer = r.printer; renderBanners();
+    S.cav = r.objects.flatMap(o => o.cavities); S.selCav = null; renderDetect(r);
+    if (r.auto_added && r.auto_added.length) { S.pockets = (await call("pocket.list")).pockets; renderPockets(); toast(`${r.auto_added.length} sealed void(s) planned automatically, with their pauses.`); }
+    drawMarkers();
+  } catch (e) { fail(e); }
+};
+function verdictChip(v) { return v === "snug" ? '<span class="chip ok">fits snug</span>' : v === "loose" ? '<span class="chip warn">fits loose</span>' : '<span class="chip bad">too tight</span>'; }
+function renderDetect(r) {
+  const html = [];
+  for (const o of r.objects) {
+    html.push(`<h3>${esc(o.object_name)} — ${o.cavities.length} hole${o.cavities.length === 1 ? "" : "s"}</h3>`);
+    if (!o.cavities.length) { html.push('<div class="muted">No magnet-sized holes found.</div>'); continue; }
+    const shown = new Set();
+    for (const c of o.cavities) {
+      if (shown.has(c.id)) continue; c.group.forEach(i => shown.add(i));
+      const n = c.group.length, b = c.best;
+      html.push(`<div class="card click" data-o="${o.object_id}" data-c="${c.id}"><h4>${n > 1 ? n + " × " : ""}${esc(c.label)} <span class="chip">${esc(c.kind)}</span>${c.countersink ? `<span class="chip">countersunk ${c.countersink.angle}°</span>` : ""}</h4>
+        <div>${b ? `${verdictChip(b.verdict)} best: <b>${esc(b.label)}</b> (${b.clear >= 0 ? "+" : ""}${b.clear.toFixed(2)} mm per side${b.spare_depth != null ? `, ${b.spare_depth.toFixed(2)} mm spare depth` : ""})` : '<span class="chip bad">no magnet fits</span>'}</div>
+        ${c.kind === "round" && c.sides < 48 ? `<div class="muted" style="font-size:12px">Low-poly (${c.sides} sides): usable Ø${c.d_usable.toFixed(2)} (corners at Ø${c.d_fit.toFixed(2)})</div>` : ""}
+        ${b && b.note ? `<div class="warnline">${esc(b.note)}</div>` : ""}</div>`);
+    }
+  }
+  $("detList").innerHTML = html.join("") || '<div class="empty">Nothing on the plate.</div>'; $("detDetail").innerHTML = "";
+  $("detList").querySelectorAll(".card").forEach(el => el.onclick = () => selectCavity(+el.dataset.o, +el.dataset.c));
+}
+async function selectCavity(oid, cid, fit) {
+  const c = S.cav.find(x => x.object_id === oid && x.id === cid); S.selCav = c; drawMarkers();
+  document.querySelectorAll("#detList .card").forEach(el => el.classList.toggle("sel", +el.dataset.o === oid && +el.dataset.c === cid));
+  V.target = c.centre.slice(); draw();
+  try {
+    const r = await call("detect.matches", {object_id: oid, cavity_id: cid, fit});
+    const row = (x) => `<tr class="click" data-m="${esc(x.magnet_id)}"><td>${esc(x.label)} <span class="muted">${esc(x.magnet.grade || "")}</span>${x.note ? `<div class="warnline">${esc(x.note)}</div>` : ""}</td>
+      <td class="mono">${x.clear >= 0 ? "+" : ""}${x.clear.toFixed(2)}</td><td class="mono">${x.spare_depth == null ? "–" : x.spare_depth.toFixed(2)}</td>
+      <td><button class="small" data-use="${esc(x.magnet_id)}">Use</button></td></tr>`;
+    const block = (k, title) => r[k].length ? `<tr><th colspan="4">${title}</th></tr>` + r[k].map(row).join("") : "";
+    $("detDetail").innerHTML = `<div class="card sel"><h4>${esc(c.label)} — magnets that fit</h4>
+      <div class="row">Fit: <div class="seg" id="detFit">${["press","glue","sealed"].map(f => `<button data-f="${f}" class="${f === r.fit ? "on" : ""}">${f === "press" ? "press-fit" : f}</button>`).join("")}</div>
+      ${c.group.length > 1 ? `<label><input type="checkbox" id="detAllMatch" checked> all ${c.group.length} matching holes</label>` : ""}</div>
+      <div class="muted" style="font-size:12px">Clearance per side as printed (your printer's target for ${esc(r.fit)}: ${r.snug[0] ? "+" + r.snug[0].target.toFixed(2) : "see Calibrate"} mm).</div>
+      <table><thead><tr><th>Magnet</th><th>mm/side</th><th>spare depth</th><th></th></tr></thead><tbody>
+      ${block("snug", "Fits snug")}${block("loose", "Fits loose")}${block("tight", "Too tight")}</tbody></table>
+      <div class="row"><button class="small" id="detOther">Use another magnet from the Library…</button></div>
+      <div class="muted" style="font-size:12px">"Use": a snug magnet uses the hole as it is (nothing to add in Orca; a sealed hole gets its pause). Too tight: MagForge plans a bigger pocket. Too loose: a filler part plus a smaller pocket.</div></div>`;
+    $("detDetail").querySelectorAll("[data-f]").forEach(b => b.onclick = () => selectCavity(oid, cid, b.dataset.f));
+    $("detDetail").querySelectorAll("[data-use]").forEach(b => b.onclick = ev => { ev.stopPropagation(); useHole(c, b.dataset.use, r.fit); });
+    $("detOther").onclick = () => { S.pickFor = {cav: c, fit: r.fit}; showTab("lib"); toast("Pick a magnet and press Use."); };
+  } catch (e) { fail(e); }
+}
+async function useHole(c, magnetId, fit) {
+  try {
+    const all = $("detAllMatch") ? $("detAllMatch").checked : false;
+    const r = await run("hole.use", {object_id: c.object_id, cavity_id: c.id, magnet_id: magnetId, fit, all_matching: all, pole: ""}, "Planning…");
+    S.pockets = (await call("pocket.list")).pockets; renderPockets(); drawMarkers(); showTab("add");
+    const m = await call("library.get", {id: magnetId}).catch(() => null); if (m) { m.label = m.name || labelOf(m); setMagnet(m); }
+    const f = r.pockets.filter(p => p.filler).length;
+    const ex = r.pockets.filter(p => p.source === "existing").length;
+    toast(ex === r.pockets.length ? `${ex} hole(s) used as they are. Nothing to add in Orca.`
+      : `${r.pockets.length} pocket(s) planned${f ? `; ${f} need a filler part first (see the card)` : ""}. Add them in Orca from the cards.`);
+  } catch (e) { fail(e); }
+}
+
+/* ---------------- add / edit ---------------- */
+const FITDESC = {press: "Open recess. Press the magnet in after printing. No pause.",
+  glue: "Open recess with room for glue. No pause.",
+  sealed: "Magnet sealed inside. MagForge pauses the print so you can drop it in. Top, bottom or upright side faces.",
+  side_slot: "A slot from a side wall: the magnet slides in after printing. Click an upright side face. No pause."};
+function setFit(f) { S.fit = f; document.querySelectorAll("#fitSeg button").forEach(b => b.classList.toggle("on", b.dataset.fit === f)); $("fitDesc").textContent = FITDESC[f];
+  document.querySelectorAll("[data-fits]").forEach(el => el.style.display = el.dataset.fits.split(" ").includes(f) ? "" : "none"); repreview(); }
+document.querySelectorAll("#fitSeg button").forEach(b => b.onclick = () => setFit(b.dataset.fit));
+function setMagnet(m) { S.magnet = m; $("curMag").textContent = m ? m.label + (m.grade ? " " + m.grade : "") : "none"; repreview(); }
+$("btnPickMag").onclick = () => { S.pickFor = {add: true}; showTab("lib"); };
+function options() { return {pocket_shape: $("oShape").value || undefined, spin: +$("oSpin").value || 0, cover: +$("oCover").value || 1,
+  chamfer: +$("oChamfer").value || 0, depth_offset: +$("oDepth").value || 0, ribs: +$("oRibs").value || 0, glue_channel: $("oGlue").checked, vents: $("oVents").checked}; }
+["oShape","oSpin","oCover","oChamfer","oDepth","oRibs","oGlue","oVents","oPole"].forEach(id => $(id).onchange = () => repreview());
+let lastClick = null;
+async function onFaceClick(obj, point, normal) {
+  if (!document.getElementById("t-add").classList.contains("on")) { showTab("add"); }
+  if (!S.magnet) { toast("Choose a magnet first (step 1)."); return; }
+  lastClick = {obj, point, normal}; repreview();
+}
+async function repreview() {
+  if (!lastClick || !S.magnet) return;
+  try {
+    const r = await call("pocket.preview", {object_id: lastClick.obj, magnet_id: S.magnet.id, fit: S.fit, point: lastClick.point, normal: lastClick.normal, options: options(), pole: $("oPole").value});
+    S.preview = r; dropItems(it => it.tag.kind === "preview");
+    if (r.mesh) { const pos = new Float32Array(b64bytes(r.mesh.v).buffer), idx = new Uint32Array(b64bytes(r.mesh.f).buffer);
+      V.items.push(makeItem(pos, idx, r.blocked ? COL.bad : COL.pocket, 0.55, {kind: "preview"})); }
+    draw();
+    $("preview").innerHTML = `<div class="card ${r.blocked ? "" : "sel"}"><h4>${esc(S.magnet.label)} · ${esc(fitName(S.fit))} · ${esc(r.face)} face</h4>
+      ${r.blocked ? `<div class="badline">${esc(r.blocked_text)}</div>` : ""}
+      ${pocketFacts(r)}${r.warning_text.map(w => `<div class="warnline">⚠ ${esc(w)}</div>`).join("")}
+      <div class="row">${S.editing ? `<button class="primary" id="pvSave" ${r.blocked ? "disabled" : ""}>Save pocket #${S.editing}</button><button id="pvCancel">Cancel</button>`
+        : `<button class="primary" id="pvAdd" ${r.blocked ? "disabled" : ""}>Add pocket</button>`}</div></div>`;
+    if ($("pvAdd")) $("pvAdd").onclick = addPocket; if ($("pvSave")) $("pvSave").onclick = savePocket; if ($("pvCancel")) $("pvCancel").onclick = cancelEdit;
+  } catch (e) { fail(e); }
+}
+function fitName(f) { return {press: "press-fit", glue: "glue", sealed: "sealed", side_slot: "side slot"}[f] || f; }
+function pocketFacts(p) {
+  const fp = p.footprint || []; const size = fp.length === 2 ? `${fp[0].toFixed(2)} × ${fp[1].toFixed(2)}` : fp.length ? `Ø${fp[0].toFixed(2)}` : "";
+  return `<div class="kv"><span class="muted">Pocket</span><span>${size} × ${(+p.depth).toFixed(2)} mm deep <span class="muted">(clearance +${p.clearance ? p.clearance.xy.toFixed(2) : "?"} / side, ${esc(p.clearance ? p.clearance.source : "")})</span></span>
+    ${p.cavity_world ? `<span class="muted">Cavity</span><span>Z ${p.cavity_world[0].toFixed(2)} – ${p.cavity_world[1].toFixed(2)} mm, cover ${(+p.cover).toFixed(2)} mm</span>` : ""}
+    ${p.pause_z != null ? `<span class="muted">Pause</span><span>before layer at Z ${p.pause_z.toFixed(2)} mm</span>` : ""}
+    ${p.pole_up ? `<span class="muted">Polarity</span><span><b>${p.pole_up} side UP</b> as printed</span>` : p.pole_out ? `<span class="muted">Polarity</span><span>${p.pole_out} facing out</span>` : ""}</div>`;
+}
+async function addPocket() {
+  try { const r = await run("pocket.add", {object_id: lastClick.obj, magnet_id: S.magnet.id, fit: S.fit, point: lastClick.point, normal: lastClick.normal, options: options(), pole: $("oPole").value}, "Adding…");
+    S.pockets.push(r); afterPocketChange(); toast(`Pocket #${r.n} planned. Add its negative part in Orca (instructions below).`); } catch (e) { fail(e); }
+}
+async function savePocket() {
+  try { const r = await run("pocket.update", {n: S.editing, changes: {magnet_id: S.magnet.id, fit: S.fit, point: lastClick.point, normal: lastClick.normal, options: options(), pole_out: $("oPole").value}}, "Saving…");
+    S.pockets = S.pockets.map(p => p.n === r.n ? r : p); cancelEdit(); afterPocketChange(); toast(`Pocket #${r.n} updated. Update its part in Orca to the new values.`); } catch (e) { fail(e); }
+}
+function cancelEdit() { S.editing = null; $("addTitle").textContent = "Add a pocket"; $("preview").innerHTML = ""; dropItems(it => it.tag.kind === "preview"); lastClick = null; draw(); }
+function afterPocketChange() { renderBanners(); dropItems(it => it.tag.kind === "preview"); $("preview").innerHTML = ""; lastClick = S.editing ? lastClick : null; renderPockets(); drawMarkers(); }
+function fmt3(a) { return a.map(x => `<span>${(+x).toFixed(2)}</span>`).join(""); }
+function statusChip(p) {
+  if (p.source === "existing" && p.status === "ok") return `<span class="chip ok">✓ hole in the model</span>`;
+  if (p.status === "ok") return `<span class="chip ok">✓ in Orca</span>`;
+  if (p.status === "size") return `<span class="chip warn">wrong size: ${esc(p.status_detail)}</span>`;
+  if (p.status === "moved") return `<span class="chip warn">${esc(p.status_detail)}</span>`;
+  return `<span class="chip">not added yet</span>`;
+}
+function onPlate(p) { return !S.objects.length || S.objects.some(o => o.id === p.object_id); }
+function renderPockets() {
+  const all = S.pockets, away = all.filter(p => !onPlate(p));
+  const shown = all.filter(onPlate);
+  $("pkCount").textContent = shown.length ? `(${shown.length})` : "";
+  renderAway(away);
+  if (!shown.length) { $("pkList").innerHTML = '<div class="empty">No pockets yet. Pick a magnet and click a face, or use Detect.</div>'; renderUnmatched(); return; }
+  $("pkList").innerHTML = shown.map(p => {
+    const c = p.card || {}; const obj = esc(p.object_name);
+    const rotNonZero = c.rotation && c.rotation.some(x => Math.abs(x) > 0.005);
+    const sizeLine = !c.primitive ? "" : c.primitive === "Cylinder"
+      ? `<b>Diameter ${(+c.size[0]).toFixed(2)}</b>, <b>Height ${(+c.size[2]).toFixed(2)}</b>`
+      : `size <b>${c.size.map(x => (+x).toFixed(2)).join(" × ")}</b>`;
+    const how = c.existing ? `<div class="orca">${p.auto ? "Found automatically: a sealed void in the model. " : ""}Uses the hole that is already in the model. Nothing to add in Orca.${p.fit === "sealed" ? " Its pause is added." : ""}${p.auto ? " Not for a magnet? Press ✕ and it stays gone." : ""}</div>` : c.adopted ? `<div class="muted">Your own negative part “${esc(c.name)}”.</div>` : c.primitive ? `
+      <div class="orca"><ol class="steps" style="margin:0">
+        <li>In Orca's Prepare tab, right-click <b>${obj}</b> → <b>Add Negative Part</b> → <b>${c.primitive}</b>. In the box that opens: ${sizeLine}.</li>
+        <li>With the new part selected, press <b>M</b> (Move), set the menu to <b>Object</b> and type Position:</li></ol>
+      <div class="vals"><span class="muted">Position</span>${fmt3(c.position)}${rotNonZero ? `<span class="muted">Rotation °</span>${fmt3(c.rotation)}` : ""}</div>
+      ${rotNonZero ? `<div class="muted" style="font-size:12px">Then press <b>R</b> (Rotate) and type the rotation the same way.</div>` : ""}
+      <div class="muted" style="font-size:12px">Optional: rename the part to <code>${esc(c.name)}</code>. MagForge also finds it by position. Or load the STL instead: <a href="#" data-stl="${p.n}">open folder</a>, Add Negative Part → Load…, Position ${c.stl_position.map(x => (+x).toFixed(2)).join(", ")}</div></div>` : `
+      <div class="orca"><div>This pocket has a shape Orca's Cylinder/Cube can't make. In Orca: right-click <b>${obj}</b> → <b>Add Negative Part</b> → <b>Load…</b> and pick <code>${esc((p.stl || "").split(/[\/]/).pop())}</code> (<a href="#" data-folder="${p.n}">open folder</a>). Then press <b>M</b>, menu <b>Object</b>, Position:</div>
+      <div class="vals"><span class="muted">Position</span>${fmt3(c.stl_position || [0,0,0])}</div>
+      <div class="muted" style="font-size:12px">Optional: rename the part to <code>${esc(c.name)}</code>.</div></div>`;
+    const filler = p.filler ? `<div class="orca"><div><b>First</b> fill the old hole: right-click <b>${obj}</b> → <b>Add Part</b> → <b>${p.filler.primitive}</b> (${p.filler.primitive === "Cylinder" ? `Diameter ${(+p.filler.size[0]).toFixed(2)}, Height ${(+p.filler.size[2]).toFixed(2)}` : p.filler.size.map(x => (+x).toFixed(2)).join(" × ")}), then <b>M</b>, menu <b>Object</b>:</div>
+      <div class="vals"><span class="muted">Position</span>${fmt3(p.filler.position)}<span class="muted">Rotation °</span>${fmt3(p.filler.rotation)}</div></div>` : "";
+    const sc = c.uniform_scale === false ? `<div class="warnline">This object is scaled unevenly: type the numbers with Orca's coordinates set to World, or use the STL.</div>` : "";
+    return `<div class="card ${S.sel.has(p.n) ? "sel" : ""}"><div class="row"><input type="checkbox" data-sel="${p.n}" ${S.sel.has(p.n) ? "checked" : ""}>
+      <h4 class="grow">#${p.n} ${esc(p.label)} · ${esc(fitName(p.fit))} · ${obj}${p.instances > 1 ? ` (×${p.instances})` : ""}${p.auto ? ' <span class="chip acc" title="Found and planned automatically">auto</span>' : ""}</h4>${statusChip(p)}
+      <button class="small" data-del="${p.n}" title="Delete pocket #${p.n}">✕</button></div>
+      ${pocketFacts(p)}${(p.warning_text || []).map(w => `<div class="warnline">⚠ ${esc(w)}</div>`).join("")}${p.note ? `<div class="muted">${esc(p.note)}</div>` : ""}
+      ${filler}${how}${sc}
+      <div class="row"><button class="small" data-copy="${p.n}">Copy values</button><button class="small" data-edit="${p.n}">Edit</button>
+        <button class="small" data-pat="${p.n}">Pattern…</button><button class="small" data-mate="${p.n}">Mate…</button><button class="small" data-del="${p.n}">Delete</button></div>
+      <div data-patbox="${p.n}"></div></div>`; }).join("");
+  const q = s => $("pkList").querySelectorAll(s);
+  q("[data-sel]").forEach(el => el.onchange = () => { el.checked ? S.sel.add(+el.dataset.sel) : S.sel.delete(+el.dataset.sel); });
+  q("[data-del]").forEach(el => el.onclick = async () => { const n = +el.dataset.del, pk = S.pockets.find(p => p.n === n);
+    if (!(pk && pk.source === "existing") && !confirm(`Delete pocket #${n} from the plan? (Delete its part in Orca too.)`)) return;
+    try { await call("pocket.delete", {n}); S.pockets = S.pockets.filter(p => p.n !== n); S.sel.delete(n); renderPockets(); drawMarkers(); } catch (e) { fail(e); } });
+  q("[data-copy]").forEach(el => el.onclick = () => copyCard(S.pockets.find(p => p.n === +el.dataset.copy)));
+  q("[data-edit]").forEach(el => el.onclick = () => editPocket(S.pockets.find(p => p.n === +el.dataset.edit)));
+  q("[data-pat]").forEach(el => el.onclick = () => patternBox(+el.dataset.pat));
+  q("[data-mate]").forEach(el => el.onclick = () => mateBox(+el.dataset.mate));
+  q("[data-folder]").forEach(el => el.onclick = e => { e.preventDefault(); call("folder.open", {which: "pockets"}).catch(fail); });
+  q("[data-stl]").forEach(el => el.onclick = e => { e.preventDefault(); call("folder.open", {which: "pockets"}).catch(fail); });
+  renderUnmatched();
+}
+function renderAway(away) {
+  let box = $("pkAway");
+  if (!box) { box = document.createElement("div"); box.id = "pkAway"; $("unmatched").before(box); }
+  box.innerHTML = away.length ? `<details class="card"><summary>${away.length} pocket(s) for objects that are not on this plate</summary>
+    <div class="muted" style="font-size:12px">${[...new Set(away.map(p => esc(p.object_name)))].join(", ")}. They come back when that object is on the plate again.</div>
+    <div class="row"><button class="small" id="pkAwayDel">Delete them</button></div></details>` : "";
+  if ($("pkAwayDel")) $("pkAwayDel").onclick = async () => { if (!confirm(`Delete ${away.length} pocket(s) for objects that are not on the plate?`)) return;
+    try { await call("pocket.delete", {ns: away.map(p => p.n)}); S.pockets = S.pockets.filter(p => onPlate(p)); renderPockets(); drawMarkers(); } catch (e) { fail(e); } };
+}
+function copyCard(p) {
+  const c = p.card; let t;
+  if (c.primitive) t = `${c.name}\nAdd negative part > ${c.primitive}\nSize: ${c.size.map(x=>(+x).toFixed(3)).join(", ")}\nPosition: ${c.position.map(x=>(+x).toFixed(3)).join(", ")}\nRotation: ${c.rotation.join(", ")}`;
+  else t = `${c.name}\nAdd negative part > Load: ${p.stl}\nPosition: ${c.stl_position.join(", ")}`;
+  if (p.filler) t = `FILLER ${p.filler.name}: Add part > ${p.filler.primitive}, size ${p.filler.size.join(", ")}, position ${p.filler.position.join(", ")}, rotation ${p.filler.rotation.join(", ")}\n` + t;
+  const ta = document.createElement("textarea"); ta.value = t; document.body.appendChild(ta); ta.select();
+  try { document.execCommand("copy"); toast("Copied."); } catch (e) { toast("Copy failed: select the values by hand.", true); } ta.remove();
+}
+async function editPocket(p) {
+  S.editing = p.n; $("addTitle").textContent = `Edit pocket #${p.n}`; setFit(p.fit);
+  const m = await call("library.get", {id: p.magnet_id}).catch(() => null); if (m) setMagnet(Object.assign(m, {label: p.label}));
+  const o = p.options || {}; $("oShape").value = o.pocket_shape || ""; $("oSpin").value = o.spin || 0; $("oCover").value = o.cover || 1; $("oChamfer").value = o.chamfer || 0;
+  $("oDepth").value = o.depth_offset || 0; $("oRibs").value = String(o.ribs || 0); $("oGlue").checked = !!o.glue_channel; $("oVents").checked = !!o.vents; $("oPole").value = p.pole_out || "";
+  lastClick = {obj: p.object_id, point: p.point, normal: p.normal}; $("optBox").open = true; $("t-add").scrollTop = 0; repreview();
+}
+function patternBox(n) {
+  const box = $("pkList").querySelector(`[data-patbox="${n}"]`);
+  box.innerHTML = `<div class="orca"><div class="row"><select id="pt${n}"><option value="linear">Linear</option><option value="grid">Grid</option><option value="circular">Circular</option><option value="mirror">Mirror</option></select>
+    <span id="pp${n}"></span></div><div class="row"><label><input type="checkbox" id="pa${n}"> alternate N/S</label><button class="small primary" id="pg${n}">Make copies</button></div></div>`;
+  const params = () => { const t = $("pt" + n).value; $("pp" + n).innerHTML = t === "linear" ? `count <input type="number" id="pc${n}" value="3" min="2"> spacing <input type="number" id="ps${n}" value="15"> mm angle <input type="number" id="pn${n}" value="0">°`
+    : t === "grid" ? `<input type="number" id="pc${n}" value="2" min="1"> × <input type="number" id="py${n}" value="2" min="1"> spacing <input type="number" id="ps${n}" value="15"> × <input type="number" id="pz${n}" value="15"> mm`
+    : t === "circular" ? `count <input type="number" id="pc${n}" value="4" min="2"> radius <input type="number" id="pr${n}" placeholder="auto"> mm (around the face centre)`
+    : `across <select id="pm${n}"><option value="x">X middle</option><option value="y">Y middle</option></select>`; };
+  $("pt" + n).onchange = params; params();
+  $("pg" + n).onclick = async () => { const t = $("pt" + n).value, v = id => $(id + n) ? +$(id + n).value : undefined;
+    const a = {n, type: t, alternate: $("pa" + n).checked, count: v("pc"), spacing: v("ps"), angle: v("pn"), nx: v("pc"), ny: v("py"), sx: v("ps"), sy: v("pz"), radius: v("pr") || undefined, axis: $("pm" + n) ? $("pm" + n).value : "x"};
+    try { const r = await run("pocket.pattern", a, "Placing copies…"); S.pockets = (await call("pocket.list")).pockets; renderPockets(); drawMarkers();
+      toast(`${r.pockets.length} copies added${r.skipped ? `, ${r.skipped} skipped (off the face)` : ""}. Tip: tick them and use "STL of selected" to load them in one go.`); } catch (e) { fail(e); } };
+}
+function mateBox(n) {
+  const p = S.pockets.find(x => x.n === n), box = $("pkList").querySelector(`[data-patbox="${n}"]`);
+  const others = S.objects.filter(o => o.id !== p.object_id);
+  if (!others.length) { toast("Put the mating part on the plate first."); return; }
+  box.innerHTML = `<div class="orca"><div>Copy this object's pockets to its mate, with opposite poles so they attract.</div>
+    <div class="row">mate <select id="mo${n}">${others.map(o => `<option value="${o.id}">${esc(o.name)}</option>`).join("")}</select>
+    mating face <select id="mf${n}"><option value="top">on top</option><option value="bottom">on the bed</option></select>
+    flipped <select id="mx${n}"><option value="x">about Y (mirror X)</option><option value="y">about X (mirror Y)</option><option value="none">not flipped</option></select>
+    <label><input type="checkbox" id="mr${n}"> repel</label><button class="small primary" id="mg${n}">Make mate pockets</button></div></div>`;
+  $("mg" + n).onclick = async () => { try { const r = await run("pocket.mate", {src: p.object_id, dst: +$("mo" + n).value, face: $("mf" + n).value, flip: $("mx" + n).value, attract: !$("mr" + n).checked}, "Placing…");
+    S.pockets = (await call("pocket.list")).pockets; renderPockets(); drawMarkers(); toast(`${r.pockets.length} mate pocket(s) added (${r.pair}).`); } catch (e) { fail(e); } };
+}
+function renderUnmatched() {
+  if (!S.unmatched.length) { $("unmatched").innerHTML = ""; return; }
+  $("unmatched").innerHTML = `<h3>Negative parts not from MagForge</h3>` + S.unmatched.map((u, i) => `<div class="card"><b>${esc(u.part)}</b> in ${esc(u.object_name)} <span class="muted">${u.size.map(x => x.toFixed(2)).join(" × ")} mm</span>
+    <div class="row"><button class="small" data-adopt="${i}">Use as magnet pocket (current magnet)</button></div></div>`).join("");
+  $("unmatched").querySelectorAll("[data-adopt]").forEach(el => el.onclick = async () => { if (!S.magnet) { toast("Choose a magnet first."); return; }
+    const u = S.unmatched[+el.dataset.adopt]; try { await run("pocket.adopt", {object_id: u.object_id, part: u.part, magnet_id: S.magnet.id, pole: $("oPole").value});
+      const r = await call("parts.check"); S.pockets = r.pockets; S.unmatched = r.unmatched; renderPockets(); drawMarkers(); } catch (e) { fail(e); } });
+}
+$("btnCheck").onclick = async () => { try { const r = await run("parts.check", {}, "Checking Orca's parts…"); S.pockets = r.pockets; S.unmatched = r.unmatched; renderPockets(); drawMarkers();
+  const ok = S.pockets.filter(p => p.status === "ok").length; toast(`${ok} of ${S.pockets.length} pockets found in Orca.`); } catch (e) { fail(e); } };
+$("btnStlAll").onclick = async () => { const ns = [...S.sel]; if (ns.length < 1) { toast("Tick the pockets first."); return; }
+  try { const r = await run("pocket.stl_many", {ns}); toast(`Saved ${r.path.split(/[\\/]/).pop()}. Load it as one negative part and set Position ${r.position.join(", ")}.`); call("folder.open", {which: "pockets"}); } catch (e) { fail(e); } };
+
+/* ---------------- library ---------------- */
+let libTimer = null;
+["lText","lShape","lMin","lMax","lMat","lGrade","lTag","lFav"].forEach(id => $(id).addEventListener("input", () => { clearTimeout(libTimer); libTimer = setTimeout(() => search(), 200); }));
+async function search(more) {
+  S.libOffset = more ? S.libOffset + 150 : 0;
+  const a = {text: $("lText").value, shapes: $("lShape").value ? [$("lShape").value] : null, size_min: $("lMin").value, size_max: $("lMax").value,
+    material: $("lMat").value || null, grade: $("lGrade").value || null, tag: $("lTag").value || null, favourites_only: $("lFav").checked, offset: S.libOffset, limit: 150};
+  try { const r = await call("library.search", a);
+    const rows = r.items.map(m => `<tr><td>${m.favourite ? "★ " : ""}${esc(m.label)} ${m.source === "user" ? '<span class="chip acc">mine</span>' : ""}${(m.tags || []).includes("popular") ? '<span class="chip">popular</span>' : ""}
+      <div class="muted" style="font-size:11px">±${m.tol} mm · ${esc(m.material)} · ${esc(m.magnetisation)}</div></td><td>${esc(m.grade)}</td><td class="mono">${m.pull_kg_est != null ? "≈" + m.pull_kg_est + " kg" : "–"}</td>
+      <td style="white-space:nowrap"><button class="small" data-fav="${esc(m.id)}" data-on="${m.favourite ? 0 : 1}" title="Pin as favourite">${m.favourite ? "★" : "☆"}</button> <button class="small primary" data-pick="${esc(m.id)}">Use</button></td></tr>`).join("");
+    if (more) $("lBody").insertAdjacentHTML("beforeend", rows); else $("lBody").innerHTML = rows || '<tr><td colspan="4" class="empty">No magnets match.</td></tr>';
+    $("lCount").textContent = `${r.total} magnets`; $("lMore").style.display = S.libOffset + 150 < r.total ? "" : "none";
+    $("lBody").querySelectorAll("[data-pick]").forEach(b => b.onclick = () => pickMagnet(b.dataset.pick));
+    $("lBody").querySelectorAll("[data-fav]").forEach(b => b.onclick = async () => { await call("library.favourite", {id: b.dataset.fav, on: b.dataset.on === "1"}).catch(fail); search(); });
+  } catch (e) { fail(e); }
+}
+$("lMore").onclick = () => search(true);
+async function pickMagnet(id) {
+  const m = await call("library.get", {id}).catch(fail); if (!m) return;
+  m.label = m.name || labelOf(m);
+  const pf = S.pickFor; S.pickFor = null;
+  if (pf && pf.cav) { showTab("detect"); useHole(pf.cav, id, pf.fit); return; }
+  if (pf && pf.cal) { S.calMagnet = m; $("calMag").textContent = m.label; showTab("cal"); return; }
+  setMagnet(m); showTab("add"); toast(`${m.label} selected. Click a face in the 3D view.`);
+}
+function labelOf(m) { const d = m.dims, g = x => +(+x).toFixed(3);
+  return {disc: `${g(d.d)}×${g(d.t)} disc`, rod: `${g(d.d)}×${g(d.t)} rod`, block: `${g(d.l)}×${g(d.w)}×${g(d.h)} block`, cube: `${g(d.a)} mm cube`,
+    ring: `${g(d.od)}×${g(d.id)}×${g(d.t)} ring`, cs_ring: `${g(d.od)}×${g(d.t)} countersunk ${d.screw || ""}`, cs_block: `${g(d.l)}×${g(d.w)}×${g(d.h)} countersunk block`,
+    sphere: `Ø${g(d.d)} sphere`, pot: `Ø${g(d.d)}×${g(d.h)} pot`, arc: `arc R${g(d.ro)}`}[m.shape] || m.id; }
+
+/* ---------------- my magnets ---------------- */
+const DIMS = {disc: [["d","Diameter"],["t","Thickness"]], rod: [["d","Diameter"],["t","Length"]], block: [["l","Length"],["w","Width"],["h","Height"]], cube: [["a","Side"]],
+  ring: [["od","Outer Ø"],["id","Inner Ø"],["t","Thickness"]], cs_ring: [["od","Outer Ø"],["t","Thickness"],["cs_angle","Countersink °"],["screw","Screw (M3…)"]],
+  cs_block: [["l","Length"],["w","Width"],["h","Height"],["cs_angle","Countersink °"],["screw","Screw"]], sphere: [["d","Diameter"]],
+  arc: [["ro","Outer R"],["ri","Inner R"],["angle","Angle °"],["h","Height"]], pot: [["d","Diameter"],["h","Height"],["mount","Mount (cs, thread_m4…)"]]};
+async function loadMine() {
+  try { const r = await call("library.search", {source: "user", limit: 500});
+    $("mList").innerHTML = r.items.length ? `<table><thead><tr><th>Magnet</th><th>Grade</th><th></th></tr></thead><tbody>` + r.items.map(m => `<tr><td>${m.favourite ? "★ " : ""}${esc(m.label)}${m.notes ? `<div class="muted" style="font-size:11px">${esc(m.notes)}</div>` : ""}</td><td>${esc(m.grade)}</td>
+      <td style="white-space:nowrap"><button class="small" data-mfav="${m.id}" data-on="${m.favourite ? 0 : 1}">${m.favourite ? "★" : "☆"}</button> <button class="small" data-medit="${m.id}">Edit</button> <button class="small" data-mdup="${m.id}">Duplicate</button> <button class="small" data-mdel="${m.id}">Delete</button> <button class="small primary" data-mpick="${m.id}">Use</button></td></tr>`).join("") + "</tbody></table>"
+      : '<div class="empty">No magnets of your own yet. Use <b>+ New magnet</b>, or Duplicate one from the Library and change it.</div>';
+    const q = s => $("mList").querySelectorAll(s);
+    q("[data-medit]").forEach(b => b.onclick = async () => mineForm(await call("library.get", {id: b.dataset.medit})));
+    q("[data-mdup]").forEach(b => b.onclick = async () => { await call("mine.duplicate", {id: b.dataset.mdup}).catch(fail); loadMine(); });
+    q("[data-mdel]").forEach(b => b.onclick = async () => { if (confirm("Delete this magnet?")) { await call("mine.delete", {id: b.dataset.mdel}).catch(fail); loadMine(); } });
+    q("[data-mfav]").forEach(b => b.onclick = async () => { await call("library.favourite", {id: b.dataset.mfav, on: b.dataset.on === "1"}).catch(fail); loadMine(); });
+    q("[data-mpick]").forEach(b => b.onclick = () => pickMagnet(b.dataset.mpick));
+  } catch (e) { fail(e); }
+}
+function mineForm(m) {
+  m = m || {shape: "disc", dims: {}, tol: 0.05, material: "NdFeB", grade: "N52", coating: "NiCuNi", magnetisation: "axial", tags: []};
+  const f = $("mForm");
+  const dimInputs = shape => DIMS[shape].map(([k, l]) => `<label>${l} <input data-dim="${k}" ${["screw","mount"].includes(k) ? 'type="text" style="width:90px"' : 'type="number" step="0.1"'} value="${esc(m.dims[k] ?? "")}"></label>`).join(" ");
+  f.innerHTML = `<div class="card sel"><h4>${m.id ? "Edit magnet" : "New magnet"}</h4>
+    <div class="row"><label>Name <input id="mfName" value="${esc(m.name || "")}" placeholder="optional, e.g. Amazon 6x3 pack"></label></div>
+    <div class="row"><label>Shape <select id="mfShape">${Object.keys(DIMS).map(s => `<option value="${s}" ${s === m.shape ? "selected" : ""}>${s.replace("_", " ")}</option>`).join("")}</select></label></div>
+    <div class="row" id="mfDims">${dimInputs(m.shape)}</div>
+    <div class="row"><label>Tolerance ± <input type="number" id="mfTol" step="0.01" value="${m.tol}"> mm</label>
+      <label>Material <select id="mfMat">${["NdFeB","Ferrite","SmCo"].map(x => `<option ${x === m.material ? "selected" : ""}>${x}</option>`).join("")}</select></label>
+      <label>Grade <input id="mfGrade" value="${esc(m.grade)}" style="width:70px"></label></div>
+    <div class="row"><label>Coating <input id="mfCoat" value="${esc(m.coating)}" style="width:90px"></label>
+      <label>Magnetised <select id="mfMag">${["axial","diametric","through_thickness"].map(x => `<option ${x === m.magnetisation ? "selected" : ""}>${x}</option>`).join("")}</select></label>
+      <label>Pull ≈ <input type="number" id="mfPull" step="0.1" value="${m.pull_kg_est ?? ""}"> kg (estimate)</label></div>
+    <div class="row"><label>Tags <input id="mfTags" value="${esc((m.tags || []).join(", "))}" placeholder="tabletop, fridge"></label><label><input type="checkbox" id="mfFav" ${m.favourite ? "checked" : ""}> ★ favourite</label></div>
+    <div class="row"><label class="grow">Notes <input id="mfNotes" class="grow" value="${esc(m.notes || "")}"></label></div>
+    <div class="row"><button class="primary" id="mfSave">Save</button><button id="mfCancel">Cancel</button></div></div>`;
+  $("mfShape").onchange = () => { m.shape = $("mfShape").value; $("mfDims").innerHTML = dimInputs(m.shape); };
+  $("mfCancel").onclick = () => f.innerHTML = "";
+  $("mfSave").onclick = async () => {
+    const dims = {}; f.querySelectorAll("[data-dim]").forEach(i => dims[i.dataset.dim] = i.type === "number" ? +i.value : i.value);
+    const mag = {shape: $("mfShape").value, dims, name: $("mfName").value, tol: +$("mfTol").value, material: $("mfMat").value, grade: $("mfGrade").value, coating: $("mfCoat").value,
+      magnetisation: $("mfMag").value, pull_kg_est: $("mfPull").value, tags: $("mfTags").value.split(",").map(s => s.trim()).filter(Boolean), favourite: $("mfFav").checked, notes: $("mfNotes").value};
+    try { if (m.id && m.source === "user") await call("mine.update", {id: m.id, magnet: mag}); else await call("mine.add", {magnet: mag}); f.innerHTML = ""; loadMine(); toast("Saved."); } catch (e) { fail(e); }
+  };
+}
+$("mNew").onclick = () => mineForm(null);
+$("mImportBtn").onclick = () => $("mFile").click();
+$("mFile").onchange = () => { const file = $("mFile").files[0]; if (!file) return; const rd = new FileReader();
+  rd.onload = async () => { try { const r = await call("mine.import", {text: rd.result, filename: file.name}); toast(`Imported ${r.added} magnet(s)${r.errors.length ? `; ${r.errors.length} row(s) skipped: ${r.errors.slice(0, 3).join("; ")}` : ""}.`, r.errors.length > 0); loadMine(); } catch (e) { fail(e); } $("mFile").value = ""; };
+  rd.readAsText(file); };
+async function exportMine(fmt) { try { const r = await call("mine.export", {format: fmt}); download(r.name, r.text); toast(`Saved ${r.name} in MagForge's exports folder.`); call("folder.open", {which: "exports"}); } catch (e) { fail(e); } }
+$("mExpJson").onclick = () => exportMine("json"); $("mExpCsv").onclick = () => exportMine("csv");
+function download(name, text) { try { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], {type: "text/plain"})); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); } catch (e) {} }
+
+/* ---------------- calibrate ---------------- */
+async function loadCal() {
+  try { const t = await call("calibrate.table"); const pr = S.printer || await call("printer.get");
+    $("calPrinter").innerHTML = `Saved for <b>${esc(pr.printer)}</b> + <b>${esc(pr.filament || pr.filament_type)}</b> (${esc(pr.filament_family)}).`;
+    $("calTable").innerHTML = Object.entries(t).map(([fit, v]) => `<tr><td>${fitName(fit)}</td><td class="mono">+${v.round.xy.toFixed(2)}</td><td class="mono">+${v.rect.xy.toFixed(2)}</td><td class="mono">+${v.round.z.toFixed(2)}</td><td class="muted">${esc(v.round.source)}</td></tr>`).join("");
+    $("calComp").textContent = pr.xy_hole_compensation ? `Orca's X-Y hole compensation (${pr.xy_hole_compensation} mm) is taken off the pocket size, so it is not counted twice.` : "Orca's X-Y hole compensation is 0.";
+  } catch (e) { fail(e); }
+}
+$("calPick").onclick = () => { S.pickFor = {cal: true}; showTab("lib"); toast("Pick the magnet for the coupon and press Use."); };
+$("calMake").onclick = async () => {
+  if (!S.calMagnet && S.magnet) { S.calMagnet = S.magnet; $("calMag").textContent = S.magnet.label; }
+  if (!S.calMagnet) { toast("Choose a magnet first."); return; }
+  try { const r = await run("calibrate.coupon", {magnet_id: S.calMagnet.id, fit: $("calFit").value, count: +$("calCount").value, step: +$("calStep").value}, "Making the coupon…");
+    S.coupon = r;
+    $("calResult").innerHTML = `<div class="card sel"><h4>Coupon for ${esc(r.magnet)} (${fitName(r.fit)})</h4>
+      <div>${`Drag <code>${esc(r.path.split(/[\\/]/).pop())}</code> onto the plate (<a href="#" id="calFolder">open folder</a>).`}</div>
+      <table><thead><tr><th>No.</th><th>Clearance per side</th><th></th></tr></thead><tbody>${r.layout.map(l => `<tr><td><b>${l.n}</b></td><td class="mono">${l.clear >= 0 ? "+" : ""}${l.clear.toFixed(3)} mm</td><td><button class="small" data-best="${l.clear}">This one fits best</button></td></tr>`).join("")}</tbody></table>
+      <div class="muted" style="font-size:12px">Press-fit: the hole where the magnet goes in with firm thumb pressure. Glue: slides in freely. Sealed: drops in by itself.</div></div>`;
+    if ($("calFolder")) $("calFolder").onclick = e => { e.preventDefault(); call("folder.open", {which: "coupons"}); };
+    $("calResult").querySelectorAll("[data-best]").forEach(b => b.onclick = async () => { try { await call("calibrate.save", {fit: r.fit, kind: r.kind, clear: +b.dataset.best}); toast("Saved for this printer and filament."); loadCal(); } catch (e) { fail(e); } });
+  } catch (e) { fail(e); }
+};
+$("ovSave").onclick = async () => { const v = {}; if ($("ovRound").value) v.round = +$("ovRound").value; if ($("ovRect").value) v.rect = +$("ovRect").value; if ($("ovZ").value) v.z = +$("ovZ").value;
+  try { await call("calibrate.override", {fit: $("ovFit").value, values: v}); loadCal(); toast("Saved."); } catch (e) { fail(e); } };
+$("calReset").onclick = async () => { if (confirm("Forget the calibration saved for this printer?")) { await call("calibrate.reset").catch(fail); loadCal(); } };
+
+/* ---------------- BOM ---------------- */
+async function loadBom() {
+  try { const b = await call("bom.get");
+    $("bTable").innerHTML = b.rows.length ? `<table><thead><tr><th>Qty</th><th>Magnet</th><th>Fit</th><th>Polarity</th><th>Pause</th></tr></thead><tbody>${b.rows.map(r => `<tr><td><b>${r.qty}</b></td><td>${esc(r.magnet)} <span class="muted">${esc(r.grade)} ${esc(r.material)}</span><div class="muted" style="font-size:11px">pockets ${esc(r.pockets)} · ${esc(r.objects)}</div></td><td>${fitName(r.fit)}</td><td>${esc(r.polarity || "–")}</td><td>${esc(r.pauses)}</td></tr>`).join("")}</tbody></table><div class="row"><b>Total: ${b.total} magnets</b></div>`
+      : '<div class="empty">No pockets yet.</div>';
+    if (b.missing.length) $("bTable").insertAdjacentHTML("beforeend", `<div class="warnline">Pocket(s) ${b.missing.join(", ")} are planned but not added in Orca yet. Until you add them they are not cut and get no pause.</div>`);
+    const mode = (S.settings.pause_mode || "auto");
+    $("bPauses").innerHTML = b.pauses.length ? b.pauses.map(p => `<div class="card"><b>Pause ${p.number}</b> · layer ${p.layer} · before Z ${p.z.toFixed(2)} mm<div>${esc(p.message.replace(/^MagForge pause \d+\/\d+: /, ""))}</div>
+      ${p.pending.length ? `<div class="warnline">Waiting for pocket(s) ${p.pending.join(", ")} to be added in Orca.</div>` : ""}
+      ${mode === "layer_only" ? `<div class="muted">In Orca's Preview, right-click the + on the layer slider at <b>${p.z.toFixed(2)}</b> → Add pause.</div>` : ""}</div>`).join("") : '<div class="muted">No sealed pockets, so no pauses.</div>';
+  } catch (e) { fail(e); }
+  loadLastG();
+}
+$("bRefresh").onclick = loadBom;
+async function exportBom(fmt) { try { const r = await call("bom.export", {format: fmt}); download(r.name, r.text); toast(`Saved ${r.name} in MagForge's exports folder.`); call("folder.open", {which: "exports"}); } catch (e) { fail(e); } }
+$("bCsv").onclick = () => exportBom("csv"); $("bTxt").onclick = () => exportBom("txt");
+function loadSettings() { const s = S.settings; document.querySelectorAll('[name=pmode]').forEach(r => r.checked = r.value === s.pause_mode);
+  $("sMsg").checked = s.message; $("sBomC").checked = s.bom_comments; $("sPark").checked = s.park; $("sPx").value = s.park_x; $("sPy").value = s.park_y; $("sHop").value = s.zhop;
+  $("sPurge").value = s.purge_mm; $("sRet").value = s.retract_mm; $("sWall").value = s.min_wall; $("sDock").checked = s.dock_panel !== false;
+  $("sCover").value = s.cover; $("sScrew").checked = !!s.show_screw_holes; $("sAuto").checked = s.auto_voids !== false;
+  $("sInfo").textContent = S.storage ? `MagForge keeps its files in ${S.storage}` : "";
+  const on = S.printer ? S.printer.pipeline_on : true;
+  $("pipeInfo").innerHTML = on ? '<span class="chip ok">✓ pause step is on for this process preset</span>'
+    : '<div class="banner" style="margin:0">The pause step is <b>off</b> for this process preset, so no pauses are added. Turn it on once: Prepare → Process (Global) → Others → Slicing Pipeline Plugin → <b>+ Add plugin</b> → <b>MagForge pauses</b>, then save the process preset.</div>'; }
+$("sRestore").onclick = async () => { try { const r = await run("voids.restore", {}, "Looking for voids…");
+  S.pockets = (await call("pocket.list")).pockets; renderPockets(); drawMarkers(); toast(`${r.added} automatic pocket(s) brought back.`); } catch (e) { fail(e); } };
+function loadLastG() {
+  const lg = S.lastG; if (lg && lg.report) { const r = lg.report; $("lastG").innerHTML = `${esc(lg.time)}: ${r.inserted.length} pause(s) added${r.inserted.map(i => `<div>Z ${i.z}: ${esc(i.message)}</div>`).join("")}${r.errors.map(e => `<div class="badline">${esc(e)}</div>`).join("")}${r.skipped.map(e => `<div class="warnline">skipped: ${esc(e.why)}</div>`).join("")}`; } }
+$("sSave").onclick = async () => {
+  const s = {pause_mode: document.querySelector('[name=pmode]:checked')?.value || "auto", message: $("sMsg").checked, bom_comments: $("sBomC").checked, park: $("sPark").checked,
+    park_x: +$("sPx").value, park_y: +$("sPy").value, zhop: +$("sHop").value, purge_mm: +$("sPurge").value, retract_mm: +$("sRet").value, min_wall: +$("sWall").value,
+    cover: +$("sCover").value || 1, show_screw_holes: $("sScrew").checked, auto_voids: $("sAuto").checked};
+  try { const r = await call("settings.save", {settings: s}); S.settings = r.settings; await call("dock.toggle", {on: $("sDock").checked}).catch(() => {}); toast("Settings saved."); $("oCover").value = r.settings.cover; } catch (e) { fail(e); }
+};
+async function loadPauseG() {
+  try { const r = await call("pauses.presets"); const opts = (r.presets[r.suggested] || []).concat(...Object.entries(r.presets).filter(([k]) => k !== r.suggested).map(([, v]) => v));
+    $("pgInfo").innerHTML = `<div>${r.current.trim() ? `Your printer pauses with <code>${esc(r.current.trim())}</code>.` : '<span class="badline">Your printer profile has no pause G-code.</span>'} <span class="muted">(firmware: ${esc(r.flavor)})</span></div>
+      <div class="row"><select id="pgSel">${opts.map(([v, d]) => `<option value="${esc(v)}">${esc(d)}</option>`).join("")}</select><input id="pgVal" placeholder="or type it" style="width:110px"><button class="small" id="pgSet">Put in printer preset</button></div>
+      <div class="muted" style="font-size:12px">This changes Printer settings → Machine G-code → Pause G-code. Orca marks the preset as changed; save it to keep it.</div>`;
+    $("pgSet").onclick = async () => { const v = $("pgVal").value.trim() || $("pgSel").value; if (!confirm(`Set the printer's pause G-code to:\n\n${v}`)) return;
+      try { const x = await call("pauses.set_gcode", {value: v}); toast(x.message, !x.ok); S.printer = await call("printer.get"); renderBanners(); loadPauseG(); } catch (e) { fail(e); } };
+  } catch (e) { fail(e); }
+}
+
+/* ---------------- start ---------------- */
+(async function start() {
+  setFit("press");
+  try { const h = await call("hello"); S.printer = h.printer; S.settings = h.settings; S.storage = h.storage; $("oCover").value = h.settings.cover; S.pockets = h.pockets; S.lastG = h.last_gcode; renderBanners(); renderPockets();
+    $("lCount").textContent = `${h.catalogue.count} catalogue magnets, ${h.catalogue.user} of yours`;
+    await loadScene();
+  } catch (e) { fail(e); $("printerLine").textContent = "Could not reach the plugin. Reopen the tab."; }
+})();
+</script>
+</body>
+</html>
