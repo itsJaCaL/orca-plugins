@@ -61,6 +61,7 @@ MESH_THUMB_EXTS = (".stl", ".obj", ".3mf", ".ply", ".amf", ".step", ".stp")
 ZIP_SEP = "::"  # path of a model inside a zip: C:\x\pack.zip::folder/part.stl
 
 MAX_THUMB_TRIS = 120000        # triangles sent to the page for a thumbnail render
+STEP_READER = 2              # bump when the STEP reader changes (redoes STEP previews once)
 THUMB_RENDERER = 3             # bump when the preview renderer changes
 MAX_MEM_BYTES = 200 * 1024**2  # biggest file we read fully into memory (zip members, OBJ, ASCII STL)
 MAX_IMG_BYTES = 6 * 1024**2
@@ -319,6 +320,11 @@ class Library:
             with self.lock:
                 self.conn.execute("UPDATE files SET thumb=0 WHERE thumb=-1 AND ext IN ('.ply','.amf','.step','.stp')")
             self.put_settings({"thumb_exts": ",".join(MESH_THUMB_EXTS)})
+        # STEP previews made by an older STEP reader are made again once.
+        if self.settings().get("step_reader") != STEP_READER:
+            with self.lock:
+                self.conn.execute("UPDATE files SET thumb=0 WHERE ext IN ('.step','.stp')")
+            self.put_settings({"step_reader": STEP_READER})
 
     def connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(str(self.db_path), timeout=30, check_same_thread=False,
