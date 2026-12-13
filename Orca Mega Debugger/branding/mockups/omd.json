@@ -1,0 +1,32 @@
+{
+  "name": "Orca Mega Debugger",
+  "plugin": "Orca Mega Debugger/Orca_Mega_Debugger_any_any.py",
+  "var": "PAGE_HTML", "js": "omd_mock.js",
+  "shots": [
+    {"out": "Orca Mega Debugger/branding/howto-1-overview.png", "theme": "dark", "wait": 600,
+     "title": "Overview: what this OrcaSlicer gives plugins",
+     "callouts": [
+       {"sel": "#nav", "n": 1, "text": "Every tool is a tab: Overview, API Explorer, Live State, Events, Pipeline Probe, Orca Log, Bridge Test, Report."},
+       {"sel": "#ovGrid .card:nth-child(1)", "n": 2, "text": "Orca version, build and mode, Python, graphics and the selected printer."},
+       {"sel": "#ovGrid .card:nth-child(5)", "n": 3, "text": "Every plugin type and the Python base class to use for it."},
+       {"sel": ".pill", "n": 4, "text": "Live round-trip time of the page-to-Python bridge."}
+     ]},
+    {"out": "Orca Mega Debugger/branding/howto-2-events.png", "theme": "dark", "wait": 1600,
+     "title": "Watch lifecycle events as they happen",
+     "setup": "document.querySelector('#nav [data-tab=events]').click(); setTimeout(()=>document.querySelector('#evFeed .item:nth-child(2) .hd').click(),900);",
+     "calloutDelay": 1200,
+     "callouts": [
+       {"sel": "#evKnown", "n": 1, "text": "Every event Orca can send, with how many times it has fired."},
+       {"sel": "#evFeed", "n": 2, "text": "The live feed, newest first. Click one to see the context it carries."},
+       {"sel": "#evFilter", "n": 3, "text": "Filter, pause or clear the feed."}
+     ]},
+    {"out": "Orca Mega Debugger/branding/howto-3-orca-log.png", "theme": "light", "wait": 600,
+     "title": "Find out why a plugin \"does nothing\" (light theme)",
+     "setup": "document.querySelector('#nav [data-tab=log]').click(); document.getElementById('lgRefresh').click();",
+     "callouts": [
+       {"sel": "#lgMode", "n": 1, "text": "Show permission blocks, errors, plugin lines or everything."},
+       {"sel": "#lgLines", "n": 2, "text": "Each block shows the path the sandbox refused and which plugin asked."},
+       {"sel": "#nav [data-tab=report]", "n": 3, "text": "Report makes a Markdown debug report for an issue, with your home folder hidden."}
+     ]}
+  ]
+}

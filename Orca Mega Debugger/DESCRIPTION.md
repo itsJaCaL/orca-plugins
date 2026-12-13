@@ -11,7 +11,7 @@
 | 🔎 **API Explorer** | The live `orca` module as a searchable tree with signatures and full docs. Call getters, copy any path as Python, jump to the printer-agent and preset-editing APIs, and export the docs of the whole API (every module and class) to Markdown |
 | 📋 **Live State** | Project, model and objects (size, facets, mesh errors), active presets, the selected printer, and a search over **every** config key |
 | ⚡ **Events** | A live feed of every `orca.LifecycleEvent` with its full context |
-| 🧪 **Pipeline Probe** | Records each slicing-pipeline step and what it receives. Shown with the context OrcaSlicer passes in |
+| 🧪 **Pipeline Probe** | Records each slicing-pipeline step and what it receives, with the context OrcaSlicer passes in |
 | 🗂️ **Orca Log** | OrcaSlicer's log, filtered to **permission blocks** (which path the sandbox refused, and for which plugin) or **plugin errors** |
 | 📡 **Bridge Test** | Page ⇄ Python round-trip times, 0 B to 4 MB |
 | 📝 **Report** | A one-click Markdown debug report for issues, with your home folder hidden |
@@ -22,13 +22,19 @@
 2. Open the **Mega Debugger** tab.
 3. *(Optional)* To record slicing steps: Process settings → **Others** → Slicing Pipeline → **Add plugin** → **Mega Debugger Pipeline Probe**.
 
+![Overview: what this OrcaSlicer gives plugins](https://raw.githubusercontent.com/itsJaCaL/orca-plugins/main/Orca%20Mega%20Debugger/branding/howto-1-overview.png)
+
+![Watch lifecycle events as they happen](https://raw.githubusercontent.com/itsJaCaL/orca-plugins/main/Orca%20Mega%20Debugger/branding/howto-2-events.png)
+
+![The Orca Log tab, filtered to permission blocks](https://raw.githubusercontent.com/itsJaCaL/orca-plugins/main/Orca%20Mega%20Debugger/branding/howto-3-orca-log.png)
+
 **Permissions:** read access to OrcaSlicer's `log` folder (for the Orca Log tab) and write access to its own data folder (tab icon and saved reports).
 
 ## 💡 Handy for
 
 * Finding the right `orca.host` call before you write it.
 * Seeing which events fire, and what they contain, when you add, move or slice objects.
-* Working out why a plugin "does nothing": its errors and blocked paths show up in the Orca Log tab.
+* Working out why a plugin "does nothing": its errors and the paths it was blocked from show up in the Orca Log tab.
 * Attaching a clean report to a bug report.
 
 ---

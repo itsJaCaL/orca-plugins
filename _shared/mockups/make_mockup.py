@@ -85,7 +85,8 @@ def build(scn_path):
             head_inject = f'<base href="{url.rstrip("/")}/">' + CALLOUT_JS
         else:
             doc = raw
-            head_inject += "<script>\n" + mock_js + "\n" + shot.get("pre", "") + "\n</script>"
+            head_inject = STUB + CALLOUT_JS
+        head_inject += "<script>\n" + mock_js + "\n" + shot.get("pre", "") + "\n</script>"
         i =doc.lower().find("<script")
         doc = doc[:i] + head_inject + doc[i:] if i >= 0 else doc + head_inject
         doc = doc.replace("<html", f'<html data-orca-theme="{theme}"', 1)
