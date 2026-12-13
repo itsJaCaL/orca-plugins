@@ -61,7 +61,7 @@ MESH_THUMB_EXTS = (".stl", ".obj", ".3mf", ".ply", ".amf", ".step", ".stp")
 ZIP_SEP = "::"  # path of a model inside a zip: C:\x\pack.zip::folder/part.stl
 
 MAX_THUMB_TRIS = 120000        # triangles sent to the page for a thumbnail render
-STEP_READER = 4              # bump when the STEP reader changes (redoes STEP previews once)
+STEP_READER = 5              # bump when the STEP reader changes (redoes STEP previews once)
 THUMB_RENDERER = 3             # bump when the preview renderer changes
 MAX_MEM_BYTES = 200 * 1024**2  # biggest file we read fully into memory (zip members, OBJ, ASCII STL)
 MAX_IMG_BYTES = 6 * 1024**2
@@ -2874,30 +2874,50 @@ function renderMesh(b64, dims, tris){
     sx[v]=px; sy[v]=py; dp[v]=y1*ce-z*se;
     if(px<minX)minX=px; if(px>maxX)maxX=px; if(py<minY)minY=py; if(py>maxY)maxY=py;
   }
-  const s=Math.min(W*0.86/Math.max(maxX-minX,1e-6), H*0.86/Math.max(maxY-minY,1e-6));
-  const ox=W/2-(minX+maxX)/2*s, oy=H/2+(minY+maxY)/2*s;
-  const order=new Array(n);
-  for(let t=0;t<n;t++) order[t]=t;
-  const depth=t=>dp[t*3]+dp[t*3+1]+dp[t*3+2];
-  order.sort((a,b)=>depth(b)-depth(a));
-  const cv=document.createElement("canvas"); cv.width=W; cv.height=H;
-  const g=cv.getContext("2d"); g.lineJoin="round";
-  // A sampled mesh has gaps between the triangles it kept: widen the edges to close them.
-  g.lineWidth = (tris && tris>n) ? Math.min(3, 0.6+1.4*Math.sqrt(tris/n)/3) : 0.6;
+  // Depth buffer at 2x, then scaled down (smooth edges). Each pixel keeps the
+  // nearest triangle, so long thin triangles can't paint over closer ones.
+  const K=2, W2=W*K, H2=H*K;
+  const s=Math.min(W2*0.86/Math.max(maxX-minX,1e-6), H2*0.86/Math.max(maxY-minY,1e-6));
+  const ox=W2/2-(minX+maxX)/2*s, oy=H2/2+(minY+maxY)/2*s;
+  const big=document.createElement("canvas"); big.width=W2; big.height=H2;
+  const bg=big.getContext("2d"), img=bg.createImageData(W2,H2), px=img.data;
+  const zb=new Float32Array(W2*H2).fill(1e30);
   const L=[0.35,0.75,-0.55], ll=Math.hypot(...L); L[0]/=ll; L[1]/=ll; L[2]/=ll;
-  for(const t of order){
+  // a sampled mesh has gaps between the triangles it kept: grow each one a little
+  const grow = (tris && tris>n) ? Math.min(2.5, 0.5*Math.sqrt(tris/n)) : 0;
+  for(let t=0;t<n;t++){
     const a=t*3,b=a+1,c=a+2;
     const ux=sx[b]-sx[a], uy=sy[b]-sy[a], uz=dp[b]-dp[a];
     const vx=sx[c]-sx[a], vy=sy[c]-sy[a], vz=dp[c]-dp[a];
     let nx=uy*vz-uz*vy, ny=uz*vx-ux*vz, nz=ux*vy-uy*vx;
     const nl=Math.hypot(nx,ny,nz)||1; nx/=nl; ny/=nl; nz/=nl;
     const lum=0.28+0.72*Math.abs(nx*L[0]+ny*L[1]+nz*L[2]);
-    const col=`rgb(${Math.round(40+60*lum)},${Math.round(110+105*lum)},${Math.round(105+95*lum)})`;
-    g.fillStyle=col; g.strokeStyle=col;
-    g.beginPath();
-    g.moveTo(ox+sx[a]*s, oy-sy[a]*s); g.lineTo(ox+sx[b]*s, oy-sy[b]*s); g.lineTo(ox+sx[c]*s, oy-sy[c]*s);
-    g.closePath(); g.fill(); g.stroke();
+    const R=Math.round(40+60*lum), G=Math.round(110+105*lum), B=Math.round(105+95*lum);
+    let X0=ox+sx[a]*s, Y0=oy-sy[a]*s, X1=ox+sx[b]*s, Y1=oy-sy[b]*s, X2=ox+sx[c]*s, Y2=oy-sy[c]*s;
+    if(grow){ const cx=(X0+X1+X2)/3, cy=(Y0+Y1+Y2)/3;
+      const gr=(x,y)=>{ const d=Math.hypot(x-cx,y-cy)||1; return [x+(x-cx)/d*grow, y+(y-cy)/d*grow]; };
+      [X0,Y0]=gr(X0,Y0); [X1,Y1]=gr(X1,Y1); [X2,Y2]=gr(X2,Y2); }
+    const D0=dp[a], D1=dp[b], D2=dp[c];
+    const den=(Y1-Y2)*(X0-X2)+(X2-X1)*(Y0-Y2);
+    if(Math.abs(den)<1e-9) continue;
+    const xa=Math.max(0,Math.floor(Math.min(X0,X1,X2))), xb=Math.min(W2-1,Math.ceil(Math.max(X0,X1,X2)));
+    const ya=Math.max(0,Math.floor(Math.min(Y0,Y1,Y2))), yb=Math.min(H2-1,Math.ceil(Math.max(Y0,Y1,Y2)));
+    for(let y=ya;y<=yb;y++){
+      const fy=y+0.5;
+      for(let x=xa;x<=xb;x++){
+        const fx=x+0.5;
+        const w0=((Y1-Y2)*(fx-X2)+(X2-X1)*(fy-Y2))/den;
+        const w1=((Y2-Y0)*(fx-X2)+(X0-X2)*(fy-Y2))/den;
+        const w2=1-w0-w1;
+        if(w0<0||w1<0||w2<0) continue;
+        const z=w0*D0+w1*D1+w2*D2, i=y*W2+x;
+        if(z<zb[i]){ zb[i]=z; const k=i*4; px[k]=R; px[k+1]=G; px[k+2]=B; px[k+3]=255; }
+      }
+    }
   }
+  bg.putImageData(img,0,0);
+  const cv=document.createElement("canvas"); cv.width=W; cv.height=H;
+  const g=cv.getContext("2d"); g.imageSmoothingQuality="high"; g.drawImage(big,0,0,W,H);
   return cv.toDataURL("image/png");
 }
 
