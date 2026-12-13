@@ -61,7 +61,7 @@ MESH_THUMB_EXTS = (".stl", ".obj", ".3mf", ".ply", ".amf", ".step", ".stp")
 ZIP_SEP = "::"  # path of a model inside a zip: C:\x\pack.zip::folder/part.stl
 
 MAX_THUMB_TRIS = 120000        # triangles sent to the page for a thumbnail render
-STEP_READER = 5              # bump when the STEP reader changes (redoes STEP previews once)
+STEP_READER = 6              # bump when the STEP reader changes (redoes STEP previews once)
 THUMB_RENDERER = 3             # bump when the preview renderer changes
 MAX_MEM_BYTES = 200 * 1024**2  # biggest file we read fully into memory (zip members, OBJ, ASCII STL)
 MAX_IMG_BYTES = 6 * 1024**2
@@ -1015,7 +1015,7 @@ _ENT = re.compile(rb"#(\d+)\s*=\s*([A-Z0-9_]*)\s*(\(.*?\))\s*;\s*(?=#\d|ENDSEC)"
 _WANT = {b"CARTESIAN_POINT", b"DIRECTION", b"AXIS2_PLACEMENT_3D", b"LINE", b"CIRCLE", b"ELLIPSE",
          b"VERTEX_POINT", b"EDGE_CURVE", b"ORIENTED_EDGE", b"EDGE_LOOP", b"FACE_BOUND",
          b"FACE_OUTER_BOUND", b"ADVANCED_FACE", b"FACE_SURFACE", b"PLANE", b"CYLINDRICAL_SURFACE",
-         b"CONICAL_SURFACE", b"B_SPLINE_CURVE_WITH_KNOTS", b"SURFACE_CURVE", b"SEAM_CURVE",
+         b"CONICAL_SURFACE", b"TOROIDAL_SURFACE", b"B_SPLINE_CURVE_WITH_KNOTS", b"SURFACE_CURVE", b"SEAM_CURVE",
          b"TRIMMED_CURVE", b"POLYLINE",
          # assembly structure
          b"MANIFOLD_SOLID_BREP", b"BREP_WITH_VOIDS", b"CLOSED_SHELL", b"OPEN_SHELL",
@@ -1529,18 +1529,51 @@ def _skin_revolved(loops3, o, x, y, z, radius_at):
             prev = u
             uv.append((u, _dot(d, z)))
         params.append(uv)
-    closes = [abs(uv[-1][0] + (uv[1][0] - uv[0][0] if len(uv) > 1 else 0) - uv[0][0]) > math.pi for uv in params]
-    # a loop that goes all the way round (full ring without a seam edge): build a band
-    if len(params) == 2 and all(closes):
-        (v1, v2) = (sum(v for _, v in params[0]) / len(params[0]), sum(v for _, v in params[1]) / len(params[1]))
-        return _band(o, x, y, z, radius_at, v1, v2)
     def wrap(u, v):
         r = radius_at(v)
         return _add(o, _add(_add(_mul(x, r * math.cos(u)), _mul(y, r * math.sin(u))), _mul(z, v)))
 
+    return _fill_uv(params, wrap)
+
+
+def _skin_torus(loops3, o, x, y, z, R, r):
+    """Torus: u = angle round the axis, w = angle round the tube."""
+    params = []
+    for loop in loops3:
+        uv, pu, pw = [], None, None
+        for p in loop:
+            d = _sub(p, o)
+            a, b, h = _dot(d, x), _dot(d, y), _dot(d, z)
+            u = math.atan2(b, a)
+            w = math.atan2(h, math.hypot(a, b) - R)
+            if pu is not None:
+                while u - pu > math.pi:
+                    u -= 2 * math.pi
+                while u - pu < -math.pi:
+                    u += 2 * math.pi
+                while w - pw > math.pi:
+                    w -= 2 * math.pi
+                while w - pw < -math.pi:
+                    w += 2 * math.pi
+            pu, pw = u, w
+            uv.append((u, w))
+        if len(uv) > 1 and abs(uv[-1][1] + (uv[1][1] - uv[0][1]) - uv[0][1]) > math.pi:
+            raise ValueError("loop goes round the tube")      # caller fills it flat
+        params.append(uv)
+
+    def wrap(u, w):
+        k = R + r * math.cos(w)
+        return _add(o, _add(_add(_mul(x, k * math.cos(u)), _mul(y, k * math.sin(u))), _mul(z, r * math.sin(w))))
+
+    return _fill_uv(params, wrap)
+
+
+def _fill_uv(params, wrap):
+    """Fill a face given in (angle round the axis, v) space."""
+    closes = [abs(uv[-1][0] + (uv[1][0] - uv[0][0] if len(uv) > 1 else 0) - uv[0][0]) > math.pi for uv in params]
     if any(closes):
-        # goes all the way round and has windows/notches: unroll onto -pi..pi,
-        # dropping the edges that jump across the seam
+        # goes all the way round (a band, or a band with windows): unroll onto
+        # -pi..pi, dropping the edges that jump across the seam
         edges = []
         for uv in params:
             w = [(((u + math.pi) % (2 * math.pi)) - math.pi, v) for u, v in uv]
@@ -1549,7 +1582,6 @@ def _skin_revolved(loops3, o, x, y, z, radius_at):
                 if abs(a[0] - b[0]) < math.pi:
                     edges.append((a, b))
         return _strips(params, wrap, edges, (-math.pi, math.pi))
-
     return _strips(params, wrap)
 
 
@@ -1637,6 +1669,13 @@ def mesh_from_step(data: bytes):
                     ang = math.radians(ang)
                 tn = math.tan(ang)
                 ft = _skin_revolved(loops, o, x, y, z, lambda v, r=r, tn=tn: r + v * tn)
+            elif t == "TOROIDAL_SURFACE":
+                a = st.args(sid)
+                o, x, y, z = st.frame(a[1])
+                try:
+                    ft = _skin_torus(loops, o, x, y, z, float(a[2]), float(a[3]))
+                except ValueError:
+                    ft = _skin_flat(loops)
             else:
                 ft = _skin_flat(loops)
         except (ValueError, ZeroDivisionError, IndexError, TypeError):
