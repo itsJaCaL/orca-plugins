@@ -3,7 +3,7 @@
 Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
 Paste the top entry into the Orca Cloud **Changelog** box when you publish.
 
-## 1.4.3 (not yet published)
+## 1.4.3 (published 2026-12-13, Orca Cloud review: Low risk)
 
 - **Fixed: OrcaSlicer crashed on Check current slice when "Single instance" is ticked in Preferences.** With that setting on, the check window hands the file to your open OrcaSlicer and closes, and the plugin then deleted the file while Orca was still loading it. The file is now kept, and a pop-up tells you to untick Single instance so Check can open its own window.
 

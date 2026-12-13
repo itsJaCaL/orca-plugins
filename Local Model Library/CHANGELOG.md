@@ -3,7 +3,7 @@
 Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
 Paste the top entry into the Orca Cloud **Changelog** box when you publish.
 
-## 1.4.0 (not yet published)
+## 1.4.0 (published 2026-12-13, Orca Cloud review: Low risk)
 - **Version shown next to the title** (e.g. "Model Library v1.4.0"), so you can tell which version you have.
 - **PLY and AMF previews.** PLY (text or binary) and AMF (plain or zipped) files now get a rendered preview like STL and OBJ, instead of a blank card. Files that were already in your library are tried again once.
 
