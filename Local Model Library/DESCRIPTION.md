@@ -8,7 +8,7 @@
 * **Your folders, or the whole PC:** pick the folders to watch, or scan every drive. Windows, slicer, program and game folders are skipped, so you only see *your* models.
 * **Grouped by folder:** a folder tree on the left, just like your file system. Zip downloads show up as folders too.
 * **Fast refresh:** the first scan takes a while; after that only changed folders are re-read, so updates take seconds.
-* **Thumbnails:** 3MF previews, plus full-mesh rendered previews for STL, OBJ, 3MF, PLY and AMF.
+* **Thumbnails:** 3MF previews, plus full-mesh rendered previews for STL, OBJ, 3MF, PLY and AMF, and solid previews of STEP files.
 * **Find anything:** search file and folder names, filter by STL / 3MF / OBJ / STEP, sort, and mark ⭐ favourites.
 * **One click to plate:** add one model or a whole selection. **Show in folder** opens Explorer on the file.
 * **Safe:** it never changes your model files, and cloud-only OneDrive files are never downloaded during a scan.

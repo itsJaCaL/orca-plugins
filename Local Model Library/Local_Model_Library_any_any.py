@@ -6,9 +6,9 @@
 # name = "Local Model Library"
 # description = "Browse every 3D model on your PC by folder and put it on the OrcaSlicer build plate in one click."
 # author = "JaCaL"
-# version = "1.4.0"
+# version = "1.5.0"
 # ///
-"""Local Model Library for OrcaSlicer (v1.4.0).
+"""Local Model Library for OrcaSlicer (v1.5.0).
 
 A full-tab browser for the 3D model files already on your computer.
 
@@ -17,7 +17,7 @@ A full-tab browser for the 3D model files already on your computer.
 * A SQLite index in the plugin's storage folder makes refreshes fast: a
   directory whose modified time has not changed is not listed again.
 * Models inside .zip archives are listed too, and extracted on load.
-* Thumbnails: embedded 3MF previews, or a small render of STL / OBJ / 3MF / PLY / AMF meshes.
+* Thumbnails: embedded 3MF previews, or a small render of STL / OBJ / 3MF / PLY / AMF meshes and STEP files.
 * One click (or a multi-select) puts the files on the build plate.
 
 Standard library only, so it runs on OrcaSlicer's bundled Python.
@@ -52,11 +52,12 @@ except ImportError:  # lets the indexer be tested outside OrcaSlicer
     orca = None
 
 
-VERSION = "1.4.0"
+VERSION = "1.5.0"
 PLUGIN_NAME = "Local Model Library"
 
 MODEL_EXTS = (".stl", ".3mf", ".obj", ".step", ".stp", ".amf", ".ply")
-MESH_THUMB_EXTS = (".stl", ".obj", ".3mf", ".ply", ".amf")
+MESH_THUMB_EXTS = (".stl", ".obj", ".3mf", ".ply", ".amf", ".step", ".stp")
+MAX_STEP_BYTES = 40 * 1024**2   # bigger STEP files (whole machines) get no preview
 ZIP_SEP = "::"  # path of a model inside a zip: C:\x\pack.zip::folder/part.stl
 
 MAX_THUMB_TRIS = 120000        # triangles sent to the page for a thumbnail render
@@ -314,7 +315,7 @@ class Library:
         # Types that had no preview before 1.4.0 were marked "none": try them once.
         if self.settings().get("thumb_exts") != ",".join(MESH_THUMB_EXTS):
             with self.lock:
-                self.conn.execute("UPDATE files SET thumb=0 WHERE thumb=-1 AND ext IN ('.ply','.amf')")
+                self.conn.execute("UPDATE files SET thumb=0 WHERE thumb=-1 AND ext IN ('.ply','.amf','.step','.stp')")
             self.put_settings({"thumb_exts": ",".join(MESH_THUMB_EXTS)})
 
     def connect(self) -> sqlite3.Connection:
@@ -990,6 +991,591 @@ def _amf_mesh(fh):
     return len(faces) // 3, _tris_from_indexed(verts, faces)
 
 
+# ---- STEP previews (B-rep faces skinned in plain Python; see dev/step_mesh.py) ----
+STEP_SEG = 40            # segments for a full circle
+MAX_LOOP_PTS = 1500      # loops longer than this are thinned before filling
+
+_ENT = re.compile(rb"#(\d+)\s*=\s*([A-Z0-9_]*)\s*(\(.*?\))\s*;\s*(?=#\d|ENDSEC)", re.S)
+_WANT = {b"CARTESIAN_POINT", b"DIRECTION", b"AXIS2_PLACEMENT_3D", b"LINE", b"CIRCLE", b"ELLIPSE",
+         b"VERTEX_POINT", b"EDGE_CURVE", b"ORIENTED_EDGE", b"EDGE_LOOP", b"FACE_BOUND",
+         b"FACE_OUTER_BOUND", b"ADVANCED_FACE", b"FACE_SURFACE", b"PLANE", b"CYLINDRICAL_SURFACE",
+         b"CONICAL_SURFACE", b"B_SPLINE_CURVE_WITH_KNOTS", b"SURFACE_CURVE", b"SEAM_CURVE",
+         b"TRIMMED_CURVE", b"POLYLINE",
+         # assembly structure
+         b"MANIFOLD_SOLID_BREP", b"BREP_WITH_VOIDS", b"CLOSED_SHELL", b"OPEN_SHELL",
+         b"SHELL_BASED_SURFACE_MODEL", b"ADVANCED_BREP_SHAPE_REPRESENTATION", b"SHAPE_REPRESENTATION",
+         b"MANIFOLD_SURFACE_SHAPE_REPRESENTATION", b"SHAPE_REPRESENTATION_RELATIONSHIP",
+         b"ITEM_DEFINED_TRANSFORMATION", b"MAPPED_ITEM", b"REPRESENTATION_MAP"}
+_RRWT = re.compile(rb"REPRESENTATION_RELATIONSHIP\s*\(\s*[^,]*,\s*[^,]*,\s*#(\d+)\s*,\s*#(\d+)\s*\).*?"
+                   rb"REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION\s*\(\s*#(\d+)", re.S)
+_TOK = re.compile(r"#\d+|'(?:[^']|'')*'|\.[A-Z_]+\.|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?|\$|\*|[(),]|[A-Z_][A-Z0-9_]*")
+
+
+def _parse_args(s: str):
+    """'(a,#1,(1.,2.),.T.)' -> ['a', ('#',1), [1.0, 2.0], True]"""
+    stack, cur = [], None
+    for t in _TOK.findall(s):
+        if t == "(":
+            nxt = []
+            if cur is not None:
+                cur.append(nxt)
+                stack.append(cur)
+            cur = nxt
+        elif t == ")":
+            if stack:
+                cur = stack.pop()
+        elif t == ",":
+            continue
+        elif t[0] == "#":
+            cur.append(int(t[1:]))
+        elif t[0] == "'":
+            cur.append(t[1:-1])
+        elif t[0] == ".":
+            cur.append(t == ".T.")
+        elif t in ("$", "*"):
+            cur.append(None)
+        elif t[0].isalpha() or t[0] == "_":
+            cur.append(t)
+        else:
+            try:
+                cur.append(float(t))
+            except ValueError:
+                cur.append(None)
+    return cur
+
+
+# ---- small vector helpers ------------------------------------------------
+def _sub(a, b): return (a[0] - b[0], a[1] - b[1], a[2] - b[2])
+def _add(a, b): return (a[0] + b[0], a[1] + b[1], a[2] + b[2])
+def _mul(a, k): return (a[0] * k, a[1] * k, a[2] * k)
+def _dot(a, b): return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+def _cross(a, b): return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+
+
+def _norm(a):
+    n = math.sqrt(_dot(a, a))
+    return (a[0] / n, a[1] / n, a[2] / n) if n > 1e-12 else (0.0, 0.0, 1.0)
+
+
+def _apply(m, p):
+    x, y, z, o = m
+    return (o[0] + x[0] * p[0] + y[0] * p[1] + z[0] * p[2],
+            o[1] + x[1] * p[0] + y[1] * p[1] + z[1] * p[2],
+            o[2] + x[2] * p[0] + y[2] * p[1] + z[2] * p[2])
+
+
+def _compose(a, b):
+    """a after b"""
+    ox = (0.0, 0.0, 0.0)
+    cols = tuple(_sub(_apply(a, c), _apply(a, ox)) for c in b[:3])
+    return cols + (_apply(a, b[3]),)
+
+
+def _invert(m):
+    x, y, z, o = m                               # orthonormal: transpose
+    rx, ry, rz = (x[0], y[0], z[0]), (x[1], y[1], z[1]), (x[2], y[2], z[2])
+    return (rx, ry, rz, (-_dot(x, o), -_dot(y, o), -_dot(z, o)))
+
+
+class _Step:
+    def __init__(self, data: bytes):
+        start = data.find(b"DATA;")
+        body = data[start:] if start >= 0 else data
+        self.raw = {}
+        self.placements = []          # (child rep, parent rep, ITEM_DEFINED_TRANSFORMATION)
+        for m in _ENT.finditer(body):
+            typ = m.group(2)
+            if typ in _WANT:
+                self.raw[int(m.group(1))] = (typ.decode(), m.group(3))
+            elif not typ and b"B_SPLINE_CURVE" in m.group(3):
+                # complex entity: ( BOUNDED_CURVE() B_SPLINE_CURVE(3,(#..),...) ... )
+                mm = re.search(rb"B_SPLINE_CURVE\s*\((.*?\(.*?\).*?)\)", m.group(3), re.S)
+                if mm:
+                    self.raw[int(m.group(1))] = ("B_SPLINE_CURVE_COMPLEX", b"(''," + mm.group(1) + b")")
+            elif not typ and b"WITH_TRANSFORMATION" in m.group(3):
+                # complex entity: ( REPRESENTATION_RELATIONSHIP(,,child,parent)
+                #                   REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION(#t) ... )
+                mm = _RRWT.search(m.group(3))
+                if mm:
+                    self.placements.append(tuple(int(g) for g in mm.groups()))
+        self._args = {}
+        self._pts = {}
+
+    def typ(self, i):
+        r = self.raw.get(i)
+        return r[0] if r else None
+
+    def args(self, i):
+        a = self._args.get(i)
+        if a is None:
+            r = self.raw.get(i)
+            a = _parse_args(r[1].decode("latin-1")) if r else []
+            self._args[i] = a
+        return a
+
+    def point(self, i):
+        p = self._pts.get(i)
+        if p is None:
+            t = self.typ(i)
+            if t == "VERTEX_POINT":
+                p = self.point(self.args(i)[1])
+            else:
+                c = self.args(i)[1]
+                p = (float(c[0]), float(c[1]), float(c[2]) if len(c) > 2 else 0.0)
+            self._pts[i] = p
+        return p
+
+    def direction(self, i, default):
+        if i is None or self.typ(i) != "DIRECTION":
+            return default
+        c = self.args(i)[1]
+        return _norm((c[0], c[1], c[2] if len(c) > 2 else 0.0))
+
+    def frame(self, i):
+        """AXIS2_PLACEMENT_3D -> (origin, x, y, z)"""
+        a = self.args(i)
+        o = self.point(a[1])
+        z = self.direction(a[2] if len(a) > 2 else None, (0.0, 0.0, 1.0))
+        x = self.direction(a[3] if len(a) > 3 else None, None)
+        if x is None or abs(_dot(x, z)) > 0.999:
+            x = (1.0, 0.0, 0.0) if abs(z[0]) < 0.9 else (0.0, 1.0, 0.0)
+        x = _norm(_sub(x, _mul(z, _dot(x, z))))
+        return o, x, _cross(z, x), z
+
+    # ---- edges ----
+    def curve_points(self, cid, p1, p2, sense):
+        """Points along the curve from p1 to p2 (edge direction)."""
+        t = self.typ(cid)
+        if t in ("SURFACE_CURVE", "SEAM_CURVE"):
+            return self.curve_points(self.args(cid)[1], p1, p2, sense)
+        if t in ("CIRCLE", "ELLIPSE"):
+            a = self.args(cid)
+            o, x, y, z = self.frame(a[1])
+            r1 = float(a[2])
+            r2 = float(a[3]) if t == "ELLIPSE" else r1
+
+            def ang(p):
+                d = _sub(p, o)
+                return math.atan2(_dot(d, y) / r2, _dot(d, x) / r1)
+            a1, a2 = ang(p1), ang(p2)
+            if not sense:
+                a1, a2 = a2, a1
+            span = (a2 - a1) % (2 * math.pi)
+            if span < 1e-9:
+                span = 2 * math.pi
+            n = max(2, int(math.ceil(span / (2 * math.pi) * STEP_SEG)))
+            pts = [_add(o, _add(_mul(x, r1 * math.cos(a1 + span * k / n)), _mul(y, r2 * math.sin(a1 + span * k / n))))
+                   for k in range(n + 1)]
+            if not sense:
+                pts.reverse()
+            pts[0], pts[-1] = p1, p2
+            return pts
+        if t in ("B_SPLINE_CURVE_WITH_KNOTS", "B_SPLINE_CURVE_COMPLEX", "POLYLINE"):
+            a = self.args(cid)
+            ids = a[2] if t != "POLYLINE" else a[1]
+            cps = [self.point(j) for j in ids if isinstance(j, int)]
+            if len(cps) >= 2:
+                d1 = _dot(_sub(cps[0], p1), _sub(cps[0], p1))
+                d2 = _dot(_sub(cps[-1], p1), _sub(cps[-1], p1))
+                if d2 < d1:
+                    cps.reverse()
+                return [p1] + cps[1:-1] + [p2]
+        if t == "TRIMMED_CURVE":
+            return self.curve_points(self.args(cid)[1], p1, p2, sense)
+        return [p1, p2]
+
+    def edge_points(self, oeid):
+        a = self.args(oeid)                    # ORIENTED_EDGE('',*,*,edge,orient)
+        ec = self.args(a[3])                   # EDGE_CURVE('',v1,v2,curve,same_sense)
+        p1, p2 = self.point(ec[1]), self.point(ec[2])
+        pts = self.curve_points(ec[3], p1, p2, ec[4] is not False)
+        if a[4] is False:
+            pts = pts[::-1]
+        return pts
+
+    def loop_points(self, lid):
+        if self.typ(lid) != "EDGE_LOOP":
+            return []
+        out = []
+        for oe in self.args(lid)[1]:
+            try:
+                pts = self.edge_points(oe)
+            except (TypeError, IndexError, ValueError, KeyError):
+                continue
+            if out and pts and _dot(_sub(out[-1], pts[0]), _sub(out[-1], pts[0])) < 1e-12:
+                pts = pts[1:]
+            out.extend(pts)
+        if len(out) > 1 and _dot(_sub(out[0], out[-1]), _sub(out[0], out[-1])) < 1e-12:
+            out.pop()
+        if len(out) > MAX_LOOP_PTS:
+            step = len(out) / MAX_LOOP_PTS
+            out = [out[int(k * step)] for k in range(MAX_LOOP_PTS)]
+        return out
+
+
+    # ---- assemblies: where each face goes (a part used twice shows twice) ----
+    def _matrix(self, axis_id):
+        o, x, y, z = self.frame(axis_id)
+        return (x, y, z, o)                       # columns + translation
+
+    def _shell_faces(self, item, depth=0):
+        t = self.typ(item)
+        a = self.args(item) if t else []
+        if t in ("CLOSED_SHELL", "OPEN_SHELL"):
+            return [f for f in a[1] if isinstance(f, int)]
+        if t == "MANIFOLD_SOLID_BREP":
+            return self._shell_faces(a[1], depth + 1)
+        if t == "BREP_WITH_VOIDS":
+            out = self._shell_faces(a[1], depth + 1)
+            for v in a[2] or []:
+                out += self._shell_faces(v, depth + 1)
+            return out
+        if t == "SHELL_BASED_SURFACE_MODEL":
+            out = []
+            for sh in a[1]:
+                out += self._shell_faces(sh, depth + 1)
+            return out
+        return []
+
+    def face_instances(self):
+        """{face id: [matrix, ...]}, or None when the file has no assembly placements."""
+        maps = [i for i, (t, _) in self.raw.items() if t == "MAPPED_ITEM"]
+        if not self.placements and not maps:
+            return None
+        REPS = ("ADVANCED_BREP_SHAPE_REPRESENTATION", "SHAPE_REPRESENTATION",
+                "MANIFOLD_SURFACE_SHAPE_REPRESENTATION")
+        parent = {}                                # union-find over SHAPE_REPRESENTATION_RELATIONSHIP
+
+        def find(r):
+            while parent.get(r, r) != r:
+                r = parent[r]
+            return r
+        for i, (t, _) in self.raw.items():
+            if t == "SHAPE_REPRESENTATION_RELATIONSHIP":
+                a = self.args(i)
+                if len(a) >= 4 and isinstance(a[2], int) and isinstance(a[3], int):
+                    parent[find(a[2])] = find(a[3])
+        group_items = {}
+        for i, (t, _) in self.raw.items():
+            if t in REPS:
+                group_items.setdefault(find(i), []).extend(x for x in self.args(i)[1] if isinstance(x, int))
+        children = {}                              # group -> [(child group, matrix)]
+        is_child = set()
+        for child, par, tr in self.placements:
+            try:
+                ta = self.args(tr)
+                m = _compose(self._matrix(ta[3]), _invert(self._matrix(ta[2])))
+            except (TypeError, IndexError, ValueError, KeyError):
+                continue
+            children.setdefault(find(par), []).append((find(child), m))
+            is_child.add(find(child))
+        for i in maps:                             # MAPPED_ITEM('',REPRESENTATION_MAP(origin, rep), target)
+            try:
+                a = self.args(i)
+                rm = self.args(a[1])
+                m = _compose(self._matrix(a[2]), _invert(self._matrix(rm[1])))
+                owner = next(g for g, items in group_items.items() if i in items)
+            except (StopIteration, TypeError, IndexError, ValueError, KeyError):
+                continue
+            children.setdefault(owner, []).append((find(rm[2]), m))
+            is_child.add(find(rm[2]))
+        roots = [g for g in set(group_items) | set(children) if g not in is_child]
+        out, budget = {}, [200000]
+        ident = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (0.0, 0.0, 0.0))
+
+        def walk(g, m, depth):
+            if depth > 30 or budget[0] <= 0:
+                return
+            for item in group_items.get(g, []):
+                for f in self._shell_faces(item):
+                    out.setdefault(f, []).append(m)
+                    budget[0] -= 1
+            for c, cm in children.get(g, []):
+                walk(c, _compose(m, cm), depth + 1)
+        for r in roots:
+            walk(r, ident, 0)
+        return out or None
+
+    def faces(self):
+        for fid, (t, _) in self.raw.items():
+            if t not in ("ADVANCED_FACE", "FACE_SURFACE"):
+                continue
+            try:
+                a = self.args(fid)
+                outer, holes = None, []
+                for b in a[1]:
+                    loop = self.loop_points(self.args(b)[1])
+                    if len(loop) < 3:
+                        continue
+                    if self.typ(b) == "FACE_OUTER_BOUND" and outer is None:
+                        outer = loop
+                    else:
+                        holes.append(loop)
+                if outer is None and holes:
+                    holes.sort(key=lambda l: -len(l))
+                    outer = holes.pop(0)
+                if outer:
+                    yield fid, a[2], outer, holes
+            except (TypeError, IndexError, ValueError, KeyError):
+                continue
+
+
+# ---- 2D polygon filling ------------------------------------------------------
+def _area2(p):
+    s = 0.0
+    for i in range(len(p)):
+        x1, y1 = p[i]
+        x2, y2 = p[(i + 1) % len(p)]
+        s += x1 * y2 - x2 * y1
+    return s
+
+
+def _seg_cross(a, b, c, d):
+    def o(p, q, r):
+        return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+    return (o(a, b, c) * o(a, b, d) < 0) and (o(c, d, a) * o(c, d, b) < 0)
+
+
+
+
+def _fill(pts2, outer_idx, holes_idx):
+    """Ear-clip a polygon with holes. pts2: list of (x,y). Returns index triples."""
+    poly = list(outer_idx)
+    if _area2([pts2[i] for i in poly]) < 0:
+        poly.reverse()
+    holes = []
+    for h in holes_idx:
+        h = list(h)
+        if _area2([pts2[i] for i in h]) > 0:
+            h.reverse()
+        holes.append(h)
+    holes.sort(key=lambda h: -max(pts2[i][0] for i in h))
+    for h in holes:
+        hm = max(range(len(h)), key=lambda k: pts2[h[k]][0])
+        M = pts2[h[hm]]
+        best = None
+        cands = sorted(range(len(poly)), key=lambda k: (pts2[poly[k]][0] - M[0]) ** 2 + (pts2[poly[k]][1] - M[1]) ** 2)
+        for k in cands[:60]:
+            P = pts2[poly[k]]
+            ok = True
+            for j in range(len(poly)):
+                a, b = pts2[poly[j]], pts2[poly[(j + 1) % len(poly)]]
+                if _seg_cross(M, P, a, b):
+                    ok = False
+                    break
+            if ok:
+                best = k
+                break
+        if best is None:
+            best = cands[0]
+        ring = h[hm:] + h[:hm]
+        poly = poly[:best + 1] + ring + [ring[0], poly[best]] + poly[best + 1:]
+
+    tris = []
+    idx = poly[:]
+
+    def convex(a, b, c):
+        return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) > 1e-12
+
+    def inside(p, a, b, c):
+        d1 = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
+        d2 = (c[0] - b[0]) * (p[1] - b[1]) - (c[1] - b[1]) * (p[0] - b[0])
+        d3 = (a[0] - c[0]) * (p[1] - c[1]) - (a[1] - c[1]) * (p[0] - c[0])
+        return d1 >= 0 and d2 >= 0 and d3 >= 0
+
+    guard = 0
+    i = 0
+    while len(idx) > 3 and guard < len(idx) * 2 + 10:
+        n = len(idx)
+        ia, ib, ic = idx[(i - 1) % n], idx[i % n], idx[(i + 1) % n]
+        a, b, c = pts2[ia], pts2[ib], pts2[ic]
+        ear = convex(a, b, c)
+        if ear:
+            for j in idx:
+                if j in (ia, ib, ic):
+                    continue
+                p = pts2[j]
+                if p != a and p != b and p != c and inside(p, a, b, c):
+                    ear = False
+                    break
+        if ear:
+            tris.append((ia, ib, ic))
+            idx.pop(i % n)
+            guard = 0
+        else:
+            i += 1
+            guard += 1
+    if len(idx) >= 3:   # leftovers (bad geometry): fan them
+        for k in range(1, len(idx) - 1):
+            tris.append((idx[0], idx[k], idx[k + 1]))
+    return tris
+
+
+# ---- face skinning -----------------------------------------------------------
+def _skin_flat(loops3, normal_hint=None):
+    """Fill loops lying (roughly) on one plane."""
+    outer = loops3[0]
+    if normal_hint is None:
+        n = [0.0, 0.0, 0.0]
+        for i in range(len(outer)):
+            p, q = outer[i], outer[(i + 1) % len(outer)]
+            n[0] += (p[1] - q[1]) * (p[2] + q[2])
+            n[1] += (p[2] - q[2]) * (p[0] + q[0])
+            n[2] += (p[0] - q[0]) * (p[1] + q[1])
+        normal_hint = _norm(n)
+    z = normal_hint
+    x = _norm(_cross((0.0, 0.0, 1.0) if abs(z[2]) < 0.9 else (1.0, 0.0, 0.0), z))
+    y = _cross(z, x)
+    pts3, pts2, groups = [], [], []
+    for loop in loops3:
+        g = []
+        for p in loop:
+            g.append(len(pts3))
+            pts3.append(p)
+            pts2.append((_dot(p, x), _dot(p, y)))
+        groups.append(g)
+    return [(pts3[a], pts3[b], pts3[c]) for a, b, c in _fill(pts2, groups[0], groups[1:])]
+
+
+def _skin_revolved(loops3, o, x, y, z, radius_at):
+    """Cylinder/cone: fill in (arc length, height) space, then wrap onto the surface."""
+    r0 = max(radius_at(0.0), 1e-6)
+    params = []
+    for loop in loops3:
+        uv, prev = [], None
+        for p in loop:
+            d = _sub(p, o)
+            u = math.atan2(_dot(d, y), _dot(d, x))
+            if prev is not None:
+                while u - prev > math.pi:
+                    u -= 2 * math.pi
+                while u - prev < -math.pi:
+                    u += 2 * math.pi
+            prev = u
+            uv.append((u, _dot(d, z)))
+        params.append(uv)
+    closes = [abs(uv[-1][0] + (uv[1][0] - uv[0][0] if len(uv) > 1 else 0) - uv[0][0]) > math.pi for uv in params]
+    # a loop that goes all the way round (full ring without a seam edge): build a band
+    if len(params) == 2 and all(closes):
+        (v1, v2) = (sum(v for _, v in params[0]) / len(params[0]), sum(v for _, v in params[1]) / len(params[1]))
+        return _band(o, x, y, z, radius_at, v1, v2)
+    if any(closes):
+        return _skin_flat(loops3)
+
+    def wrap(u, v):
+        r = radius_at(v)
+        return _add(o, _add(_add(_mul(x, r * math.cos(u)), _mul(y, r * math.sin(u))), _mul(z, v)))
+
+    return _strips(params, wrap)
+
+
+def _cuts(edges, x):
+    """Heights where the face outline crosses angle x, paired inside/outside."""
+    vs = []
+    for (u1, v1), (u2, v2) in edges:
+        if (u1 <= x < u2) or (u2 <= x < u1):
+            vs.append(v1 + (v2 - v1) * (x - u1) / (u2 - u1))
+    vs.sort()
+    return [(vs[i], vs[i + 1]) for i in range(0, len(vs) - 1, 2)]
+
+
+def _strips(params, wrap):
+    """Fill a face given in (angle, height) space by cutting it into thin
+    strips around the axis (each at most one circle segment wide). Each strip
+    becomes quads between the outline's crossings at its two sides, so the
+    skin follows the curve, holes stay open, and the count stays linear."""
+    edges = []
+    for uv in params:
+        for i in range(len(uv)):
+            edges.append((uv[i], uv[(i + 1) % len(uv)]))
+    us = [u for uv in params for u, _ in uv]
+    u0, u1 = min(us), max(us)
+    n = max(1, int(math.ceil((u1 - u0) / (2 * math.pi / STEP_SEG))))
+    eps = (u1 - u0) * 1e-6
+    out = []
+    for k in range(n):
+        a = u0 + (u1 - u0) * k / n
+        b = u0 + (u1 - u0) * (k + 1) / n
+        left, right = _cuts(edges, a + eps), _cuts(edges, b - eps)
+        if len(left) != len(right):
+            mid = _cuts(edges, (a + b) / 2)
+            left = right = mid
+        for (l0, l1), (r0_, r1) in zip(left, right):
+            p1, p2, p3, p4 = wrap(a, l0), wrap(b, r0_), wrap(b, r1), wrap(a, l1)
+            out.append((p1, p2, p3))
+            out.append((p1, p3, p4))
+    return out
+
+
+
+
+def _band(o, x, y, z, radius_at, v1, v2):
+    out = []
+    for k in range(STEP_SEG):
+        a, b = 2 * math.pi * k / STEP_SEG, 2 * math.pi * (k + 1) / STEP_SEG
+
+        def P(u, v):
+            r = radius_at(v)
+            return _add(o, _add(_add(_mul(x, r * math.cos(u)), _mul(y, r * math.sin(u))), _mul(z, v)))
+        out.append((P(a, v1), P(b, v1), P(b, v2)))
+        out.append((P(a, v1), P(b, v2), P(a, v2)))
+    return out
+
+
+def mesh_from_step(data: bytes):
+    st = _Step(data)
+    placed = st.face_instances()
+    tris = []
+    for fid, sid, outer, holes in st.faces():
+        mats = placed.get(fid) if placed is not None else None
+        if placed is not None and not mats:
+            continue                     # face not used by the assembly tree
+        loops = [outer] + holes
+        t = st.typ(sid)
+        try:
+            if t == "PLANE":
+                o, x, y, z = st.frame(st.args(sid)[1])
+                ft = _skin_flat(loops, z)
+            elif t == "CYLINDRICAL_SURFACE":
+                a = st.args(sid)
+                o, x, y, z = st.frame(a[1])
+                r = float(a[2])
+                ft = _skin_revolved(loops, o, x, y, z, lambda v, r=r: r)
+            elif t == "CONICAL_SURFACE":
+                a = st.args(sid)
+                o, x, y, z = st.frame(a[1])
+                r, ang = float(a[2]), float(a[3])
+                if ang > math.pi / 2:          # some exporters write degrees
+                    ang = math.radians(ang)
+                tn = math.tan(ang)
+                ft = _skin_revolved(loops, o, x, y, z, lambda v, r=r, tn=tn: r + v * tn)
+            else:
+                ft = _skin_flat(loops)
+        except (ValueError, ZeroDivisionError, IndexError, TypeError):
+            continue
+        if mats:
+            for m in mats:
+                tris.extend((_apply(m, a), _apply(m, b), _apply(m, c)) for a, b, c in ft)
+        else:
+            tris.extend(ft)
+    if not tris and placed is not None:          # assembly tree we couldn't follow: show parts unplaced
+        return _mesh_unplaced(st)
+    flat = [(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]) for a, b, c in tris]
+    return len(flat), flat
+
+
+def _mesh_unplaced(st):
+    st.face_instances = lambda: None
+    tris = []
+    for fid, sid, outer, holes in st.faces():
+        try:
+            tris.extend(_skin_flat([outer] + holes))
+        except (ValueError, ZeroDivisionError, IndexError, TypeError):
+            continue
+    flat = [(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]) for a, b, c in tris]
+    return len(flat), flat
+
+
 def mesh_from_3mf(zf: zipfile.ZipFile):
     verts, faces = array("f"), array("i")
     for name in zf.namelist():
@@ -1118,6 +1704,11 @@ class ThumbWorker:
         with fh:
             if row["ext"] == ".stl":
                 mesh = mesh_from_stl(fh, size)
+            elif row["ext"] in (".step", ".stp"):
+                if size > MAX_STEP_BYTES:
+                    raise ValueError("STEP too large for a preview")
+                n, tris = mesh_from_step(fh.read())
+                mesh = (n, [tris[i] for i in _sample(len(tris), MAX_THUMB_TRIS)])
             elif row["ext"] in (".obj", ".ply", ".amf"):
                 if size > MAX_MEM_BYTES:
                     raise ValueError(f"{row['ext']} too large for a preview")

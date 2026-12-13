@@ -52,7 +52,8 @@ Even with Full access, Orca still blocks some paths it considers configuration, 
 - **Zips:** models inside `.zip` files appear under the zip as if it were a folder. They are extracted to storage when loaded.
 - **Thumbnails:**
   - 3MF files use their embedded preview.
-  - STL, OBJ, 3MF, PLY and AMF meshes are sampled to at most 16,000 triangles, rendered in the page, and cached as PNG.
+  - STEP files (under 40 MB) are read in plain Python: flat faces filled exactly, cylinders and cones in thin strips around the axis, other surfaces filled across their outline. (STEP section of the .py; a standalone copy for testing is in `dev/step_mesh.py`.)
+  - STL, OBJ, 3MF, PLY, AMF and STEP meshes are sampled to at most 120,000 triangles, rendered in the page, and cached as PNG.
   - Edges are widened on heavily sampled meshes so large models don't look see-through.
 - **Loading:** paths go to the running Orca the same way a second Orca launch does (`WM_COPYDATA` on Windows, `open -a` on macOS, D-Bus on Linux).
 
@@ -84,6 +85,5 @@ Even with Full access, Orca still blocks some paths it considers configuration, 
 - Keep favorites when a file is moved (match by size and hash)
 - Tags and collections
 - `.rar` / `.7z` (not in the standard library)
-- STEP previews
 - An Orca-version guard
 - A real-time folder watcher (`ReadDirectoryChangesW`) instead of the periodic refresh
