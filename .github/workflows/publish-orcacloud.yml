@@ -1,0 +1,137 @@
+# Publish changed plugins to Orca Cloud when main changes.
+#
+# Runs only on pushes to main (never dev, never pull requests). For each plugin
+# whose *_any_any.py or DESCRIPTION.md changed in the push, it sends the .py,
+# the version from the .py, the matching CHANGELOG.md entry and DESCRIPTION.md
+# to that plugin's Orca Cloud release URL.
+#
+# No secret is stored: GitHub signs a short-lived OIDC token for each run
+# (Orca Cloud "trusted publishing"). Each plugin is switched on by a repository
+# VARIABLE holding its Orca Cloud plugin ID; a plugin with no variable is skipped.
+# Setup steps: .github/PUBLISHING.md
+
+name: Publish to Orca Cloud
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: orcacloud-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'itsJaCaL/orca-plugins' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      BEFORE: ${{ github.event.before }}
+      ID_CREALITY_CLOUD_BROWSER: ${{ vars.ORCA_ID_CREALITY_CLOUD_BROWSER }}
+      ID_CREALITY_CLOUD_UPLOADER: ${{ vars.ORCA_ID_CREALITY_CLOUD_UPLOADER }}
+      ID_CREALITY_PRINT_PROFILE_BRIDGE: ${{ vars.ORCA_ID_CREALITY_PRINT_PROFILE_BRIDGE }}
+      ID_DYNAMIC_FLOW_TEMP: ${{ vars.ORCA_ID_DYNAMIC_FLOW_TEMP }}
+      ID_LISTING_EXPORTER: ${{ vars.ORCA_ID_LISTING_EXPORTER }}
+      ID_LOCAL_MODEL_LIBRARY: ${{ vars.ORCA_ID_LOCAL_MODEL_LIBRARY }}
+      ID_MAGFORGE: ${{ vars.ORCA_ID_MAGFORGE }}
+      ID_ORCA_MEGA_DEBUGGER: ${{ vars.ORCA_ID_ORCA_MEGA_DEBUGGER }}
+      ID_WORKBENCH_FOR_CREALITY_CLOUD: ${{ vars.ORCA_ID_WORKBENCH_FOR_CREALITY_CLOUD }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Publish changed plugins
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # folder | file Orca Cloud knows it by | variable holding the plugin ID
+          PLUGINS='Creality Cloud Browser|Creality_Cloud_Browser_any_any.py|ID_CREALITY_CLOUD_BROWSER
+          Creality Cloud Uploader|creality_cloud_direct_uploader_any_any.py|ID_CREALITY_CLOUD_UPLOADER
+          Creality Print Profile Bridge|Creality_Profile_Bridge_any_any.py|ID_CREALITY_PRINT_PROFILE_BRIDGE
+          Dynamic Flow Temp|Dynamic_Flow_Temp_any_any.py|ID_DYNAMIC_FLOW_TEMP
+          Listing Exporter|Listing_Exporter_any_any.py|ID_LISTING_EXPORTER
+          Local Model Library|Local_Model_Library_any_any.py|ID_LOCAL_MODEL_LIBRARY
+          MagForge|MagForge_any_any.py|ID_MAGFORGE
+          Orca Mega Debugger|Orca_Mega_Debugger_any_any.py|ID_ORCA_MEGA_DEBUGGER
+          Workbench for Creality Cloud|Workbench_for_Creality_Cloud_any_any.py|ID_WORKBENCH_FOR_CREALITY_CLOUD'
+
+          # First push to a new branch has an all-zero "before": compare with the parent.
+          if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ] \
+             || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            BEFORE="$(git rev-parse HEAD~1)"
+          fi
+          CHANGED="$(git diff --name-only "$BEFORE" HEAD)"
+
+          # Version from the .py: VERSION = "x.y.z" or a "# version = "x.y.z"" header line.
+          version_of() {
+            grep -m1 -oE '^\s*#?\s*(VERSION|version)\s*=\s*"[0-9]+\.[0-9]+\.[0-9]+"' \
+              | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' || true
+          }
+
+          failed=0
+          while IFS='|' read -r folder file idvar; do
+            folder="$(echo "$folder" | sed 's/^ *//')"
+            py="$folder/$file"; desc="$folder/DESCRIPTION.md"; log="$folder/CHANGELOG.md"
+
+            if ! printf '%s\n' "$CHANGED" | grep -qxF -e "$py" -e "$desc"; then
+              continue
+            fi
+            plugin_id="${!idvar:-}"
+            if [ -z "$plugin_id" ]; then
+              echo "::notice::$folder changed but ORCA_${idvar#ID_} is not set, skipped."
+              continue
+            fi
+
+            version="$(version_of < "$py")"
+            old_version="$(git show "$BEFORE:$py" 2>/dev/null | version_of)"
+            if [ -z "$version" ]; then
+              echo "::error::$folder: no version found in $file."; failed=1; continue
+            fi
+            if [ "$version" = "$old_version" ]; then
+              echo "::warning::$folder changed but is still $version. Orca Cloud needs a higher version, so nothing was published. Bump the version to publish."
+              continue
+            fi
+
+            # Changelog: the "## x.y.z" section of CHANGELOG.md, if there is one.
+            changelog=""
+            if [ -f "$log" ]; then
+              changelog="$(awk -v v="$version" '
+                /^## / { if (on) exit; if ($2 == v) { on=1; next } }
+                on' "$log" | sed '/./,$!d' | head -c 4000)"
+            fi
+            [ -n "$changelog" ] || changelog="Version $version"
+
+            metadata="$(jq -n --arg v "$version" --arg c "$changelog" \
+              --rawfile d "$desc" --arg dp "$desc" \
+              '{version:$v, changelog:$c, description:$d, description_path:$dp}')"
+
+            token="$(curl -sS --fail -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=orcacloud" | jq -r .value)"
+            echo "::add-mask::$token"
+
+            echo "Publishing $folder $version ($(sha256sum "$py" | cut -c1-16))"
+            status="$(curl -sS -o resp.json -w '%{http_code}' \
+              -H "Authorization: Bearer $token" \
+              --form-string "metadata=$metadata" \
+              -F "files=@$py;filename=$file" \
+              "https://api.orcaslicer.com/api/v1/plugin-publish/plugins/$plugin_id/releases")"
+
+            if [ "$status" = "201" ]; then
+              level="$(jq -r '.security.level // "unknown"' resp.json 2>/dev/null || echo unknown)"
+              echo "::notice::$folder $version published. Review level: $level"
+              if [ "$level" != "low" ] && [ "$level" != "Low" ]; then
+                echo "::warning::$folder $version review level is $level, not Low. Check it on Orca Cloud."
+              fi
+            else
+              echo "::error::$folder $version: Orca Cloud answered $status"
+              jq -r '.message // .error // .' resp.json 2>/dev/null | head -c 1000 || true
+              failed=1
+            fi
+          done <<< "$PLUGINS"
+
+          exit $failed

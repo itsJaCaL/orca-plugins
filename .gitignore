@@ -1,6 +1,7 @@
 # Whitelist: only the plugin folders, shared tools and top-level docs are published.
 /*
 !/.gitignore
+!/.github/
 !/LICENSE
 !/README.md
 !/Creality Cloud Browser/
