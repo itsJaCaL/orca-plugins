@@ -1,0 +1,36 @@
+{
+  "name": "Model Browser for Creality Cloud",
+  "plugin": "Creality Cloud Browser/Creality_Cloud_Browser_any_any.py",
+  "var": "PAGE_HTML", "version": "", "js": "ccb_mock.js",
+  "shots": [
+    {"out": "Creality Cloud Browser/branding/howto-1-find-a-model.png", "theme": "dark", "wait": 700,
+     "title": "Find a model",
+     "callouts": [
+       {"sel": ".search-wrap", "n": 1, "text": "Search Creality Cloud by keyword."},
+       {"sel": ".sort-pills", "n": 2, "text": "Show Free, Premium / VIP or Paid models, sorted by Trending or Newest."},
+       {"sel": "#acctList", "n": 3, "text": "Signed in? Your likes, downloads, history and favourites folders are here."},
+       {"sel": "#catList", "n": 4, "text": "Or browse by tag and category."},
+       {"sel": ".card:nth-child(1)", "n": 5, "text": "Click a model to see its pictures, description and print profiles."},
+       {"sel": "#authBtn", "n": 6, "text": "Sign in through your browser (Google, Apple, Facebook, X or email)."}
+     ]},
+    {"out": "Creality Cloud Browser/branding/howto-2-download-and-open.png", "theme": "dark", "wait": 700,
+     "title": "Pick a profile and put it on the plate",
+     "setup": "document.querySelector('.card').click();",
+     "callouts": [
+       {"sel": "#detailMainImg", "n": 1, "text": "Check the pictures, creator and price before you download."},
+       {"sel": "#detailFiles", "n": 2, "text": "Pick a print profile or model file. Each shows printer, layer height, time and weight."},
+       {"sel": "#downloadOpenBtn", "n": 3, "text": "Download and Open puts it straight on your build plate."}
+     ]},
+    {"out": "Creality Cloud Browser/branding/howto-3-reprint-gcode.png", "theme": "light", "wait": 700,
+     "title": "Reprint your own G-code (light theme)",
+     "setup": "document.getElementById('libraryBtn').click(); setTimeout(()=>document.querySelectorAll('.lib-row')[1].click(),300);",
+     "calloutDelay": 900,
+     "callouts": [
+       {"sel": "#libraryBtn", "n": 1, "text": "My G-code opens everything you've uploaded to Creality Cloud."},
+       {"sel": ".lib-row:nth-child(2)", "n": 2, "text": "Pick a G-code file."},
+       {"sel": "#libPrinter", "n": 3, "text": "Choose the printer."},
+       {"sel": "#libCfsRows", "n": 4, "text": "Multi-colour? Match each filament to a CFS slot."},
+       {"sel": "#libPrintBtn", "n": 5, "text": "Print. It starts on the printer straight away."}
+     ]}
+  ]
+}

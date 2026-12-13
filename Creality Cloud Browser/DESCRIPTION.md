@@ -1,5 +1,5 @@
 > **The Creality Cloud model library, inside OrcaSlicer.**
-> Search, preview and inspect print profiles, then land any model on your build plate with one click.
+> Search, preview and check the print profiles, then put any model on your build plate in one click.
 >
 > *Unofficial, not affiliated with Creality.*
 
@@ -7,20 +7,26 @@
 
 ## ✨ Features
 
-* **Full OrcaSlicer tab:** a dark-themed Creality Cloud browser that sits next to Prepare and Preview.
-* **Search & filters:** keyword search and categories. Filter Free, Premium/VIP or Paid, sorted by Trending or Newest.
-* **Model details:** image galleries, full descriptions and creator stats before you download.
+* **Its own OrcaSlicer tab:** a Creality Cloud browser that sits next to Prepare and Preview, in OrcaSlicer's light or dark theme.
+* **Search and filters:** search by keyword or browse tags and categories. Show Free, Premium/VIP or Paid models, sorted by Trending or Newest.
+* **Model details:** picture galleries, the full description and the creator's stats before you download anything.
 * **Print profile inspector:** layer height, walls, infill, print time and filament weight for every 3MF profile on a model.
-* **One-click to plate:** downloads the file and opens it straight onto your current build plate.
+* **One click to plate:** it downloads the file and opens it straight onto your current build plate.
 * **My G-code library:** reprint anything you've uploaded to Creality Cloud on any of your printers, with **CFS colour mapping** for multi-colour printers.
-* **Your account:** sign in through your browser with Google, Apple, Facebook, X or email, or type your email and password, to get your own and VIP downloads.
+* **Your account:** sign in through your browser with Google, Apple, Facebook, X or email, or type your email and password, to get your own lists and VIP downloads.
 
 ## 🚀 Getting Started
 
 1. Subscribe to the plugin, then in OrcaSlicer open **Plugins**, click **Refresh** and tick **Activate**.
 2. Open the new **Model Browser for Creality Cloud** tab at the top of OrcaSlicer.
-3. *(Optional)* Sign in for personal and VIP models.
-4. Find a model, pick a file, and click **Download & Open**.
+3. *(Optional)* Sign in for your own lists and VIP models.
+4. Find a model, pick a file and click **Download and Open**.
+
+![Find a model by search, tag or category](https://raw.githubusercontent.com/itsJaCaL/orca-plugins/main/Creality%20Cloud%20Browser/branding/howto-1-find-a-model.png)
+
+![Pick a print profile and put it on the plate](https://raw.githubusercontent.com/itsJaCaL/orca-plugins/main/Creality%20Cloud%20Browser/branding/howto-2-download-and-open.png)
+
+![Reprint your own G-code with CFS colour mapping](https://raw.githubusercontent.com/itsJaCaL/orca-plugins/main/Creality%20Cloud%20Browser/branding/howto-3-reprint-gcode.png)
 
 ---
 

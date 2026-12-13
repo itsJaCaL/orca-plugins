@@ -63,7 +63,8 @@ def build(scn_path):
     base = os.path.dirname(os.path.abspath(scn_path))
     raw = page_html(os.path.join(ROOT, scn["plugin"]), scn["var"])
     raw = raw.replace("__VERSION__", scn.get("version", "1.0.0"))
-    mock_js = open(os.path.join(base, scn["js"]), encoding="utf-8").read()
+    mock_js = (open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "helpers.js"), encoding="utf-8").read()
+               + "\n" + open(os.path.join(base, scn["js"]), encoding="utf-8").read())
     tmp = tempfile.mkdtemp(prefix="mockup_")
     for shot in scn["shots"]:
         w, h = shot.get("width", 1366), shot.get("height", 768)
