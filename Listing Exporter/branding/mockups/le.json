@@ -1,0 +1,73 @@
+{
+ "name": "Listing Exporter",
+ "plugin": "Listing Exporter/Listing_Exporter_any_any.py",
+ "var": "PAGE_HTML",
+ "js": "le_mock.js",
+ "shots": [
+  {
+   "out": "Listing Exporter/branding/howto-1-write.png",
+   "theme": "dark",
+   "height": 1000,
+   "wait": 700,
+   "title": "Write the listing from your slice",
+   "setup": "document.getElementById('title').value='Hex bin 60 mm'; document.getElementById('summary').value='Stackable hex bins for the workbench. Lids snap on, no supports needed.'; document.getElementById('summary').dispatchEvent(new Event('input'));",
+   "callouts": [
+    {
+     "sel": "#plate",
+     "n": 1,
+     "text": "Pick the sliced plate. Its picture, time, filament and printer are read from the G-code."
+    },
+    {
+     "sel": "#title",
+     "n": 2,
+     "text": "Check the title and add a short summary and a few words about the model."
+    },
+    {
+     "sel": "#license",
+     "n": 3,
+     "text": "Your licence, links and sign-off are remembered for next time."
+    },
+    {
+     "sel": "#tabs",
+     "n": 4,
+     "text": "Pick a site. Each one gets its own wording and tags."
+    },
+    {
+     "sel": "#fields",
+     "n": 5,
+     "text": "Copy any box, or use Copy everything."
+    },
+    {
+     "sel": "#vUpload",
+     "n": 6,
+     "text": "Then go to Upload to post it."
+    }
+   ]
+  },
+  {
+   "out": "Listing Exporter/branding/howto-2-upload.png",
+   "theme": "light",
+   "height": 900,
+   "wait": 700,
+   "title": "Upload to every site (light theme)",
+   "setup": "document.getElementById('vUpload').click();",
+   "callouts": [
+    {
+     "sel": "#fileList",
+     "n": 1,
+     "text": "Your plate's objects and saved 3MF are already here. Add more with Add files."
+    },
+    {
+     "sel": "#sites",
+     "n": 2,
+     "text": "Tick the sites. Thingiverse posts for you once you've signed in."
+    },
+    {
+     "sel": "#review",
+     "n": 3,
+     "text": "Review & upload, check every listing, then Confirm. Other sites open with their upload page filled in."
+    }
+   ]
+  }
+ ]
+}

@@ -72,7 +72,7 @@ def build(scn_path):
     for k, v in scn.get("replace", {}).items():
         raw = raw.replace(k, page_html(py, v["var"]) if isinstance(v, dict) else v)
     mock_js = (open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "helpers.js"), encoding="utf-8").read()
-               + "\n" + open(os.path.join(base, scn["js"]), encoding="utf-8").read())
+               + "\n{\n" + open(os.path.join(base, scn["js"]), encoding="utf-8").read() + "\n}")
     tmp = tempfile.mkdtemp(prefix="mockup_")
     for shot in scn["shots"]:
         w, h = shot.get("width", 1366), shot.get("height", 768)
@@ -110,11 +110,14 @@ iframe{{display:block;border:0;width:{w}px;height:{h}px}}
         open(outer_p, "w", encoding="utf-8").write(outer)
         out = os.path.join(ROOT, shot["out"])
         os.makedirs(os.path.dirname(out), exist_ok=True)
-        subprocess.run([EDGE, "--headless=new", "--disable-gpu", "--hide-scrollbars",
+        r = subprocess.run([EDGE, "--headless=new", "--disable-gpu", "--hide-scrollbars",
                         "--allow-file-access-from-files", f"--window-size={w},{h + legend_h}",
                         f"--virtual-time-budget={shot.get('budget', 8000)}",
-                        f"--screenshot={out}", "file:///" + outer_p.replace(os.sep, "/")],
-                       check=True, capture_output=True, timeout=120)
+                        f"--screenshot={out}", "file:///" + outer_p.replace(os.sep, "/")]
+                       + (["--enable-logging=stderr", "--v=0"] if os.environ.get("MOCK_DEBUG") else []),
+                       check=True, capture_output=True, timeout=120, text=True, errors="replace")
+        if os.environ.get("MOCK_DEBUG"):
+            print("\n".join(l for l in r.stderr.splitlines() if "CONSOLE" in l))
         print("wrote", out)
 
 
