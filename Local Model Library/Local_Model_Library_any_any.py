@@ -61,7 +61,7 @@ MESH_THUMB_EXTS = (".stl", ".obj", ".3mf", ".ply", ".amf", ".step", ".stp")
 ZIP_SEP = "::"  # path of a model inside a zip: C:\x\pack.zip::folder/part.stl
 
 MAX_THUMB_TRIS = 120000        # triangles sent to the page for a thumbnail render
-STEP_READER = 2              # bump when the STEP reader changes (redoes STEP previews once)
+STEP_READER = 3              # bump when the STEP reader changes (redoes STEP previews once)
 THUMB_RENDERER = 3             # bump when the preview renderer changes
 MAX_MEM_BYTES = 200 * 1024**2  # biggest file we read fully into memory (zip members, OBJ, ASCII STL)
 MAX_IMG_BYTES = 6 * 1024**2
@@ -1379,7 +1379,35 @@ def _seg_cross(a, b, c, d):
 
 
 
+def _inside_poly(p, poly):
+    x, y, ins = p[0], p[1], False
+    for i in range(len(poly)):
+        a, b = poly[i], poly[i - 1]
+        if (a[1] > y) != (b[1] > y) and x < a[0] + (y - a[1]) * (b[0] - a[0]) / (b[1] - a[1]):
+            ins = not ins
+    return ins
+
+
+def _tri_area(pts2, tris):
+    return sum(abs((pts2[b][0] - pts2[a][0]) * (pts2[c][1] - pts2[a][1])
+                   - (pts2[b][1] - pts2[a][1]) * (pts2[c][0] - pts2[a][0])) for a, b, c in tris) / 2
+
+
 def _fill(pts2, outer_idx, holes_idx):
+    """Ear-clip with holes, then check the area: if the triangles overlap (a bad
+    hole join), fill again without the holes (they're usually small screw holes)."""
+    want = abs(_area2([pts2[i] for i in outer_idx])) / 2
+    tris = _fill_once(pts2, outer_idx, holes_idx)
+    if holes_idx:
+        want_h = want - sum(abs(_area2([pts2[i] for i in h])) / 2 for h in holes_idx)
+        if _tri_area(pts2, tris) > max(want_h, 0) * 1.02 + 1e-18:
+            tris2 = _fill_once(pts2, outer_idx, [])
+            if _tri_area(pts2, tris2) <= want * 1.02 + 1e-18:
+                return tris2
+    return tris
+
+
+def _fill_once(pts2, outer_idx, holes_idx):
     """Ear-clip a polygon with holes. pts2: list of (x,y). Returns index triples."""
     poly = list(outer_idx)
     if _area2([pts2[i] for i in poly]) < 0:
@@ -1391,8 +1419,9 @@ def _fill(pts2, outer_idx, holes_idx):
             h.reverse()
         holes.append(h)
     holes.sort(key=lambda h: -max(pts2[i][0] for i in h))
-    for h in holes:
+    for hi, h in enumerate(holes):
         hm = max(range(len(h)), key=lambda k: pts2[h[k]][0])
+        rest = [(pts2[g[j]], pts2[g[(j + 1) % len(g)]]) for g in holes[hi:] for j in range(len(g))]
         M = pts2[h[hm]]
         best = None
         cands = sorted(range(len(poly)), key=lambda k: (pts2[poly[k]][0] - M[0]) ** 2 + (pts2[poly[k]][1] - M[1]) ** 2)
@@ -1405,6 +1434,11 @@ def _fill(pts2, outer_idx, holes_idx):
                     ok = False
                     break
             if ok:
+                for a, b in rest:              # don't cut through this hole or one not joined yet
+                    if _seg_cross(M, P, a, b):
+                        ok = False
+                        break
+            if ok and _inside_poly(((M[0] + P[0]) / 2, (M[1] + P[1]) / 2), [pts2[i] for i in poly]):
                 best = k
                 break
         if best is None:
