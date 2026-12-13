@@ -1,0 +1,25 @@
+{
+  "name": "Profile Bridge for Creality Print",
+  "plugin": "Creality Print Profile Bridge/Creality_Profile_Bridge_any_any.py",
+  "var": "PAGE_HTML", "js": "pb_mock.js",
+  "shots": [
+    {"out": "Creality Print Profile Bridge/branding/howto-1-review-and-import.png", "theme": "dark", "wait": 600,
+     "title": "Review your Creality Print profiles and import them",
+     "setup": "document.querySelector('.cat-tab[data-tab=filament]').click();",
+     "callouts": [
+       {"sel": "#sourcePathInput", "n": 1, "text": "Your Creality Print folder is found automatically. Elsewhere? Browse to it."},
+       {"sel": ".cat-tab[data-tab=filament]", "n": 2, "text": "Switch between Machine, Filament and Process profiles."},
+       {"sel": "#profileList", "n": 3, "text": "Pick a profile. Its parent (inherited) profile is shown under the name."},
+       {"sel": "#legendBar", "n": 4, "text": "Green came from your Creality profile; aqua was mapped or inherited."},
+       {"sel": "#editorScroll", "n": 5, "text": "Change any value. Nothing is written until you save."},
+       {"sel": "#footerBtns", "n": 6, "text": "Save & Import the selected profile, or every profile in this category."}
+     ]},
+    {"out": "Creality Print Profile Bridge/branding/howto-2-migration-report.png", "theme": "light", "wait": 600,
+     "title": "Check the migration report (light theme)",
+     "setup": "document.querySelector('.cat-tab[data-tab=report]').click();",
+     "callouts": [
+       {"sel": ".cat-tab[data-tab=report]", "n": 1, "text": "The Report tab lists every setting that was converted, kept or skipped."},
+       {"sel": ".rep-table", "n": 2, "text": "Skipped ones are Creality-only settings with no OrcaSlicer equivalent."}
+     ]}
+  ]
+}
