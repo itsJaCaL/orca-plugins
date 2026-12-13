@@ -62,7 +62,15 @@ def build(scn_path):
     scn = json.load(open(scn_path, encoding="utf-8"))
     base = os.path.dirname(os.path.abspath(scn_path))
     raw = page_html(os.path.join(ROOT, scn["plugin"]), scn["var"])
-    raw = raw.replace("__VERSION__", scn.get("version", "1.0.0"))
+    py = os.path.join(ROOT, scn["plugin"])
+    try:
+        ver = scn.get("version") or page_html(py, "VERSION")
+    except SystemExit:
+        ver = "1.0.0"
+    raw = raw.replace("__VERSION__", ver)
+    # "replace": {"__ICON__": "text"} or {"__ICON__": {"var": "TAB_ICON_SVG"}}
+    for k, v in scn.get("replace", {}).items():
+        raw = raw.replace(k, page_html(py, v["var"]) if isinstance(v, dict) else v)
     mock_js = (open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "helpers.js"), encoding="utf-8").read()
                + "\n" + open(os.path.join(base, scn["js"]), encoding="utf-8").read())
     tmp = tempfile.mkdtemp(prefix="mockup_")

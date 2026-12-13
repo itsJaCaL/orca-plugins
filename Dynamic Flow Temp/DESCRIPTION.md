@@ -1,21 +1,21 @@
 > **Print fast without under-extrusion. Print slow without stringing.**
-> Dynamic Flow Temp raises and lowers your nozzle temperature automatically to match the volumetric flow of every move.
+> Dynamic Flow Temp turns your nozzle temperature up and down by itself to suit how much plastic each move is pushing (its volumetric flow).
 
 ---
 
 ## ✨ Features
 
-* **Flow-matched temperature:** works out the volumetric flow of every move and adds `M104` temperature commands ahead of time.
+* **Temperature that follows the flow:** it works out the volumetric flow of every move and adds `M104` temperature commands ahead of time.
 * **Cooler for slow printing (new in 1.4.1):** overhangs, bridges, small layers and other slow sections can print below your base temperature. Set a Maximum drop (or a Minimum temperature in Fixed mode). Travel moves don't count as slow. Off by default.
-* **First layer bypass:** leaves the first layer of every object alone, so first-layer temperature and bed adhesion stay exactly as set.
+* **First layer left alone:** the first layer of every object isn't touched, so your first-layer temperature and bed adhesion stay exactly as set.
 * **Proportional lookahead:** small changes get a short pre-heat and big jumps get the full lookahead time.
-* **Smart peak hold:** looks ahead (10 s by default, adjustable, 0 = off). If another fast section is coming, it skips the cool-down, so there's no temperature yo-yo and less heater wear.
+* **Smart peak hold:** looks ahead (10 s by default, adjustable, 0 = off). If another fast section is coming, it skips the cool-down, so the temperature doesn't yo-yo and the heater wears less.
 * **Follows your filament:** takes the nozzle temperature, diameter and max volumetric speed from the filament you sliced with, so switching filament needs no plugin changes. Works with multi-material (AMS / CFS) prints.
-* **Its own tab:** every setting in one place, shared by all your process presets, with a status card that tells you if it's switched on.
+* **Its own tab:** every setting in one place, shared by all your process presets, with a card at the top that tells you if it's switched on.
 * **Your own materials:** add any material or brand (PLA Silk, PETG-CF, PPS…) with its own boost, flow limits and peak hold. The right row is picked automatically from the filament you slice with.
 * **Check before printing:** **Check current slice** runs the plugin on the plate you just sliced and opens the result in a separate OrcaSlicer viewer window. No export needed, and the preview copy is deleted when you close it. Untick **Single instance** in OrcaSlicer Preferences so it can open its own window.
 * **Safe with any G-code:** UTF-8 text (Cyrillic, Chinese…) is kept intact, the slicer's own temperature commands and end-of-print cool-down are respected, and MD5 checksums are updated so the printer accepts the file (`.md5` files, and the `; MD5:` first line Forge-X adds on the Flashforge Adventurer 5M).
-* **Fast on huge models:** streams the G-code, so big statues slice in seconds.
+* **Fast on huge models:** it reads the G-code as a stream, so even big statues are done in seconds.
 
 **Example output:**
 ```gcode
@@ -37,6 +37,8 @@ Process settings → **Others** tab → **Add plugin** under Slicing Pipeline �
 **2. Set your limits** in the tab (see the table below), and add rows for your materials. Settings are shared by every process preset.
 
 **3. Slice & print:** that's it. It runs by itself every time you **Export G-code** or press **Print**. To see the changes first, click **Check current slice** in the tab: no export needed.
+
+![The Flow Temp tab: turn it on, set your limits and check the slice](https://raw.githubusercontent.com/itsJaCaL/orca-plugins/main/Dynamic%20Flow%20Temp/branding/howto-1-flow-temp-tab.png)
 
 ## ⚙️ Settings
 

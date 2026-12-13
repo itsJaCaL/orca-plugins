@@ -1,0 +1,18 @@
+{
+  "name": "Dynamic Flow Temp",
+  "plugin": "Dynamic Flow Temp/Dynamic_Flow_Temp_any_any.py",
+  "var": "TAB_HTML", "js": "dft_mock.js", "replace": {"__ICON__": {"var": "TAB_ICON_SVG"}},
+  "shots": [
+    {"out": "Dynamic Flow Temp/branding/howto-1-flow-temp-tab.png", "theme": "dark", "width": 1100, "height": 1720, "wait": 600,
+     "title": "Turn it on, set your limits, check the slice",
+     "callouts": [
+       {"sel": "#procState", "n": 1, "text": "Shows if it's on for this process. If it's off, click Turn on for this process."},
+       {"sel": "#check", "n": 2, "text": "Check current slice opens the changed G-code in a viewer window. No export needed."},
+       {"sel": "#TEMP_MODE", "n": 3, "text": "Follow the filament preset's temperature, or use fixed values."},
+       {"sel": "#MAX_BOOST", "n": 4, "text": "How far it may heat above the filament temperature (and drop below it when slow)."},
+       {"sel": "#BASE_FLOW", "n": 5, "text": "The flow where the nozzle sits at the base temperature."},
+       {"sel": "#materials", "n": 6, "text": "Your own materials. The row matching the sliced filament lights up."},
+       {"sel": "#save", "n": 7, "text": "Save. It then runs every time you export or print."}
+     ]}
+  ]
+}
