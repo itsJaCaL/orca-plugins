@@ -61,7 +61,7 @@ MESH_THUMB_EXTS = (".stl", ".obj", ".3mf", ".ply", ".amf", ".step", ".stp")
 ZIP_SEP = "::"  # path of a model inside a zip: C:\x\pack.zip::folder/part.stl
 
 MAX_THUMB_TRIS = 120000        # triangles sent to the page for a thumbnail render
-STEP_READER = 6              # bump when the STEP reader changes (redoes STEP previews once)
+STEP_READER = 7              # bump when the STEP reader changes (redoes STEP previews once)
 THUMB_RENDERER = 3             # bump when the preview renderer changes
 MAX_MEM_BYTES = 200 * 1024**2  # biggest file we read fully into memory (zip members, OBJ, ASCII STL)
 MAX_IMG_BYTES = 6 * 1024**2
@@ -1015,7 +1015,7 @@ _ENT = re.compile(rb"#(\d+)\s*=\s*([A-Z0-9_]*)\s*(\(.*?\))\s*;\s*(?=#\d|ENDSEC)"
 _WANT = {b"CARTESIAN_POINT", b"DIRECTION", b"AXIS2_PLACEMENT_3D", b"LINE", b"CIRCLE", b"ELLIPSE",
          b"VERTEX_POINT", b"EDGE_CURVE", b"ORIENTED_EDGE", b"EDGE_LOOP", b"FACE_BOUND",
          b"FACE_OUTER_BOUND", b"ADVANCED_FACE", b"FACE_SURFACE", b"PLANE", b"CYLINDRICAL_SURFACE",
-         b"CONICAL_SURFACE", b"TOROIDAL_SURFACE", b"B_SPLINE_CURVE_WITH_KNOTS", b"SURFACE_CURVE", b"SEAM_CURVE",
+         b"CONICAL_SURFACE", b"TOROIDAL_SURFACE", b"DEGENERATE_TOROIDAL_SURFACE", b"SPHERICAL_SURFACE", b"SURFACE_OF_LINEAR_EXTRUSION", b"VECTOR", b"B_SPLINE_SURFACE_WITH_KNOTS", b"B_SPLINE_CURVE_WITH_KNOTS", b"SURFACE_CURVE", b"SEAM_CURVE",
          b"TRIMMED_CURVE", b"POLYLINE",
          # assembly structure
          b"MANIFOLD_SOLID_BREP", b"BREP_WITH_VOIDS", b"CLOSED_SHELL", b"OPEN_SHELL",
@@ -1117,6 +1117,24 @@ def _unit_scale(data: bytes) -> float:
     return 1.0
 
 
+def _sub_entity(text: bytes, name: bytes):
+    """Balanced '(...)' after NAME in a complex entity (NAME not followed by more letters)."""
+    for m in re.finditer(re.escape(name) + rb"\s*\(", text):
+        if m.start() > 0 and (text[m.start() - 1:m.start()].isalnum() or text[m.start() - 1:m.start()] == b"_"):
+            continue
+        i, depth = m.end() - 1, 0
+        for j in range(i, len(text)):
+            c = text[j:j + 1]
+            if c == b"(":
+                depth += 1
+            elif c == b")":
+                depth -= 1
+                if depth == 0:
+                    return text[i:j + 1]
+        return None
+    return None
+
+
 class _Step:
     def __init__(self, data: bytes):
         start = data.find(b"DATA;")
@@ -1132,6 +1150,14 @@ class _Step:
                 mm = re.search(rb"B_SPLINE_CURVE\s*\((.*?\(.*?\).*?)\)", m.group(3), re.S)
                 if mm:
                     self.raw[int(m.group(1))] = ("B_SPLINE_CURVE_COMPLEX", b"(''," + mm.group(1) + b")")
+            elif not typ and b"B_SPLINE_SURFACE" in m.group(3):
+                # complex entity: ( B_SPLINE_SURFACE(du,dv,cps,...) B_SPLINE_SURFACE_WITH_KNOTS(...)
+                #                   RATIONAL_B_SPLINE_SURFACE(weights) ... )
+                body_ = m.group(3)
+                bs, kn = _sub_entity(body_, b"B_SPLINE_SURFACE"), _sub_entity(body_, b"B_SPLINE_SURFACE_WITH_KNOTS")
+                if bs is not None and kn is not None:
+                    w = _sub_entity(body_, b"RATIONAL_B_SPLINE_SURFACE")
+                    self.raw[int(m.group(1))] = ("B_SPLINE_SURFACE_COMPLEX", (bs, kn, w))
             elif not typ and b"WITH_TRANSFORMATION" in m.group(3):
                 # complex entity: ( REPRESENTATION_RELATIONSHIP(,,child,parent)
                 #                   REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION(#t) ... )
@@ -1149,7 +1175,12 @@ class _Step:
         a = self._args.get(i)
         if a is None:
             r = self.raw.get(i)
-            a = _parse_args(r[1].decode("latin-1")) if r else []
+            if r and r[0] == "B_SPLINE_SURFACE_COMPLEX":
+                bs, kn, w = r[1]
+                a = [""] + _parse_args(bs.decode("latin-1")) + _parse_args(kn.decode("latin-1"))
+                a.append(_parse_args(w.decode("latin-1"))[0] if w else None)
+            else:
+                a = _parse_args(r[1].decode("latin-1")) if r else []
             self._args[i] = a
         return a
 
@@ -1223,6 +1254,28 @@ class _Step:
         if t == "TRIMMED_CURVE":
             return self.curve_points(self.args(cid)[1], p1, p2, sense)
         return [p1, p2]
+
+    def profile_points(self, cid):
+        """Points along a whole (unbounded) curve, for extrusion profiles."""
+        t = self.typ(cid)
+        if t == "TRIMMED_CURVE":
+            return self.profile_points(self.args(cid)[1])
+        if t in ("CIRCLE", "ELLIPSE"):
+            a = self.args(cid)
+            o, x, y, z = self.frame(a[1])
+            r1 = float(a[2]); r2 = float(a[3]) if t == "ELLIPSE" else r1
+            return [_add(o, _add(_mul(x, r1 * math.cos(2 * math.pi * k / STEP_SEG)),
+                                 _mul(y, r2 * math.sin(2 * math.pi * k / STEP_SEG)))) for k in range(STEP_SEG + 1)]
+        if t == "LINE":
+            a = self.args(cid)
+            p = self.point(a[1]); va = self.args(a[2])
+            d = self.direction(va[1], (1.0, 0.0, 0.0)); L = abs(float(va[2])) or 1.0
+            return [_sub(p, _mul(d, 1e3 * L)), _add(p, _mul(d, 1e3 * L))]
+        if t in ("B_SPLINE_CURVE_WITH_KNOTS", "B_SPLINE_CURVE_COMPLEX", "POLYLINE"):
+            a = self.args(cid)
+            ids = a[2] if t != "POLYLINE" else a[1]
+            return [self.point(j) for j in ids if isinstance(j, int)]
+        return None
 
     def edge_points(self, oeid):
         a = self.args(oeid)                    # ORIENTED_EDGE('',*,*,edge,orient)
@@ -1565,10 +1618,10 @@ def _skin_torus(loops3, o, x, y, z, R, r):
         k = R + r * math.cos(w)
         return _add(o, _add(_add(_mul(x, k * math.cos(u)), _mul(y, k * math.sin(u))), _mul(z, r * math.sin(w))))
 
-    return _fill_uv(params, wrap)
+    return _fill_uv(params, wrap, 2 * math.pi / STEP_SEG)
 
 
-def _fill_uv(params, wrap):
+def _fill_uv(params, wrap, vstep=None):
     """Fill a face given in (angle round the axis, v) space."""
     closes = [abs(uv[-1][0] + (uv[1][0] - uv[0][0] if len(uv) > 1 else 0) - uv[0][0]) > math.pi for uv in params]
     if any(closes):
@@ -1581,8 +1634,8 @@ def _fill_uv(params, wrap):
                 a, b = w[i], w[(i + 1) % len(w)]
                 if abs(a[0] - b[0]) < math.pi:
                     edges.append((a, b))
-        return _strips(params, wrap, edges, (-math.pi, math.pi))
-    return _strips(params, wrap)
+        return _strips(params, wrap, edges, (-math.pi, math.pi), vstep=vstep)
+    return _strips(params, wrap, vstep=vstep)
 
 
 def _cuts(edges, x):
@@ -1595,7 +1648,7 @@ def _cuts(edges, x):
     return [(vs[i], vs[i + 1]) for i in range(0, len(vs) - 1, 2)]
 
 
-def _strips(params, wrap, edges=None, urange=None):
+def _strips(params, wrap, edges=None, urange=None, ustep=2 * math.pi / STEP_SEG, vstep=None):
     """Fill a face given in (angle, height) space by cutting it into thin
     strips around the axis (each at most one circle segment wide). Each strip
     becomes quads between the outline's crossings at its two sides, so the
@@ -1610,7 +1663,7 @@ def _strips(params, wrap, edges=None, urange=None):
     else:
         us = [u for uv in params for u, _ in uv]
         u0, u1 = min(us), max(us)
-    n = max(1, int(math.ceil((u1 - u0) / (2 * math.pi / STEP_SEG))))
+    n = max(1, min(400, int(math.ceil((u1 - u0) / ustep))))
     eps = (u1 - u0) * 1e-6
     out = []
     for k in range(n):
@@ -1621,9 +1674,14 @@ def _strips(params, wrap, edges=None, urange=None):
             mid = _cuts(edges, (a + b) / 2)
             left = right = mid
         for (l0, l1), (r0_, r1) in zip(left, right):
-            p1, p2, p3, p4 = wrap(a, l0), wrap(b, r0_), wrap(b, r1), wrap(a, l1)
-            out.append((p1, p2, p3))
-            out.append((p1, p3, p4))
+            m = 1 if not vstep else max(1, min(64, int(math.ceil(max(l1 - l0, r1 - r0_) / vstep))))
+            pa, pb = wrap(a, l0), wrap(b, r0_)
+            for j in range(1, m + 1):     # split along the curve too (spheres, fillets, freeform)
+                qa = wrap(a, l0 + (l1 - l0) * j / m)
+                qb = wrap(b, r0_ + (r1 - r0_) * j / m)
+                out.append((pa, pb, qb))
+                out.append((pa, qb, qa))
+                pa, pb = qa, qb
     return out
 
 
@@ -1642,8 +1700,194 @@ def _band(o, x, y, z, radius_at, v1, v2):
     return out
 
 
+def _polyline_at(pts, cum, s):
+    """Point at arc length s along a polyline (cum = running lengths)."""
+    if s <= 0:
+        return pts[0]
+    if s >= cum[-1]:
+        return pts[-1]
+    lo, hi = 0, len(cum) - 1
+    while hi - lo > 1:
+        mid = (lo + hi) // 2
+        if cum[mid] <= s:
+            lo = mid
+        else:
+            hi = mid
+    t = (s - cum[lo]) / ((cum[hi] - cum[lo]) or 1)
+    return _add(pts[lo], _mul(_sub(pts[hi], pts[lo]), t))
+
+
+def _skin_extrusion(loops3, prof, d):
+    """SURFACE_OF_LINEAR_EXTRUSION: (s along the profile, t along the sweep)."""
+    flat = [_sub(p, _mul(d, _dot(p, d))) for p in prof]       # profile seen down the sweep
+    cum = [0.0]
+    for i in range(1, len(flat)):
+        q = _sub(flat[i], flat[i - 1])
+        cum.append(cum[-1] + math.sqrt(_dot(q, q)))
+    if cum[-1] <= 0:
+        raise ValueError("flat profile")
+    params = []
+    for loop in loops3:
+        uv = []
+        for p in loop:
+            pf = _sub(p, _mul(d, _dot(p, d)))
+            best, bs = 1e300, 0.0
+            for i in range(1, len(flat)):
+                a, b = flat[i - 1], flat[i]
+                ab = _sub(b, a)
+                L2 = _dot(ab, ab) or 1e-30
+                t = max(0.0, min(1.0, _dot(_sub(pf, a), ab) / L2))
+                q = _sub(pf, _add(a, _mul(ab, t)))
+                dd = _dot(q, q)
+                if dd < best:
+                    best, bs = dd, cum[i - 1] + (cum[i] - cum[i - 1]) * t
+            uv.append((bs, _dot(p, d)))
+        params.append(uv)
+
+    def wrap(s_, t):
+        return _add(_polyline_at(flat, cum, s_), _mul(d, t))
+    return _strips(params, wrap, ustep=cum[-1] / max(4, min(64, len(flat) * 2)))
+
+
+# ---- B-spline surfaces -----------------------------------------------------
+def _knots(mults, vals):
+    out = []
+    for m, v in zip(mults, vals):
+        out.extend([float(v)] * int(m))
+    return out
+
+
+def _basis(U, p, n, t):
+    """Non-zero basis functions at t: (span, [N_span-p .. N_span])."""
+    t = min(max(t, U[p]), U[n + 1])
+    if t >= U[n + 1]:
+        span = n
+    else:
+        lo, hi = p, n + 1
+        span = (lo + hi) // 2
+        while t < U[span] or t >= U[span + 1]:
+            if t < U[span]:
+                hi = span
+            else:
+                lo = span
+            span = (lo + hi) // 2
+    N = [1.0] + [0.0] * p
+    left, right = [0.0] * (p + 1), [0.0] * (p + 1)
+    for j in range(1, p + 1):
+        left[j] = t - U[span + 1 - j]
+        right[j] = U[span + j] - t
+        saved = 0.0
+        for r in range(j):
+            den = right[r + 1] + left[j - r]
+            tmp = N[r] / den if den else 0.0
+            N[r] = saved + right[r + 1] * tmp
+            saved = left[j - r] * tmp
+        N[j] = saved
+    return span, N
+
+
+class _BSurf:
+    def __init__(self, st, sid):
+        a = st.args(sid)
+        # ('', du, dv, cps, form, uclosed, vclosed, selfint, umults, vmults, uknots, vknots, spec[, weights])
+        self.p, self.q = int(a[1]), int(a[2])
+        self.P = [[st.point(j) for j in row] for row in a[3]]
+        self.U = _knots(a[8], a[10])
+        self.V = _knots(a[9], a[11])
+        self.W = a[13] if len(a) > 13 and a[13] else None
+        self.n, self.m = len(self.P) - 1, len(self.P[0]) - 1
+        if len(self.U) != self.n + self.p + 2 or len(self.V) != self.m + self.q + 2:
+            raise ValueError("bad knots")
+        self.u0, self.u1 = self.U[self.p], self.U[self.n + 1]
+        self.v0, self.v1 = self.V[self.q], self.V[self.m + 1]
+
+    def at(self, u, v):
+        su, Nu = _basis(self.U, self.p, self.n, u)
+        sv, Nv = _basis(self.V, self.q, self.m, v)
+        x = y = z = w = 0.0
+        for i in range(self.p + 1):
+            row = self.P[su - self.p + i]
+            wr = self.W[su - self.p + i] if self.W else None
+            for j in range(self.q + 1):
+                k = Nu[i] * Nv[j]
+                if wr:
+                    k *= float(wr[sv - self.q + j])
+                c = row[sv - self.q + j]
+                x += k * c[0]
+                y += k * c[1]
+                z += k * c[2]
+                w += k
+        w = w or 1.0
+        return (x / w, y / w, z / w)
+
+    def invert(self, pts, grid):
+        """(u, v) of each point: nearest grid sample, then a few Newton steps."""
+        G = len(grid) - 1
+        out = []
+        du, dv = (self.u1 - self.u0), (self.v1 - self.v0)
+        hu, hv = du * 1e-4, dv * 1e-4
+        for p in pts:
+            best, bi, bj = 1e300, 0, 0
+            for i in range(G + 1):
+                row = grid[i]
+                for j in range(G + 1):
+                    c = row[j]
+                    dd = (c[0] - p[0]) ** 2 + (c[1] - p[1]) ** 2 + (c[2] - p[2]) ** 2
+                    if dd < best:
+                        best, bi, bj = dd, i, j
+            u, v = self.u0 + du * bi / G, self.v0 + dv * bj / G
+            for _ in range(4):
+                S = self.at(u, v)
+                Su = _mul(_sub(self.at(min(u + hu, self.u1), v), S), 1 / hu)
+                Sv = _mul(_sub(self.at(u, min(v + hv, self.v1)), S), 1 / hv)
+                r = _sub(p, S)
+                a11, a12, a22 = _dot(Su, Su), _dot(Su, Sv), _dot(Sv, Sv)
+                b1, b2 = _dot(Su, r), _dot(Sv, r)
+                det = a11 * a22 - a12 * a12
+                if abs(det) < 1e-30:
+                    break
+                u = min(max(u + (a22 * b1 - a12 * b2) / det, self.u0), self.u1)
+                v = min(max(v + (a11 * b2 - a12 * b1) / det, self.v0), self.v1)
+            out.append((u, v))
+        return out
+
+
+BSPLINE_INV_PTS = 160      # loop points looked up per B-spline face (more are thinned)
+BSPLINE_GRID = 12
+
+
+def _skin_bspline(loops3, st, sid, seg_len):
+    S = _BSurf(st, sid)
+    G = BSPLINE_GRID
+    grid = [[S.at(S.u0 + (S.u1 - S.u0) * i / G, S.v0 + (S.v1 - S.v0) * j / G) for j in range(G + 1)]
+            for i in range(G + 1)]
+    # how long the patch is each way -> how finely to split it
+    lu = max(sum(math.sqrt(_dot(_sub(grid[i + 1][j], grid[i][j]), _sub(grid[i + 1][j], grid[i][j]))) for i in range(G))
+             for j in (0, G // 2, G))
+    lv = max(sum(math.sqrt(_dot(_sub(grid[i][j + 1], grid[i][j]), _sub(grid[i][j + 1], grid[i][j]))) for j in range(G))
+             for i in (0, G // 2, G))
+    nu = max(1 if S.p == 1 else 2, min(24, int(lu / seg_len)))
+    nv = max(1 if S.q == 1 else 2, min(24, int(lv / seg_len)))
+    params = []
+    err, size = 0.0, max(lu, lv) or 1.0
+    for loop in loops3:
+        pts = loop
+        if len(pts) > BSPLINE_INV_PTS:
+            step = len(pts) / BSPLINE_INV_PTS
+            pts = [pts[int(k * step)] for k in range(BSPLINE_INV_PTS)]
+        uv = S.invert(pts, grid)
+        for p, (u, v) in zip(pts[::7], uv[::7]):
+            q = _sub(p, S.at(u, v))
+            err = max(err, math.sqrt(_dot(q, q)))
+        params.append(uv)
+    if err > size * 0.05:
+        raise ValueError("loop doesn't sit on the surface")   # caller fills it flat
+    return _strips(params, S.at, ustep=(S.u1 - S.u0) / nu, vstep=(S.v1 - S.v0) / nv)
+
+
 def mesh_from_step(data: bytes):
     st = _Step(data)
+    seg_len = 2.0 / _unit_scale(data)              # split freeform faces about every 2 mm
     placed = st.face_instances()
     tris = []
     for fid, sid, outer, holes in st.faces():
@@ -1669,12 +1913,27 @@ def mesh_from_step(data: bytes):
                     ang = math.radians(ang)
                 tn = math.tan(ang)
                 ft = _skin_revolved(loops, o, x, y, z, lambda v, r=r, tn=tn: r + v * tn)
-            elif t == "TOROIDAL_SURFACE":
+            elif t in ("TOROIDAL_SURFACE", "DEGENERATE_TOROIDAL_SURFACE", "SPHERICAL_SURFACE"):
                 a = st.args(sid)
                 o, x, y, z = st.frame(a[1])
+                R, r = (0.0, float(a[2])) if t == "SPHERICAL_SURFACE" else (float(a[2]), float(a[3]))
                 try:
-                    ft = _skin_torus(loops, o, x, y, z, float(a[2]), float(a[3]))
+                    ft = _skin_torus(loops, o, x, y, z, R, r)
                 except ValueError:
+                    ft = _skin_flat(loops)
+            elif t == "SURFACE_OF_LINEAR_EXTRUSION":
+                a = st.args(sid)
+                va = st.args(a[2])                     # VECTOR('', DIRECTION, length)
+                d = st.direction(va[1], None)
+                prof = st.profile_points(a[1])
+                try:
+                    ft = _skin_extrusion(loops, prof, d) if d and prof and len(prof) > 1 else _skin_flat(loops)
+                except ValueError:
+                    ft = _skin_flat(loops)
+            elif t in ("B_SPLINE_SURFACE_WITH_KNOTS", "B_SPLINE_SURFACE_COMPLEX"):
+                try:
+                    ft = _skin_bspline(loops, st, sid, seg_len)
+                except (ValueError, IndexError, TypeError, ZeroDivisionError):
                     ft = _skin_flat(loops)
             else:
                 ft = _skin_flat(loops)
@@ -1867,7 +2126,15 @@ class ThumbWorker:
                 if limit_mb and size > limit_mb * 1024 ** 2:
                     raise ValueError("STEP too large for a preview")
                 n, tris = mesh_from_step(fh.read())
-                mesh = (n, [tris[i] for i in _sample(len(tris), MAX_THUMB_TRIS)])
+                if len(tris) > MAX_THUMB_TRIS:
+                    # keep the biggest triangles: tiny details go, big faces stay whole
+                    def area2(t):
+                        ux, uy, uz = t[3] - t[0], t[4] - t[1], t[5] - t[2]
+                        vx, vy, vz = t[6] - t[0], t[7] - t[1], t[8] - t[2]
+                        return ((uy * vz - uz * vy) ** 2 + (uz * vx - ux * vz) ** 2 + (ux * vy - uy * vx) ** 2)
+                    tris.sort(key=area2, reverse=True)
+                    del tris[MAX_THUMB_TRIS:]
+                mesh = (len(tris), tris)      # no gaps to close, so the page doesn't grow them
             elif row["ext"] in (".obj", ".ply", ".amf"):
                 if size > MAX_MEM_BYTES:
                     raise ValueError(f"{row['ext']} too large for a preview")
