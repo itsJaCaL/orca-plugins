@@ -27,6 +27,7 @@ See README.md (setup), DESCRIPTION.md (Orca Cloud page) and CHANGELOG.md.
 """
 
 import base64
+import collections
 import hashlib
 import io
 import json
@@ -57,7 +58,6 @@ PLUGIN_NAME = "Local Model Library"
 
 MODEL_EXTS = (".stl", ".3mf", ".obj", ".step", ".stp", ".amf", ".ply")
 MESH_THUMB_EXTS = (".stl", ".obj", ".3mf", ".ply", ".amf", ".step", ".stp")
-MAX_STEP_BYTES = 40 * 1024**2   # bigger STEP files (whole machines) get no preview
 ZIP_SEP = "::"  # path of a model inside a zip: C:\x\pack.zip::folder/part.stl
 
 MAX_THUMB_TRIS = 120000        # triangles sent to the page for a thumbnail render
@@ -104,10 +104,12 @@ DEFAULT_SETTINGS = {
     "skip_hidden": True,
     "skip_programs": True,      # folders holding .dll files are installed programs (slicers, games)
     "auto_refresh_min": 10,     # 0 = off; only runs while OrcaSlicer is open
+    "step_max_mb": 40,          # STEP files bigger than this get no preview (0 = no limit)
     "last_scan_end": 0,
     "last_scan_stats": None,
 }
-_USER_SETTING_KEYS = ("mode", "excludes", "scan_zips", "skip_hidden", "skip_programs", "auto_refresh_min")
+_USER_SETTING_KEYS = ("mode", "excludes", "scan_zips", "skip_hidden", "skip_programs", "auto_refresh_min",
+                      "step_max_mb")
 
 
 def _log(msg):
@@ -358,6 +360,11 @@ class Library:
                 val = sorted({str(v).strip().lower() for v in val if str(v).strip()})
             elif key in ("scan_zips", "skip_hidden", "skip_programs"):
                 val = bool(val)
+            elif key == "step_max_mb":
+                try:
+                    val = int(val) if int(val) in (0, 40, 100, 250) else 40
+                except (TypeError, ValueError):
+                    val = 40
             elif key == "auto_refresh_min":
                 try:
                     val = max(0, min(24 * 60, int(val)))
@@ -370,6 +377,9 @@ class Library:
                for k in ("excludes", "scan_zips", "skip_hidden", "skip_programs")):
             with self.lock:
                 self.conn.execute("DELETE FROM dirs")
+        if "step_max_mb" in clean and clean["step_max_mb"] != current.get("step_max_mb"):
+            with self.lock:      # STEP files skipped for size get another try
+                self.conn.execute("UPDATE files SET thumb=0 WHERE thumb=-1 AND ext IN ('.step','.stp')")
         self.put_settings(clean)
         return self.settings()
 
@@ -1077,6 +1087,30 @@ def _invert(m):
     return (rx, ry, rz, (-_dot(x, o), -_dot(y, o), -_dot(z, o)))
 
 
+def _loop_size(loop):
+    """Diagonal of the loop's bounding box (finds the outline among a face's loops)."""
+    return sum((max(p[a] for p in loop) - min(p[a] for p in loop)) ** 2 for a in range(3))
+
+
+_UNIT = re.compile(rb"LENGTH_UNIT\s*\(\s*\)[^;]*?SI_UNIT\s*\(\s*(\$|\.[A-Z]+\.)\s*,\s*\.METRE\.|"
+                   rb"SI_UNIT\s*\(\s*(\$|\.[A-Z]+\.)\s*,\s*\.METRE\.\s*\)[^;]*?LENGTH_UNIT|"
+                   rb"CONVERSION_BASED_UNIT\s*\(\s*'([A-Za-z ]+)'", re.S)
+_PREFIX = {b"$": 1000.0, b".MILLI.": 1.0, b".CENTI.": 10.0, b".DECI.": 100.0, b".MICRO.": 0.001, b".KILO.": 1e6}
+_NAMED = {b"INCH": 25.4, b"FOOT": 304.8, b"MILLIMETRE": 1.0, b"MILLIMETER": 1.0, b"CENTIMETRE": 10.0, b"METRE": 1000.0}
+
+
+def _unit_scale(data: bytes) -> float:
+    """Millimetres per model unit, from the file's LENGTH_UNIT (default mm)."""
+    for m in _UNIT.finditer(data):
+        if m.group(3):
+            n = m.group(3).strip().upper()
+            if n in _NAMED:
+                return _NAMED[n]
+            continue
+        return _PREFIX.get(m.group(1) or m.group(2), 1.0)
+    return 1.0
+
+
 class _Step:
     def __init__(self, data: bytes):
         start = data.find(b"DATA;")
@@ -1312,7 +1346,8 @@ class _Step:
                     else:
                         holes.append(loop)
                 if outer is None and holes:
-                    holes.sort(key=lambda l: -len(l))
+                    # no FACE_OUTER_BOUND (Onshape etc.): the outline is the biggest loop
+                    holes.sort(key=_loop_size, reverse=True)
                     outer = holes.pop(0)
                 if outer:
                     yield fid, a[2], outer, holes
@@ -1560,7 +1595,9 @@ def mesh_from_step(data: bytes):
             tris.extend(ft)
     if not tris and placed is not None:          # assembly tree we couldn't follow: show parts unplaced
         return _mesh_unplaced(st)
-    flat = [(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]) for a, b, c in tris]
+    k = _unit_scale(data)
+    flat = [(a[0] * k, a[1] * k, a[2] * k, b[0] * k, b[1] * k, b[2] * k, c[0] * k, c[1] * k, c[2] * k)
+            for a, b, c in tris]
     return len(flat), flat
 
 
@@ -1652,32 +1689,58 @@ def _open_source(row):
 
 
 class ThumbWorker:
-    """Makes previews one at a time, newest request first (what is on screen now)."""
+    """Makes previews one at a time. The newest request (what is on screen now)
+    goes first, in page order; progress is sent to the page as it goes."""
 
     def __init__(self, lib: Library, notify):
         self.lib = lib
         self.notify = notify
-        self.q = queue.LifoQueue()
+        self.q = collections.deque()
         self.pending = set()
         self.lock = threading.Lock()
+        self.wake = threading.Condition(self.lock)
+        self.done = 0                 # finished since the queue was last empty
+        self.last_note = 0.0
         self.thread = threading.Thread(target=self._loop, name="lml-thumbs", daemon=True)
         self.thread.start()
 
     def request(self, ids):
+        batch = []
+        for fid in ids:
+            try:
+                batch.append(int(fid))
+            except (TypeError, ValueError):
+                continue
         with self.lock:
-            for fid in ids:
-                try:
-                    fid = int(fid)
-                except (TypeError, ValueError):
-                    continue
-                if fid not in self.pending:
-                    self.pending.add(fid)
-                    self.q.put(fid)
+            for fid in reversed(batch):          # this batch goes first, in page order
+                if fid in self.pending:
+                    try:
+                        self.q.remove(fid)
+                    except ValueError:
+                        pass
+                self.pending.add(fid)
+                self.q.appendleft(fid)
+            self.wake.notify()
+        self._progress(force=True)
+
+    def _progress(self, force=False):
+        now = time.monotonic()
+        with self.lock:
+            left = len(self.q)
+            if left == 0:
+                done, self.done = self.done, 0
+            else:
+                done = self.done
+        if force or left == 0 or now - self.last_note > 0.5:
+            self.last_note = now
+            self.notify("thumb_progress", {"left": left, "done": done})
 
     def _loop(self):
         while True:
-            fid = self.q.get()
             with self.lock:
+                while not self.q:
+                    self.wake.wait()
+                fid = self.q.popleft()
                 self.pending.discard(fid)
             try:
                 self._make(fid)
@@ -1685,6 +1748,9 @@ class ThumbWorker:
                 _log(f"thumbnail {fid} failed: {exc!r}")
                 self.lib.set_thumb(fid, -1)
                 self.notify("thumb", {"id": fid, "none": True})
+            with self.lock:
+                self.done += 1
+            self._progress()
 
     def _make(self, fid: int):
         row = self.lib.get(fid)
@@ -1705,7 +1771,8 @@ class ThumbWorker:
             if row["ext"] == ".stl":
                 mesh = mesh_from_stl(fh, size)
             elif row["ext"] in (".step", ".stp"):
-                if size > MAX_STEP_BYTES:
+                limit_mb = self.lib.settings().get("step_max_mb", 40)
+                if limit_mb and size > limit_mb * 1024 ** 2:
                     raise ValueError("STEP too large for a preview")
                 n, tris = mesh_from_step(fh.read())
                 mesh = (n, [tris[i] for i in _sample(len(tris), MAX_THUMB_TRIS)])
@@ -2230,6 +2297,9 @@ select.sel{background:var(--card);border:1px solid var(--border);border-radius:8
 
 .status{display:flex;align-items:center;gap:10px;padding:6px 16px;font-size:12px;color:var(--muted);border-bottom:1px solid var(--border);background:var(--panel);min-height:32px;flex-shrink:0}
 .status .cur{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
+.tprog{display:flex;align-items:center;gap:8px;flex-shrink:0;white-space:nowrap}
+.tbar{width:120px;height:6px;border-radius:3px;background:var(--border);overflow:hidden}
+.tfill{height:100%;background:var(--accent);transition:width .3s}
 .spin{width:12px;height:12px;border:2px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:sp 0.8s linear infinite;flex-shrink:0}
 @keyframes sp{to{transform:rotate(360deg)}}
 .status .btn{padding:2px 10px;font-size:12px}
@@ -2519,6 +2589,7 @@ nav button.on,nav button.active,.cat-tab.on,.cat-tab.active,.tab.on,.tab.active{
       <label class="radio"><input type="checkbox" id="scanZips"><span>Look inside .zip files (downloads from Printables, Thingiverse&hellip;)</span></label>
       <label class="radio"><input type="checkbox" id="skipHidden"><span>Skip hidden and system folders</span></label>
       <label class="radio"><input type="checkbox" id="skipPrograms"><span>Skip program folders (any folder with .dll files, e.g. installed slicers and games)</span></label>
+      <div class="row" style="margin-top:8px"><span>STEP previews for files up to</span><select class="inp" id="stepMax" style="flex:0 0 auto;width:auto"><option value="40">40 MB</option><option value="100">100 MB</option><option value="250">250 MB</option><option value="0">any size</option></select><span>(big ones take a while)</span></div>
       <div class="row" style="margin-top:8px"><span>Check for new files every</span><input class="inp" id="autoMin" type="number" min="0" max="1440" style="flex:0 0 72px;width:72px"><span>minutes while OrcaSlicer is open (0 = off)</span></div>
     </div>
     <div class="small" id="storageInfo"></div>
@@ -2782,6 +2853,12 @@ function renderStatus(p){
   if(p) S.progress=p; else p=S.progress;
   const st=$("status"); st.textContent="";
   const s=S.settings||{};
+  const tp=S.tp;
+  if(tp && tp.left>0){
+    const total=tp.left+tp.done, w=el("div","tprog"); w.title="Previews are made one at a time and kept, so this only happens once per file.";
+    const bar=el("div","tbar"), fill=el("div","tfill"); fill.style.width=Math.round(100*tp.done/Math.max(1,total))+"%"; bar.append(fill);
+    w.append(bar, el("span",null,`Making previews: ${fmtNum(tp.done)} of ${fmtNum(total)}`)); st.append(w);
+  }
   if(S.scanning && p){
     st.append(el("div","spin"));
     const label = p.full ? "Full scan" : (p.reason==="auto"||p.reason==="open" ? "Checking for new files" : "Scanning");
@@ -2848,7 +2925,7 @@ function openSettings(){
   $("driveList").textContent = "(" + (S.state.drives||[]).join(", ") + ")";
   $("excludes").value=(s.excludes||[]).join("\n");
   $("scanZips").checked=!!s.scan_zips; $("skipHidden").checked=!!s.skip_hidden; $("skipPrograms").checked=s.skip_programs!==false;
-  $("autoMin").value=s.auto_refresh_min;
+  $("autoMin").value=s.auto_refresh_min; $("stepMax").value=String(s.step_max_mb ?? 40);
   $("storageInfo").textContent = "Index and thumbnails are stored in: " + S.state.storage + "   \u00B7   v" + S.state.version;
   renderRoots(); syncMode();
   $("clearDb").textContent="Clear library"; $("clearDb").dataset.arm="";
@@ -2876,7 +2953,7 @@ $("rootBrowse").onclick=()=>send({action:"browse_root"});
 function collectSettings(){
   return { mode: document.querySelector('input[name=mode]:checked')?.value||"folders",
     excludes: $("excludes").value.split(/\r?\n/), scan_zips: $("scanZips").checked,
-    skip_hidden: $("skipHidden").checked, skip_programs: $("skipPrograms").checked, auto_refresh_min: +$("autoMin").value||0 };
+    skip_hidden: $("skipHidden").checked, skip_programs: $("skipPrograms").checked, auto_refresh_min: +$("autoMin").value||0, step_max_mb: +$("stepMax").value };
 }
 $("saveSettings").onclick=()=>{ const s=collectSettings(); const changed = s.mode!==S.settings.mode;
   send({action:"set_settings", settings:s, scan:changed}); $("modalBg").classList.remove("open"); toast(changed?"Saved. Scanning\u2026":"Settings saved."); };
@@ -2898,6 +2975,7 @@ orca.onMessage(msg=>{
     case "tree": S.treeRoots=msg.roots; S.folders=msg.folders; S.counts=msg.counts; renderCounts(); renderTree(); renderStatus(); renderWelcome(); break;
     case "results": onResults(msg); break;
     case "thumb": onThumb(msg); break;
+    case "thumb_progress": S.tp=msg; renderStatus(); break;
     case "favorite": { const it=S.byId.get(msg.id); if(it) it.favorite=msg.value?1:0; const c=cardEl(msg.id); if(c) c.querySelector(".star").classList.toggle("on",msg.value); S.counts=msg.counts; renderCounts(); break; }
     case "loaded": S.counts=msg.counts; renderCounts(); break;
     case "toast": toast(msg.text, msg.error); break;
