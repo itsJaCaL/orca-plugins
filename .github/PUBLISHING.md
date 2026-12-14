@@ -34,6 +34,14 @@ No token or secret is needed. Each run gets a short-lived credential signed by G
 
 Start with one plugin, check that the run and the Orca Cloud page look right, then add the rest.
 
+## Publishing by hand (Run workflow button)
+
+**Actions → Publish to Orca Cloud → Run workflow**, leave the branch on `main`, pick the plugin, then click **Run workflow**. This sends whatever version is on `main`, even if nothing changed in the last push. It does nothing if you start it from `dev`.
+
+## Only tested work gets published
+
+Nothing publishes from `dev`. A plugin only goes out when all three are true: its change is on `main`, its version went up, and its `ORCA_ID_*` variable is set. Merge to `main` only after testing, and leave a plugin's variable unset if you never want it sent automatically.
+
 ## After each merge to main
 
 Open the **Actions** tab, then the "Publish to Orca Cloud" run. Each plugin shows "published" with its review level, or the reason it was skipped. If a level isn't Low, the run adds a warning: check the plugin page before telling anyone about the update.

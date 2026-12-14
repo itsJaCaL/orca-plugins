@@ -13,6 +13,8 @@
 * **One click to plate:** add one model or a whole selection. **Show in folder** opens File Explorer on the file.
 * **Safe:** it never changes your model files, and cloud-only OneDrive files aren't downloaded during a scan.
 
+> **STEP previews are new.** If one looks wrong, please leave a comment with two pictures: the preview card in the library, and the model on the plate in OrcaSlicer. Add a link to the file if you can share it.
+
 ## 🚀 Getting Started
 
 1. Subscribe to the plugin, then in OrcaSlicer open **Plugins**, click **Refresh** and tick **Activate**.

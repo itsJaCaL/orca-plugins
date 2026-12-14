@@ -15,6 +15,24 @@ name: Publish to Orca Cloud
 on:
   push:
     branches: [main]
+  # Manual "Run workflow" button: publish one plugin from main, even if it
+  # didn't change in the last push. Runs started from any other branch do nothing.
+  workflow_dispatch:
+    inputs:
+      plugin:
+        description: Plugin to publish (from main)
+        required: true
+        type: choice
+        options:
+          - Creality Cloud Browser
+          - Creality Cloud Uploader
+          - Creality Print Profile Bridge
+          - Dynamic Flow Temp
+          - Listing Exporter
+          - Local Model Library
+          - MagForge
+          - Orca Mega Debugger
+          - Workbench for Creality Cloud
 
 permissions:
   contents: read
@@ -30,6 +48,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       BEFORE: ${{ github.event.before }}
+      ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.plugin || '' }}
       ID_CREALITY_CLOUD_BROWSER: ${{ vars.ORCA_ID_CREALITY_CLOUD_BROWSER }}
       ID_CREALITY_CLOUD_UPLOADER: ${{ vars.ORCA_ID_CREALITY_CLOUD_UPLOADER }}
       ID_CREALITY_PRINT_PROFILE_BRIDGE: ${{ vars.ORCA_ID_CREALITY_PRINT_PROFILE_BRIDGE }}
@@ -78,7 +97,9 @@ jobs:
             folder="$(echo "$folder" | sed 's/^ *//')"
             py="$folder/$file"; desc="$folder/DESCRIPTION.md"; log="$folder/CHANGELOG.md"
 
-            if ! printf '%s\n' "$CHANGED" | grep -qxF -e "$py" -e "$desc"; then
+            if [ -n "$ONLY" ]; then
+              [ "$folder" = "$ONLY" ] || continue
+            elif ! printf '%s\n' "$CHANGED" | grep -qxF -e "$py" -e "$desc"; then
               continue
             fi
             plugin_id="${!idvar:-}"
@@ -92,7 +113,7 @@ jobs:
             if [ -z "$version" ]; then
               echo "::error::$folder: no version found in $file."; failed=1; continue
             fi
-            if [ "$version" = "$old_version" ]; then
+            if [ -z "$ONLY" ] && [ "$version" = "$old_version" ]; then
               echo "::warning::$folder changed but is still $version. Orca Cloud needs a higher version, so nothing was published. Bump the version to publish."
               continue
             fi

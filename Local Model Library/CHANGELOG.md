@@ -10,6 +10,7 @@ Paste the top entry into the Orca Cloud **Changelog** box when you publish.
 - **Smooth shading, colour per file type.** Curved surfaces are shaded smoothly, so the mesh triangles no longer show, while sharp edges stay sharp. Each file type has its own colour: STL teal, STEP blue, OBJ amber, 3MF purple, PLY pink, AMF green. Previews drawn by earlier versions are redrawn once (3MF files that carry their own picture keep it).
 - **Progress bar for previews.** The status bar shows "Making previews: 12 of 340" while previews are being made.
 - **Previews go in page order.** The cards you're looking at are done first, top to bottom (before, a screenful started from the last card).
+- **Found a STEP file that looks wrong?** STEP previews are new, so please leave a comment with two pictures: the preview card in the library, and the model on the plate in OrcaSlicer. Add a link to the file if you can share it.
 
 ## 1.4.0 (published 2026-12-13, Orca Cloud review: Low risk)
 - **Version shown next to the title** (e.g. "Model Library v1.4.0"), so you can tell which version you have.
