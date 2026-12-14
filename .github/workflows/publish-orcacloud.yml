@@ -99,7 +99,7 @@ jobs:
 
             if [ -n "$ONLY" ]; then
               [ "$folder" = "$ONLY" ] || continue
-            elif ! printf '%s\n' "$CHANGED" | grep -qxF -e "$py" -e "$desc"; then
+            elif ! grep -xF -e "$py" -e "$desc" <<< "$CHANGED" > /dev/null; then
               continue
             fi
             plugin_id="${!idvar:-}"
@@ -109,7 +109,7 @@ jobs:
             fi
 
             version="$(version_of < "$py")"
-            old_version="$(git show "$BEFORE:$py" 2>/dev/null | version_of)"
+            old_version="$( (git show "$BEFORE:$py" 2>/dev/null || true) > old.py; version_of < old.py)"
             if [ -z "$version" ]; then
               echo "::error::$folder: no version found in $file."; failed=1; continue
             fi
