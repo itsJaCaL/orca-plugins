@@ -1,12 +1,17 @@
 # Publishing to Orca Cloud from GitHub
 
-`workflows/publish-orcacloud.yml` publishes a plugin to Orca Cloud when a push to `main` changes its `*_any_any.py` or `DESCRIPTION.md`. It never runs on `dev` or on pull requests.
+Orca Cloud only accepts an upload from a run started by a **published GitHub release**, so `workflows/publish-orcacloud.yml` works in two steps:
+
+1. **Release:** when a push to `main` changes a plugin's `*_any_any.py` or `DESCRIPTION.md` and its version went up, the workflow creates a GitHub release tagged like `local-model-library-v1.5.0`, with that version's `CHANGELOG.md` entry as the notes. It never runs on `dev` or on pull requests.
+2. **Publish:** any published release with a plugin tag sends that plugin to Orca Cloud.
+
+Tags are the folder name in lower case, spaces as dashes, then `-v` and the version: `creality-cloud-browser-v1.4.1`, `dynamic-flow-temp-v1.4.4`, `workbench-for-creality-cloud-v1.3.1`. The version in the tag must match the version in the `.py`, or nothing is published.
 
 ## What it sends
 
 - **File:** the plugin's `.py`, under the same file name Orca Cloud already uses.
-- **Version:** read from the `.py` (`VERSION = "x.y.z"` or the `# version = "x.y.z"` header line).
-- **Changelog:** the `## x.y.z` section of the plugin's `CHANGELOG.md`, or "Version x.y.z" if there isn't one.
+- **Version:** from the tag (checked against the `.py`).
+- **Changelog:** the release notes.
 - **Description:** the whole of `DESCRIPTION.md`. It replaces the Orca Cloud description, so edits made on the website get overwritten by the next release.
 
 A plugin is skipped when:
@@ -34,14 +39,26 @@ No token or secret is needed. Each run gets a short-lived credential signed by G
 
 Start with one plugin, check that the run and the Orca Cloud page look right, then add the rest.
 
-## Publishing by hand (Run workflow button)
+## Automatic releases: the RELEASE_TOKEN secret (optional)
 
-**Actions → Publish to Orca Cloud → Run workflow**, leave the branch on `main`, pick the plugin, then click **Run workflow**. This sends whatever version is on `main`, even if nothing changed in the last push. It does nothing if you start it from `dev`.
+GitHub won't let a release made by a workflow's built-in token start another workflow, so step 1 needs a token of yours. Without it, the push run only tells you which release to make by hand.
+
+1. GitHub → your picture → **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**.
+2. Name `orca-plugins releases`, expiry up to 1 year, **Only select repositories → itsJaCaL/orca-plugins**.
+3. **Repository permissions → Contents: Read and write**. Nothing else.
+4. Copy the token, then in the repo: **Settings → Secrets and variables → Actions → Secrets tab → New repository secret**, name `RELEASE_TOKEN`, paste, **Add secret**.
+
+When it expires, the run says so and you make a new one the same way.
+
+## Releasing by hand
+
+- **On GitHub:** **Releases → Draft a new release → Choose a tag**, type the tag (e.g. `local-model-library-v1.5.1`), target `main`, paste the changelog entry, **Publish release**.
+- **Run workflow button:** **Actions → Publish to Orca Cloud → Run workflow**, branch `main`, pick the plugin. This makes the release for the version on `main` (needs `RELEASE_TOKEN`).
 
 ## Only tested work gets published
 
-Nothing publishes from `dev`. A plugin only goes out when all three are true: its change is on `main`, its version went up, and its `ORCA_ID_*` variable is set. Merge to `main` only after testing, and leave a plugin's variable unset if you never want it sent automatically.
+Nothing is released from `dev`. A plugin only goes out automatically when all three are true: its change is on `main`, its version went up, and its `ORCA_ID_*` variable is set. A release you make by hand is published straight away, so only tag tested versions. Merge to `main` only after testing, and leave a plugin's variable unset if you never want it sent automatically.
 
 ## After each merge to main
 
-Open the **Actions** tab, then the "Publish to Orca Cloud" run. Each plugin shows "published" with its review level, or the reason it was skipped. If a level isn't Low, the run adds a warning: check the plugin page before telling anyone about the update.
+Open the **Actions** tab. The push run shows which releases it made; the release run shows the result. Each plugin shows "published" with its review level, or the reason it was skipped. If a level isn't Low, the run adds a warning: check the plugin page before telling anyone about the update.

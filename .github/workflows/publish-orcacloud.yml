@@ -1,26 +1,34 @@
-# Publish changed plugins to Orca Cloud when main changes.
+# Publish plugins to Orca Cloud.
 #
-# Runs only on pushes to main (never dev, never pull requests). For each plugin
-# whose *_any_any.py or DESCRIPTION.md changed in the push, it sends the .py,
-# the version from the .py, the matching CHANGELOG.md entry and DESCRIPTION.md
-# to that plugin's Orca Cloud release URL.
+# Orca Cloud only accepts uploads from a run started by a published GitHub
+# release ("trusted publishing", no secret sent to Orca Cloud). So it works in two steps:
 #
-# No secret is stored: GitHub signs a short-lived OIDC token for each run
-# (Orca Cloud "trusted publishing"). Each plugin is switched on by a repository
-# VARIABLE holding its Orca Cloud plugin ID; a plugin with no variable is skipped.
-# Setup steps: .github/PUBLISHING.md
+# 1. release job: on a push to main (never dev), each plugin whose version went
+#    up and whose *_any_any.py or DESCRIPTION.md changed gets a GitHub release,
+#    tagged <plugin-folder-lowercase-with-dashes>-v<version>,
+#    e.g. local-model-library-v1.5.0, with its CHANGELOG.md entry as the notes.
+#    A release made with the built-in GITHUB_TOKEN can't start another workflow,
+#    so this needs the RELEASE_TOKEN secret (see .github/PUBLISHING.md). Without
+#    it, the run says which release to create by hand.
+#    The Run workflow button does the same for one plugin you pick.
+#
+# 2. publish job: when a release is published (by step 1 or by hand), it sends
+#    that plugin's .py, version, release notes and DESCRIPTION.md to Orca Cloud.
+#
+# Each plugin is switched on by a repository VARIABLE holding its Orca Cloud
+# plugin ID; a plugin with no variable is never released or published.
 
 name: Publish to Orca Cloud
 
 on:
   push:
     branches: [main]
-  # Manual "Run workflow" button: publish one plugin from main, even if it
-  # didn't change in the last push. Runs started from any other branch do nothing.
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       plugin:
-        description: Plugin to publish (from main)
+        description: Plugin to release and publish (from main)
         required: true
         type: choice
         options:
@@ -36,57 +44,52 @@ on:
 
 permissions:
   contents: read
-  id-token: write
 
 concurrency:
-  group: orcacloud-publish
+  group: orcacloud-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: false
 
+env:
+  # folder | file name Orca Cloud knows it by | repository variable with the plugin ID
+  PLUGINS: |
+    Creality Cloud Browser|Creality_Cloud_Browser_any_any.py|ORCA_ID_CREALITY_CLOUD_BROWSER
+    Creality Cloud Uploader|creality_cloud_direct_uploader_any_any.py|ORCA_ID_CREALITY_CLOUD_UPLOADER
+    Creality Print Profile Bridge|Creality_Profile_Bridge_any_any.py|ORCA_ID_CREALITY_PRINT_PROFILE_BRIDGE
+    Dynamic Flow Temp|Dynamic_Flow_Temp_any_any.py|ORCA_ID_DYNAMIC_FLOW_TEMP
+    Listing Exporter|Listing_Exporter_any_any.py|ORCA_ID_LISTING_EXPORTER
+    Local Model Library|Local_Model_Library_any_any.py|ORCA_ID_LOCAL_MODEL_LIBRARY
+    MagForge|MagForge_any_any.py|ORCA_ID_MAGFORGE
+    Orca Mega Debugger|Orca_Mega_Debugger_any_any.py|ORCA_ID_ORCA_MEGA_DEBUGGER
+    Workbench for Creality Cloud|Workbench_for_Creality_Cloud_any_any.py|ORCA_ID_WORKBENCH_FOR_CREALITY_CLOUD
+  VARS_JSON: ${{ toJSON(vars) }}
+
 jobs:
-  publish:
-    if: github.repository == 'itsJaCaL/orca-plugins' && github.ref == 'refs/heads/main'
+  release:
+    if: >-
+      github.repository == 'itsJaCaL/orca-plugins' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     env:
       BEFORE: ${{ github.event.before }}
       ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.plugin || '' }}
-      ID_CREALITY_CLOUD_BROWSER: ${{ vars.ORCA_ID_CREALITY_CLOUD_BROWSER }}
-      ID_CREALITY_CLOUD_UPLOADER: ${{ vars.ORCA_ID_CREALITY_CLOUD_UPLOADER }}
-      ID_CREALITY_PRINT_PROFILE_BRIDGE: ${{ vars.ORCA_ID_CREALITY_PRINT_PROFILE_BRIDGE }}
-      ID_DYNAMIC_FLOW_TEMP: ${{ vars.ORCA_ID_DYNAMIC_FLOW_TEMP }}
-      ID_LISTING_EXPORTER: ${{ vars.ORCA_ID_LISTING_EXPORTER }}
-      ID_LOCAL_MODEL_LIBRARY: ${{ vars.ORCA_ID_LOCAL_MODEL_LIBRARY }}
-      ID_MAGFORGE: ${{ vars.ORCA_ID_MAGFORGE }}
-      ID_ORCA_MEGA_DEBUGGER: ${{ vars.ORCA_ID_ORCA_MEGA_DEBUGGER }}
-      ID_WORKBENCH_FOR_CREALITY_CLOUD: ${{ vars.ORCA_ID_WORKBENCH_FOR_CREALITY_CLOUD }}
+      GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
 
-      - name: Publish changed plugins
+      - name: Create releases for changed plugins
         shell: bash
         run: |
           set -euo pipefail
 
-          # folder | file Orca Cloud knows it by | variable holding the plugin ID
-          PLUGINS='Creality Cloud Browser|Creality_Cloud_Browser_any_any.py|ID_CREALITY_CLOUD_BROWSER
-          Creality Cloud Uploader|creality_cloud_direct_uploader_any_any.py|ID_CREALITY_CLOUD_UPLOADER
-          Creality Print Profile Bridge|Creality_Profile_Bridge_any_any.py|ID_CREALITY_PRINT_PROFILE_BRIDGE
-          Dynamic Flow Temp|Dynamic_Flow_Temp_any_any.py|ID_DYNAMIC_FLOW_TEMP
-          Listing Exporter|Listing_Exporter_any_any.py|ID_LISTING_EXPORTER
-          Local Model Library|Local_Model_Library_any_any.py|ID_LOCAL_MODEL_LIBRARY
-          MagForge|MagForge_any_any.py|ID_MAGFORGE
-          Orca Mega Debugger|Orca_Mega_Debugger_any_any.py|ID_ORCA_MEGA_DEBUGGER
-          Workbench for Creality Cloud|Workbench_for_Creality_Cloud_any_any.py|ID_WORKBENCH_FOR_CREALITY_CLOUD'
-
-          # First push to a new branch has an all-zero "before": compare with the parent.
           if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ] \
              || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
             BEFORE="$(git rev-parse HEAD~1)"
           fi
           CHANGED="$(git diff --name-only "$BEFORE" HEAD)"
 
-          # Version from the .py: VERSION = "x.y.z" or a "# version = "x.y.z"" header line.
           version_of() {
             grep -m1 -oE '^\s*#?\s*(VERSION|version)\s*=\s*"[0-9]+\.[0-9]+\.[0-9]+"' \
               | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' || true
@@ -94,7 +97,7 @@ jobs:
 
           failed=0
           while IFS='|' read -r folder file idvar; do
-            folder="$(echo "$folder" | sed 's/^ *//')"
+            [ -n "$folder" ] || continue
             py="$folder/$file"; desc="$folder/DESCRIPTION.md"; log="$folder/CHANGELOG.md"
 
             if [ -n "$ONLY" ]; then
@@ -102,57 +105,110 @@ jobs:
             elif ! grep -xF -e "$py" -e "$desc" <<< "$CHANGED" > /dev/null; then
               continue
             fi
-            plugin_id="${!idvar:-}"
-            if [ -z "$plugin_id" ]; then
-              echo "::notice::$folder changed but ORCA_${idvar#ID_} is not set, skipped."
+            if [ -z "$(jq -r --arg k "$idvar" '.[$k] // ""' <<< "$VARS_JSON")" ]; then
+              echo "::notice::$folder changed but $idvar is not set, skipped."
               continue
             fi
 
             version="$(version_of < "$py")"
-            old_version="$( (git show "$BEFORE:$py" 2>/dev/null || true) > old.py; version_of < old.py)"
             if [ -z "$version" ]; then
               echo "::error::$folder: no version found in $file."; failed=1; continue
             fi
-            if [ -z "$ONLY" ] && [ "$version" = "$old_version" ]; then
-              echo "::warning::$folder changed but is still $version. Orca Cloud needs a higher version, so nothing was published. Bump the version to publish."
+            git show "$BEFORE:$py" > old.py 2>/dev/null || : > old.py
+            if [ -z "$ONLY" ] && [ "$version" = "$(version_of < old.py)" ]; then
+              echo "::warning::$folder changed but is still $version. Orca Cloud needs a higher version, so no release was made."
               continue
             fi
 
-            # Changelog: the "## x.y.z" section of CHANGELOG.md, if there is one.
-            changelog=""
+            tag="$(tr 'A-Z ' 'a-z-' <<< "$folder")-v$version"
+            if git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null 2>&1; then
+              echo "::notice::$folder: release $tag already exists, nothing to do."
+              continue
+            fi
+
+            notes=""
             if [ -f "$log" ]; then
-              changelog="$(awk -v v="$version" '
+              notes="$(awk -v v="$version" '
                 /^## / { if (on) exit; if ($2 == v) { on=1; next } }
                 on' "$log" | sed '/./,$!d' | head -c 4000)"
             fi
-            [ -n "$changelog" ] || changelog="Version $version"
+            [ -n "$notes" ] || notes="Version $version"
 
-            metadata="$(jq -n --arg v "$version" --arg c "$changelog" \
-              --rawfile d "$desc" --arg dp "$desc" \
-              '{version:$v, changelog:$c, description:$d, description_path:$dp}')"
-
-            token="$(curl -sS --fail -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=orcacloud" | jq -r .value)"
-            echo "::add-mask::$token"
-
-            echo "Publishing $folder $version ($(sha256sum "$py" | cut -c1-16))"
-            status="$(curl -sS -o resp.json -w '%{http_code}' \
-              -H "Authorization: Bearer $token" \
-              --form-string "metadata=$metadata" \
-              -F "files=@$py;filename=$file" \
-              "https://api.orcaslicer.com/api/v1/plugin-publish/plugins/$plugin_id/releases")"
-
-            if [ "$status" = "201" ]; then
-              level="$(jq -r '.security.level // "unknown"' resp.json 2>/dev/null || echo unknown)"
-              echo "::notice::$folder $version published. Review level: $level"
-              if [ "$level" != "low" ] && [ "$level" != "Low" ]; then
-                echo "::warning::$folder $version review level is $level, not Low. Check it on Orca Cloud."
-              fi
-            else
-              echo "::error::$folder $version: Orca Cloud answered $status"
-              jq -r '.message // .error // .' resp.json 2>/dev/null | head -c 1000 || true
-              failed=1
+            if [ -z "$GH_TOKEN" ]; then
+              echo "::warning::$folder $version is ready. RELEASE_TOKEN isn't set, so create the release by hand: Releases > Draft a new release, tag $tag on main, paste the $version entry from CHANGELOG.md, Publish release."
+              continue
             fi
+            gh release create "$tag" --target "$GITHUB_SHA" \
+              --title "$folder $version" --notes "$notes"
+            echo "::notice::$folder: created release $tag. The publish run starts from it."
           done <<< "$PLUGINS"
 
           exit $failed
+
+  publish:
+    if: github.repository == 'itsJaCaL/orca-plugins' && github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+      NOTES: ${{ github.event.release.body }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Publish to Orca Cloud
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          found=""
+          while IFS='|' read -r folder file idvar; do
+            [ -n "$folder" ] || continue
+            prefix="$(tr 'A-Z ' 'a-z-' <<< "$folder")-v"
+            if [[ "$TAG" == "$prefix"* ]]; then found="$folder|$file|$idvar|${TAG#"$prefix"}"; break; fi
+          done <<< "$PLUGINS"
+          if [ -z "$found" ]; then
+            echo "::notice::Release $TAG isn't a plugin tag, nothing to publish."; exit 0
+          fi
+          IFS='|' read -r folder file idvar version <<< "$found"
+          py="$folder/$file"; desc="$folder/DESCRIPTION.md"
+
+          plugin_id="$(jq -r --arg k "$idvar" '.[$k] // ""' <<< "$VARS_JSON")"
+          if [ -z "$plugin_id" ]; then
+            echo "::error::$idvar is not set, so $folder can't be published."; exit 1
+          fi
+          in_file="$(grep -m1 -oE '^\s*#?\s*(VERSION|version)\s*=\s*"[0-9]+\.[0-9]+\.[0-9]+"' "$py" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' || true)"
+          if [ "$in_file" != "$version" ]; then
+            echo "::error::Tag says $version but $file says ${in_file:-no version}. Nothing published."; exit 1
+          fi
+
+          changelog="$(printf '%s' "$NOTES" | head -c 4000)"
+          [ -n "$changelog" ] || changelog="Version $version"
+          metadata="$(jq -n --arg v "$version" --arg c "$changelog" \
+            --rawfile d "$desc" --arg dp "$desc" \
+            '{version:$v, changelog:$c, description:$d, description_path:$dp}')"
+
+          token="$(curl -sS --fail -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=orcacloud" | jq -r .value)"
+          echo "::add-mask::$token"
+
+          echo "Publishing $folder $version ($(sha256sum "$py" | cut -c1-16))"
+          status="$(curl -sS -o resp.json -w '%{http_code}' \
+            -H "Authorization: Bearer $token" \
+            --form-string "metadata=$metadata" \
+            -F "files=@$py;filename=$file" \
+            "https://api.orcaslicer.com/api/v1/plugin-publish/plugins/$plugin_id/releases")"
+
+          if [ "$status" = "201" ]; then
+            level="$(jq -r '.security.level // "unknown"' resp.json 2>/dev/null || echo unknown)"
+            echo "::notice::$folder $version published. Review level: $level"
+            if [ "${level,,}" != "low" ]; then
+              echo "::warning::$folder $version review level is $level, not Low. Check it on Orca Cloud."
+            fi
+          else
+            echo "::error::$folder $version: Orca Cloud answered $status"
+            jq -r '.message // .error // .' resp.json 2>/dev/null | head -c 1000 || true
+            if [ "$status" = "503" ]; then echo "An Orca Cloud check didn't finish: re-run this job."; fi
+            exit 1
+          fi
