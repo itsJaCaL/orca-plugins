@@ -3,6 +3,11 @@
 Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
 Paste the top entry into the Orca Cloud **Changelog** box when you publish.
 
+## 1.4.4 (not yet published)
+
+- **Fixed: printed below your minimum temperature.** In Fixed values mode, a Minimum temperature set *above* the Base temperature (e.g. 230 with the default 220 base) was treated as "off", so parts of the print went back to 220. A minimum above the base now raises the base to it, so the nozzle never goes below it. Thanks @sihawken.
+- **New safety floor:** the plugin never sets a temperature below the filament preset's lowest recommended nozzle temperature.
+
 ## 1.4.3 (published 2026-12-13, Orca Cloud review: Low risk)
 
 - **Fixed: OrcaSlicer crashed on Check current slice when "Single instance" is ticked in Preferences.** With that setting on, the check window hands the file to your open OrcaSlicer and closes, and the plugin then deleted the file while Orca was still loading it. The file is now kept, and a pop-up tells you to untick Single instance so Check can open its own window.

@@ -46,7 +46,7 @@ Process settings → **Others** tab → **Add plugin** under Slicing Pipeline �
 | **Maximum boost** | Filament mode: how far above the filament temperature it may go. | `40 °C` |
 | **Maximum drop** | Filament mode: how far below the filament temperature it may go when printing slowly. `0` = never below. | `10 °C` |
 | **Base temperature** | Fixed mode: your normal temperature. | `220 °C` |
-| **Minimum temperature** | Fixed mode: the coolest for slow printing. `0` = never below the base temperature. | `210 °C` |
+| **Minimum temperature** | Fixed mode: the coolest it will ever go. Below the base it cools slow sections; above the base, the base is raised to it. `0` = off. Never goes below the filament preset's lowest nozzle temperature. | `210 °C` |
 | **Base volumetric flow** | At this flow the nozzle is at the base temperature. Above it heats up; below it cools down if a drop or minimum is set. | `15 mm³/s` |
 | **Minimum flow rate** | At or below this flow the nozzle reaches the minimum temperature. Only used when cooling is on. | `2 mm³/s` |
 | **Maximum temperature** | The hottest the nozzle may get, in both modes. With Follow filament preset it caps the boost. | `260 °C` |

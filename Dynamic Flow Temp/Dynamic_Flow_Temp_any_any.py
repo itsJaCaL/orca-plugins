@@ -6,9 +6,9 @@
 # name = "Dynamic Flow Temp"
 # description = "Raise and lower nozzle temperature automatically with volumetric flow: fast prints without under-extrusion."
 # author = "JaCaL"
-# version = "1.4.3"
+# version = "1.4.4"
 # ///
-"""Dynamic Flow Temp for OrcaSlicer (v1.4.3).
+"""Dynamic Flow Temp for OrcaSlicer (v1.4.4).
 
 Reads the sliced G-code, works out the volumetric flow of every move and adds
 M104 temperature changes ahead of time (with lookahead, peak hold and a
@@ -36,7 +36,7 @@ from collections import deque
 
 import orca
 
-VERSION = "1.4.3"
+VERSION = "1.4.4"
 FIRST_LAYER_Z = 0.4
 
 DEFAULTS = {
@@ -262,7 +262,7 @@ footer{position:fixed;left:0;right:0;bottom:0;padding:12px 24px;background:var(-
   <div class="setting"><label for="MAX_TEMP">Maximum temperature</label><span class="unit"><input id="MAX_TEMP" type="number" step="any"> °C</span>
     <span class="muted">The hottest the nozzle may get, in both modes. With Follow filament preset it caps the boost.</span></div>
   <div class="setting fixed-only"><label for="MIN_TEMP">Minimum temperature</label><span class="unit"><input id="MIN_TEMP" type="number" step="any" min="0"> °C</span>
-    <span class="muted">Coolest for slow printing (overhangs, bridges, small layers). 0 = never below the base temperature.</span></div>
+    <span class="muted">Coolest it will ever go. Below the base: cooler for slow printing (overhangs, bridges, small layers). Above the base: the base is raised to it. 0 = off.</span></div>
   <div class="setting filament-only"><label for="MAX_DROP">Maximum drop</label><span class="unit"><input id="MAX_DROP" type="number" step="any" min="0"> °C</span>
     <span class="muted">How far below the filament's temperature it may go when printing slowly (220 °C − 10 = 210 °C). 0 = never below.</span></div>
   <div class="setting filament-only"><label for="MAX_BOOST">Maximum boost</label><span class="unit"><input id="MAX_BOOST" type="number" step="any"> °C</span>
@@ -620,6 +620,20 @@ def resolve_settings(config, gcode_cfg, host_diameter=None, tool=0):
             notes.append(f"filament mode (T{tool}): base {fil_temp}C, max {s['MAX_TEMP']}C")
         else:
             notes.append("filament mode: nozzle_temperature not found in G-code, using fixed values")
+
+    # A minimum above the base is a floor, not "off" (1.4.3 and older dropped it,
+    # so a 230 minimum with the 220 default base printed at 220).
+    if s["MIN_TEMP"] > s["BASE_TEMP"]:
+        notes.append(f"minimum {s['MIN_TEMP']}C is above base {s['BASE_TEMP']}C; base raised to it")
+        s["BASE_TEMP"] = s["MIN_TEMP"]
+    # Never go below the filament preset's own lowest nozzle temperature.
+    fil_low = first_number(gcode_cfg.get("nozzle_temperature_range_low"), tool)
+    if fil_low and fil_low > s["BASE_TEMP"]:
+        notes.append(f"base {s['BASE_TEMP']}C is below the filament's lowest {fil_low}C; raised")
+        s["BASE_TEMP"] = fil_low
+    if fil_low and 0 < s["MIN_TEMP"] < fil_low:
+        notes.append(f"minimum raised to the filament's lowest {fil_low}C")
+        s["MIN_TEMP"] = fil_low
 
     if s["MAX_TEMP"] < s["BASE_TEMP"]:
         notes.append("max temperature was below base temperature; no boosting")
