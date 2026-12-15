@@ -4,7 +4,7 @@
 
 | | |
 | :--- | :--- |
-| **Version** | 1.4.4 (on dev, not yet published; 1.4.3 live since 2026-12-13) |
+| **Version** | 1.4.4 (published 2026-12-15 via GitHub release) |
 | **Type** | Slicing pipeline step ("Dynamic Flow Temp Adjuster") + a **Flow Temp** tab (settings, materials, last export, viewer button). Tab icon: `branding/mini_logo.svg` (embedded in the .py). |
 | **File** | `Dynamic_Flow_Temp_any_any.py` |
 | **Orca Cloud** | [Plugin page](https://cloud.orcaslicer.com/app/plugins/shared-plugins/5e8d3425-234e-488e-8a09-c62d048597db) |
