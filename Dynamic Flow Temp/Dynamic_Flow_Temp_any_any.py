@@ -115,6 +115,9 @@ td.name input{font-weight:600}
 tr.match td{background:light-dark(#e7f6ef,#12301f)}
 .x{background:transparent;color:var(--muted);padding:4px 8px;border:0;font-size:16px}
 .hidden{display:none}
+#fixMe{border:2px solid var(--warn);margin:0 0 14px}#fixMe h2{color:var(--warn);margin:0 0 6px}#fixMe li{margin:6px 0}#fixMe button{margin-left:8px;padding:2px 10px}
+input.needfix{border:2px solid var(--warn)!important;background:light-dark(#fff1e6,#3a1d0e)!important}
+label.needfix{color:var(--warn)}
 .chip{display:inline-block;padding:2px 8px;border-radius:99px;background:var(--rl-card2);font-size:12px;margin:2px 4px 2px 0}
 footer{position:fixed;left:0;right:0;bottom:0;padding:12px 24px;background:var(--rl-panel);border-top:1px solid var(--line);display:flex;align-items:center;gap:14px}
 #toast{font-weight:600}
@@ -235,6 +238,7 @@ footer{position:fixed;left:0;right:0;bottom:0;padding:12px 24px;background:var(-
 </style></head><body>
 <header>__ICON__<div><h1>Dynamic Flow Temp</h1><div class="ver">Raises and lowers nozzle temperature with volumetric flow · v__VERSION__</div></div></header>
 
+<div id="fixMe" class="card hidden"><h2>⚠ Check these settings (changed in 1.4.4)</h2><ul id="fixList"></ul><div class="muted">The red boxes stay red until you change them or press Keep, then Save.</div></div>
 <div class="cards">
   <div class="card">
     <h2>This process</h2>
@@ -341,7 +345,7 @@ function addRow(m){
     MKEYS.map(([k,c])=>'<td class="'+c+'"><input type="number" step="any" min="0" placeholder="main" data-k="'+k+'"></td>').join("")+
     '<td><button class="x" title="Remove">✕</button></td>';
   tr.querySelectorAll("input").forEach(el=>{ const v=m[el.dataset.k]; if(v!==undefined&&v!==null) el.value=v; el.oninput=()=>{S.dirty=true; markMatches();}; });
-  tr.querySelector(".x").onclick=()=>{ tr.remove(); S.dirty=true; markMatches(); };
+  tr.querySelector(".x").onclick=()=>{ tr.remove(); S.dirty=true; markMatches(); checkFix(); };
   $("materials").querySelector("tbody").appendChild(tr);
   showMode();   // hide the columns of the other temperature mode in the new row too
 }
@@ -368,6 +372,36 @@ function renderFilaments(names){
     return '<span class="chip">'+esc(f.name)+' · '+esc(f.type||"?")+' → '+(i>=0?esc(names[i])+' row':'main settings')+'</span>'; }).join("");
 }
 
+// 1.4.4 dropped the built-in 220 °C base / 260 °C maximum and treats a minimum above the
+// base as a floor. Flag saved settings that this changes until the user fixes or keeps them.
+const OLD_DEFAULT = {BASE_TEMP:220, MAX_TEMP:260};
+function num(id){ const el=$(id); const v=el.value.trim(); return v!=="" && isFinite(Number(v)) ? Number(v) : null; }
+function checkFix(){
+  const kept=S.settings.KEPT||{}, fixed=$("TEMP_MODE").value==="fixed", items=[];
+  document.querySelectorAll(".needfix").forEach(e=>e.classList.remove("needfix"));
+  const flag=(el,text,key,val)=>{ el.classList.add("needfix"); const l=document.querySelector('label[for="'+el.id+'"]'); if(l) l.classList.add("needfix");
+    items.push({text,key,val}); };
+  const base=num("BASE_TEMP"), max=num("MAX_TEMP"), min=num("MIN_TEMP");
+  if(fixed && base===OLD_DEFAULT.BASE_TEMP && kept.BASE_TEMP!==base)
+    flag($("BASE_TEMP"),"<b>Base temperature is 220 °C</b>, the old built-in default, not your filament's temperature. Clear it to follow the filament preset, type your own, or keep 220.","BASE_TEMP",base);
+  if(max===OLD_DEFAULT.MAX_TEMP && kept.MAX_TEMP!==max)
+    flag($("MAX_TEMP"),"<b>Maximum temperature is 260 °C</b>, the old built-in default. Clear it for no cap (base + boost), type your hotend's limit, or keep 260.","MAX_TEMP",max);
+  if(fixed && base!==null && min!==null && min>base)
+    flag($("MIN_TEMP"),"<b>Minimum ("+min+" °C) is above Base ("+base+" °C).</b> It now prints at "+min+" °C as the base. Set Base to "+min+" °C or lower the minimum.");
+  if(fixed) $("materials").querySelectorAll("tbody tr").forEach(tr=>{
+    const g=k=>{ const el=tr.querySelector('[data-k="'+k+'"]'); const v=el.value.trim(); return v!==""&&isFinite(Number(v))?Number(v):null; };
+    const rb=g("BASE_TEMP")??base, rm=g("MIN_TEMP");
+    if(rb!==null && rm!==null && rm>rb){ const el=tr.querySelector('[data-k="MIN_TEMP"]'); el.classList.add("needfix");
+      items.push({text:"<b>"+esc(tr.querySelector('[data-k="name"]').value||"A material")+" row: Min °C ("+rm+") is above its base ("+rb+").</b> It now prints at "+rm+" °C as the base."}); }
+  });
+  $("fixList").innerHTML=items.map((it,i)=>"<li>"+it.text+(it.key?'<button data-i="'+i+'">Keep '+it.val+' °C</button>':"")+"</li>").join("");
+  $("fixList").querySelectorAll("button").forEach(b=>b.onclick=()=>{ const it=items[b.dataset.i];
+    S.settings.KEPT={...(S.settings.KEPT||{}),[it.key]:it.val}; S.dirty=true; checkFix(); toast("Kept. Press Save settings."); });
+  $("fixMe").classList.toggle("hidden", !items.length);
+}
+document.addEventListener("input", ()=>checkFix());
+document.addEventListener("change", ()=>checkFix());
+
 function fill(st){
   S.settings=st.settings||{}; S.filaments=st.filaments||[];
   const D=st.defaults||{};
@@ -375,7 +409,7 @@ function fill(st){
     if(el.tagName!=="SELECT" && D[k]!==undefined) el.placeholder = BLANK0[k] || (D[k] + " (default)"); }
   const tb=$("materials").querySelector("tbody"); tb.innerHTML="";
   (S.settings.MATERIALS||[]).forEach(addRow);
-  showMode(); markMatches(); S.dirty=false;
+  showMode(); markMatches(); S.dirty=false; checkFix();
 }
 function renderStatus(st){
   const p=st.process||{};
@@ -414,6 +448,7 @@ $("save").onclick=()=>{
     if(el.tagName==="SELECT") s[k]=el.value;
     else if(el.value.trim()!=="" && isFinite(Number(el.value))) s[k]=Number(el.value); }
   s.MATERIALS=readRows();
+  if(S.settings.KEPT) s.KEPT=S.settings.KEPT;
   send({action:"save", settings:s});
 };
 $("enable").onclick=()=>send({action:"enable"});
@@ -1209,6 +1244,12 @@ def clean_settings(data, base=None):
             out[k] = float(v)
         else:
             out.pop(k, None)        # blank box = default
+    kept = data.get("KEPT")
+    if isinstance(kept, dict):
+        out["KEPT"] = {k: float(v) for k, v in kept.items()
+                       if k in ("BASE_TEMP", "MAX_TEMP") and isinstance(v, (int, float)) and not isinstance(v, bool)}
+    else:
+        out.pop("KEPT", None)
     mats, seen = [], set()
     for m in data.get("MATERIALS") or []:
         if not isinstance(m, dict):
