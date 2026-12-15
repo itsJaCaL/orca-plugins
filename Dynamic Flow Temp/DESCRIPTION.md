@@ -43,13 +43,13 @@ Process settings → **Others** tab → **Add plugin** under Slicing Pipeline �
 | Setting | What it does | Example |
 | :--- | :--- | :---: |
 | **Temperature source** | **Follow filament preset** (base = the filament's nozzle temperature) or **Fixed values**. | `Follow filament` |
-| **Maximum boost** | Filament mode: how far above the filament temperature it may go. | `40 °C` |
+| **Maximum boost** | How far above the base temperature it may go (both modes). | `40 °C` |
 | **Maximum drop** | Filament mode: how far below the filament temperature it may go when printing slowly. `0` = never below. | `10 °C` |
-| **Base temperature** | Fixed mode: your normal temperature. | `220 °C` |
+| **Base temperature** | Fixed mode: your normal temperature. Blank = the filament preset's nozzle temperature (no built-in default). | `220 °C` |
 | **Minimum temperature** | Fixed mode: the coolest it will ever go. Below the base it cools slow sections; above the base, the base is raised to it. `0` = off. Never goes below the filament preset's lowest nozzle temperature. | `210 °C` |
 | **Base volumetric flow** | At this flow the nozzle is at the base temperature. Above it heats up; below it cools down if a drop or minimum is set. | `15 mm³/s` |
 | **Minimum flow rate** | At or below this flow the nozzle reaches the minimum temperature. Only used when cooling is on. | `2 mm³/s` |
-| **Maximum temperature** | The hottest the nozzle may get, in both modes. With Follow filament preset it caps the boost. | `260 °C` |
+| **Maximum temperature** | The hottest the nozzle may get, in both modes. Blank = no cap: base + Maximum boost. | `260 °C` |
 | **Maximum flow rate** | Your hotend's flow limit. At this flow the nozzle reaches the maximum temperature. `0` = use the filament's Max volumetric speed. | `60 mm³/s` |
 | **Temperature deadband** | Only adds a new command when the target changes by at least this much. | `1.0 °C` |
 | **Heating lookahead** | Starts heating this long before a fast section. | `2.0 s` |

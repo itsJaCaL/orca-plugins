@@ -41,10 +41,10 @@ FIRST_LAYER_Z = 0.4
 
 DEFAULTS = {
     "TEMP_MODE": "filament",   # "filament" = follow the filament preset, "fixed" = numbers below
-    "BASE_TEMP": 220.0,
+    "BASE_TEMP": 0.0,          # 0 = blank: use the filament preset's nozzle temperature
     "MAX_BOOST": 40.0,         # filament mode: max temp = filament temp + this
     "BASE_FLOW": 10.0,
-    "MAX_TEMP": 260.0,
+    "MAX_TEMP": 0.0,           # 0 = blank: no cap, base + MAX_BOOST
     "MAX_FLOW": 65.0,          # 0 = use the filament's "max volumetric speed"
     "DEADBAND": 1.0,
     "LOOKAHEAD_HEAT": 2.0,
@@ -258,15 +258,15 @@ footer{position:fixed;left:0;right:0;bottom:0;padding:12px 24px;background:var(-
     <select id="TEMP_MODE"><option value="filament">Follow filament preset</option><option value="fixed">Fixed values</option></select>
     <span class="muted">Follow filament preset: the base temperature is the nozzle temperature of the filament you slice with. Fixed values: the base and maximum below, for every filament.</span></div>
   <div class="setting fixed-only"><label for="BASE_TEMP">Base temperature</label><span class="unit"><input id="BASE_TEMP" type="number" step="any"> °C</span>
-    <span class="muted">Used when printing slowly (your normal temperature).</span></div>
+    <span class="muted">Used when printing slowly (your normal temperature). Blank = the filament preset's nozzle temperature.</span></div>
   <div class="setting"><label for="MAX_TEMP">Maximum temperature</label><span class="unit"><input id="MAX_TEMP" type="number" step="any"> °C</span>
-    <span class="muted">The hottest the nozzle may get, in both modes. With Follow filament preset it caps the boost.</span></div>
+    <span class="muted">The hottest the nozzle may get, in both modes. With Follow filament preset it caps the boost. Blank = no cap: base + Maximum boost.</span></div>
   <div class="setting fixed-only"><label for="MIN_TEMP">Minimum temperature</label><span class="unit"><input id="MIN_TEMP" type="number" step="any" min="0"> °C</span>
     <span class="muted">Coolest it will ever go. Below the base: cooler for slow printing (overhangs, bridges, small layers). Above the base: the base is raised to it. 0 = off.</span></div>
   <div class="setting filament-only"><label for="MAX_DROP">Maximum drop</label><span class="unit"><input id="MAX_DROP" type="number" step="any" min="0"> °C</span>
     <span class="muted">How far below the filament's temperature it may go when printing slowly (220 °C − 10 = 210 °C). 0 = never below.</span></div>
-  <div class="setting filament-only"><label for="MAX_BOOST">Maximum boost</label><span class="unit"><input id="MAX_BOOST" type="number" step="any"> °C</span>
-    <span class="muted">How far above the filament's temperature it may go at maximum flow (220 °C + 40 = 260 °C), never above the Maximum temperature.</span></div>
+  <div class="setting"><label for="MAX_BOOST">Maximum boost</label><span class="unit"><input id="MAX_BOOST" type="number" step="any"> °C</span>
+    <span class="muted">How far above the base temperature it may go at maximum flow (220 °C + 40 = 260 °C), never above the Maximum temperature if one is set.</span></div>
 </section>
 
 <section>
@@ -296,7 +296,7 @@ footer{position:fixed;left:0;right:0;bottom:0;padding:12px 24px;background:var(-
 <section>
   <h2>Materials</h2>
   <div class="muted">Different values per filament type. Each filament you slice with uses one row: first a row whose name is part of the <b>filament preset name</b> (a "Silk" row matches "Bambu PLA Silk"), otherwise its <b>Filament type</b> (PLA-CF and PLA+ use the PLA row). Add any name you like. Blank cells use the settings above. Highlighted rows match the filaments on your plate.</div>
-  <table id="materials"><thead><tr><th>Filament type</th><th class="fixed-only">Base °C</th><th>Max °C</th><th class="fixed-only">Min °C</th><th class="filament-only">Boost °C</th><th class="filament-only">Drop °C</th><th>Base flow</th><th>Max flow</th><th>Min flow</th><th>Peak hold s</th><th></th></tr></thead><tbody></tbody></table>
+  <table id="materials"><thead><tr><th>Filament type</th><th class="fixed-only">Base °C</th><th>Max °C</th><th class="fixed-only">Min °C</th><th>Boost °C</th><th class="filament-only">Drop °C</th><th>Base flow</th><th>Max flow</th><th>Min flow</th><th>Peak hold s</th><th></th></tr></thead><tbody></tbody></table>
   <div class="row"><button class="ghost" id="addMat">+ Add material</button><button class="ghost" id="addMine">+ Add my current filament types</button></div>
 </section>
 
@@ -304,8 +304,9 @@ footer{position:fixed;left:0;right:0;bottom:0;padding:12px 24px;background:var(-
 
 <script>
 const $ = id => document.getElementById(id);
+const BLANK0 = {BASE_TEMP:"filament temp", MAX_TEMP:"no cap"};  // blank = no built-in temperature
 const FIELDS = ["TEMP_MODE","BASE_TEMP","MAX_TEMP","MAX_BOOST","MIN_TEMP","MAX_DROP","BASE_FLOW","MAX_FLOW","MIN_FLOW","WINDOW_SIZE","LOOKAHEAD_HEAT","LOOKAHEAD_COOL","PEAK_HOLD","DEADBAND"];
-const MKEYS = [["BASE_TEMP","fixed-only"],["MAX_TEMP",""],["MIN_TEMP","fixed-only"],["MAX_BOOST","filament-only"],["MAX_DROP","filament-only"],["BASE_FLOW",""],["MAX_FLOW",""],["MIN_FLOW",""],["PEAK_HOLD",""]];
+const MKEYS = [["BASE_TEMP","fixed-only"],["MAX_TEMP",""],["MIN_TEMP","fixed-only"],["MAX_BOOST",""],["MAX_DROP","filament-only"],["BASE_FLOW",""],["MAX_FLOW",""],["MIN_FLOW",""],["PEAK_HOLD",""]];
 let S = {settings:{}, filaments:[], dirty:false};
 function send(o){ try{ orca.postMessage(o); }catch(e){ console.error(e); } }
 function toast(t, err){ const el=$("toast"); el.textContent=t; el.style.color=err?"var(--warn)":""; clearTimeout(toast.t); toast.t=setTimeout(()=>el.textContent="",4000); }
@@ -370,8 +371,8 @@ function renderFilaments(names){
 function fill(st){
   S.settings=st.settings||{}; S.filaments=st.filaments||[];
   const D=st.defaults||{};
-  for(const k of FIELDS){ const el=$(k); const v=S.settings[k]; el.value = (v===undefined||v===null) ? "" : v;
-    if(el.tagName!=="SELECT" && D[k]!==undefined) el.placeholder = D[k] + " (default)"; }
+  for(const k of FIELDS){ const el=$(k); const v=S.settings[k]; el.value = (v===undefined||v===null||(BLANK0[k]&&v===0)) ? "" : v;
+    if(el.tagName!=="SELECT" && D[k]!==undefined) el.placeholder = BLANK0[k] || (D[k] + " (default)"); }
   const tb=$("materials").querySelector("tbody"); tb.innerHTML="";
   (S.settings.MATERIALS||[]).forEach(addRow);
   showMode(); markMatches(); S.dirty=false;
@@ -609,17 +610,31 @@ def resolve_settings(config, gcode_cfg, host_diameter=None, tool=0):
     dia = first_number(gcode_cfg.get("filament_diameter"), tool) or host_diameter or 1.75
     s["FILAMENT_DIAMETER"] = dia
 
+    fil_temp = first_number(gcode_cfg.get("nozzle_temperature"), tool)
     if s["TEMP_MODE"] == "filament":
-        fil_temp = first_number(gcode_cfg.get("nozzle_temperature"), tool)
         if fil_temp:
             s["BASE_TEMP"] = fil_temp
             # Maximum temperature is a ceiling in both modes (1.4.0 ignored it here,
-            # so max was always filament temp + boost).
-            s["MAX_TEMP"] = min(fil_temp + s["MAX_BOOST"], s["MAX_TEMP"])
+            # so max was always filament temp + boost). 0 = no ceiling.
+            boosted = fil_temp + s["MAX_BOOST"]
+            s["MAX_TEMP"] = min(boosted, s["MAX_TEMP"]) if s["MAX_TEMP"] > 0 else boosted
             s["MIN_TEMP"] = fil_temp - s["MAX_DROP"]
             notes.append(f"filament mode (T{tool}): base {fil_temp}C, max {s['MAX_TEMP']}C")
         else:
             notes.append("filament mode: nozzle_temperature not found in G-code, using fixed values")
+    if s["BASE_TEMP"] <= 0:
+        # No built-in default temperature: a blank base follows the filament.
+        if fil_temp:
+            s["BASE_TEMP"] = fil_temp
+            notes.append(f"base temperature blank: using the filament's {fil_temp}C")
+        else:
+            s["SKIP"] = "no base temperature set and none in the filament preset; file left unchanged"
+            notes.append(s["SKIP"])
+            return s, notes
+    if s["MAX_TEMP"] <= 0:
+        # Fixed mode, blank max: base + boost (old 1.1.x settings had no max saved).
+        s["MAX_TEMP"] = s["BASE_TEMP"] + s["MAX_BOOST"]
+        notes.append(f"maximum temperature blank: base + boost = {s['MAX_TEMP']}C")
 
     # A minimum above the base is a floor, not "off" (1.4.3 and older dropped it,
     # so a 230 minimum with the 220 default base printed at 220).
@@ -1019,6 +1034,10 @@ def process_file(gcode_file, config, host_diameter=None, log=lambda m: None, sta
     s, notes = resolve_settings(config, gcode_cfg, host_diameter, tool)
     for note in notes:
         log(note)
+    if s.get("SKIP"):
+        stats.update(count=0, min=None, max=None, base="?", max_temp="?",
+                     filament=s.get("FILAMENT_TYPE") or "", row=s.get("MATERIAL_ROW") or "")
+        return 0
     log(f"Settings used: {s} (layer markers: {markers}, tool T{tool} of {n_tools})")
     log("Step 1/4: reading moves and working out temperatures...")
 
