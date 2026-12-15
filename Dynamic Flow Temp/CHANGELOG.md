@@ -3,7 +3,7 @@
 Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
 Paste the top entry into the Orca Cloud **Changelog** box when you publish.
 
-## 1.4.4 (published 2026-12-15 via GitHub)
+## 1.4.4 (published 2026-12-15, Orca Cloud review: Low risk)
 
 - **Fixed: printed below your minimum temperature.** In Fixed values mode, a Minimum temperature set *above* the Base temperature (e.g. 230 with the default 220 base) was treated as "off", so parts of the print went back to 220. A minimum above the base now raises the base to it, so the nozzle never goes below it. Thanks @sihawken.
 - **No more built-in temperatures.** The plugin used to assume 220 °C base and 260 °C maximum if you hadn't typed your own. Now a blank Base temperature uses the filament preset's nozzle temperature, and a blank Maximum temperature means base + Maximum boost (Maximum boost now shows in Fixed mode too). If there's no temperature anywhere, the file is left unchanged. **Settings you already saved are kept:** if you use Fixed values and want to follow your filament, clear the Base temperature box and save.
