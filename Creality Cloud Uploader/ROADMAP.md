@@ -1,6 +1,11 @@
 # Roadmap: Cloud Uploader for Creality
 
-Live: **1.7.0** (published 2026-12-12, Low risk).
+Live: **1.8.0** (published 2026-12-13, Low risk).
+
+## 1.8.1: built 2026-12-16, not yet published
+
+1. No way to cancel during the second file check (@lenonmoreschi, 2026-12-16): Stop waiting button. Done, tested against a fake cloud only.
+2. Still open from the same report: Upload & Print on 1.8.0 does nothing on Lenon's printer, the file isn't in the cloud uploads, and the check stays at state 0. Cause unknown. Needs the "Cloud file check reply" lines from Lenon's Orca log.
 
 ## 1.7.0: published 2026-12-12 (from Orca Cloud comments of 2026-12-12)
 

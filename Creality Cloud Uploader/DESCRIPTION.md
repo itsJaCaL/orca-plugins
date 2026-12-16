@@ -10,7 +10,7 @@
 * **One click to print:** upload the G-code and start printing on the printer you pick. The plugin waits until the printer says it has started (and sends again if it doesn't). Or use **Save to Cloud** to keep it in your cloud files while the printer's busy.
 * **Send to Printer (don't print):** put the file in the printer's own file list without starting it, like the **Send** button in Creality Print. It's safe while another print is running, and shows the download progress.
 * **Orca pop-ups:** when a print starts, a file is sent or something goes wrong, OrcaSlicer shows a pop-up with your printer's name, so you don't have to sit on the plugin's tab.
-* **Cancel:** sent the wrong plate? Press **Cancel** while it uploads and it stops before anything reaches the printer.
+* **Cancel:** sent the wrong plate? Press **Cancel** while it uploads and it stops before anything reaches the printer. After the print is sent the button becomes **Stop waiting**, which stops the plugin waiting for the printer to start and sending the print again.
 * **CFS colour mapping:** on multi-colour printers (K2 series, Creality Hi, SPARKX i7) each filament is matched to a CFS slot by material and colour. You see what's loaded as colour swatches, and you can click one to change any slot.
 * **Not-enough-filament warning:** if a CFS spool read by RFID has less left than the print needs, it tells you how much is left and how much you need before you send.
 * **Calibrate before printing:** tick it and the printer runs its pre-print checks and levelling first, like the calibrate option on the Creality Cloud website.

@@ -6,9 +6,9 @@
 # name = "Cloud Uploader for Creality"
 # description = "Upload sliced G-code to Creality Cloud and start prints on your Creality printers without leaving OrcaSlicer. Unofficial, not affiliated with Creality."
 # author = "JaCaL"
-# version = "1.8.0"
+# version = "1.8.1"
 # ///
-"""Cloud Uploader for Creality for OrcaSlicer (v1.8.0).
+"""Cloud Uploader for Creality for OrcaSlicer (v1.8.1).
 
 Signs in to Creality Cloud, finds your bound printers, names files from slicer
 metadata, uploads the finished (post-processed) G-code and starts the print.
@@ -953,6 +953,10 @@ CLOUD_CHECK_PENDING = (None, 0, 1, 2)
 CLOUD_CHECK_NO_LINK_GRACE_S = 30  # ready but no downloadLink yet: give it this long, then report it
 
 
+PRINT_SENT_ONCE_MSG = ("The print was already sent, so check the printer's screen: it may still start. "
+                       "It won't be sent again.")
+
+
 class CloudCheckFailed(RuntimeError):
     """Creality Cloud finished checking the file and did not accept it."""
 
@@ -1012,14 +1016,15 @@ def wait_for_cloud_download_link(uid: str, token: str, duid: str, gcode_id: str,
     raise RuntimeError(CLOUD_CHECK_TIMEOUT_MSG)
 
 
-def cloud_check_progress(post_message):
-    """on_wait callback: "Creality Cloud is checking the file... 1:05" (busy days take a few minutes)."""
+def cloud_check_progress(post_message, can_stop: bool = False):
+    """on_wait callback: "Creality Cloud is checking the file... 1:05" (busy days take a few minutes).
+    can_stop: the print was already sent once, so the page offers Stop waiting instead of Cancel."""
     # The page ticks the clock itself every second from "elapsed"; these messages only keep it in step.
     def report(secs: int, state=None):
         note = " This can take a few minutes when Creality Cloud is busy." if secs >= 30 else ""
         suffix = f" (state {state})" if state is not None else ""
         post_message({"type": "upload_progress", "timer": "Creality Cloud is checking the file...",
-                      "elapsed": secs, "suffix": suffix,
+                      "can_stop": can_stop, "elapsed": secs, "suffix": suffix,
                       "text": f"Creality Cloud is checking the file... {secs // 60}:{secs % 60:02d}{suffix}.{note}"})
     return report
 
@@ -1503,7 +1508,7 @@ def run_active_pipeline_post_processing(raw_gcode_path):
 
 
 # ---------------------------------------------------------
-# 3. NATIVE UI TAB (v1.8.0)
+# 3. NATIVE UI TAB (v1.8.1)
 # ---------------------------------------------------------
 PAGE_HTML = r"""<!doctype html><html lang="en"><meta charset="utf-8">
 <style>
@@ -1722,7 +1727,7 @@ nav button.on,nav button.active,.cat-tab.on,.cat-tab.active,.tab.on,.tab.active{
 </style>
 <div class="wrap">
   <div class="head-row">
-    <h3 class="head-title">🚀 Cloud Uploader for Creality <span class="ver-pill">v1.8.0</span></h3>
+    <h3 class="head-title">🚀 Cloud Uploader for Creality <span class="ver-pill">v1.8.1</span></h3>
     <div id="userBadge" class="user-badge"><span class="user-avatar">?</span><span>Not Signed In</span></div>
   </div>
 
@@ -2035,6 +2040,7 @@ orca.onMessage(msg => {
         document.getElementById('status').textContent = msg.timer ? waitTimerText() : msg.text;
         document.getElementById('status').style.color = "var(--up-warn)";
         if (msg.no_cancel) document.getElementById('cancelRow').style.display = 'none';
+        if (msg.can_stop) showStopWaiting();
 
     } else if (msg.type === 'upload_result') {
         stopWaitTimer();
@@ -2395,11 +2401,24 @@ function stopWaitTimer() {
     waitTimer = null;
 }
 
+const CANCEL_TEXT = document.getElementById('cancelUploadBtn').textContent;
+const CANCEL_TITLE = document.getElementById('cancelUploadBtn').title;
+
+// The print has been sent, so it can't be cancelled from here, but the wait for the printer can be stopped.
+function showStopWaiting() {
+    const c = document.getElementById('cancelUploadBtn');
+    c.textContent = "✖ Stop waiting";
+    c.title = "Stops the plugin waiting and sending the print again. The print already sent can't be called back from here.";
+    document.getElementById('cancelRow').style.display = '';
+}
+
 // While an upload runs: show Cancel and stop a second upload being started by mistake.
 function setUploading(on) {
     document.getElementById('cancelRow').style.display = on ? '' : 'none';
     const c = document.getElementById('cancelUploadBtn');
     c.disabled = false;
+    c.textContent = CANCEL_TEXT;
+    c.title = CANCEL_TITLE;
     ['uploadBtn', 'sendOnlyBtn', 'uploadOnlyBtn'].forEach(id => {
         const b = document.getElementById(id);
         if (b) b.disabled = on;
@@ -3143,12 +3162,13 @@ class CrealityCloudUploaderPage(orca.pages.PagesPluginCapabilityBase):
                         )
                         started = None
                         if dispatched:
+                            stage["printing"] = True  # from here Cancel can only stop the waiting
                             # Quick send first (like Creality Print). Some printers (seen on a Creality Hi)
                             # silently drop a job sent before Creality Cloud has finished checking the file,
                             # so watch for the print to start; if it doesn't, wait for the check and send again.
                             def watching(secs):
                                 page_instance.post_message({
-                                    "type": "upload_progress", "no_cancel": True,
+                                    "type": "upload_progress", "can_stop": True,
                                     "timer": "Print sent. Waiting for the printer to start...", "elapsed": secs,
                                     "text": f"Print sent. Waiting for the printer to start... {secs // 60}:{secs % 60:02d}"})
                             started = wait_for_printer_start(uid, token, duid, device_id, file_name,
@@ -3156,11 +3176,24 @@ class CrealityCloudUploaderPage(orca.pages.PagesPluginCapabilityBase):
                             if started is False:
                                 print("[Cloud Uploader] Printer didn't start after the quick send; "
                                       "waiting for the cloud check and sending again.")
-                                page_instance.post_message({"type": "upload_progress",
+                                page_instance.post_message({"type": "upload_progress", "can_stop": True,
                                                             "text": "The printer hasn't started. Waiting for Creality "
                                                                     "Cloud to finish checking the file, then sending again..."})
-                                wait_for_cloud_download_link(uid, token, duid, gcode_id, cancel=cancel, strict=True,
-                                                             on_wait=cloud_check_progress(page_instance.post_message))
+                                try:
+                                    wait_for_cloud_download_link(
+                                        uid, token, duid, gcode_id, cancel=cancel, strict=True,
+                                        on_wait=cloud_check_progress(page_instance.post_message, can_stop=True))
+                                except CloudCheckFailed as exc:
+                                    # These messages start "Nothing was sent to the printer", which isn't true here.
+                                    raise RuntimeError(str(exc).replace("Nothing was sent to the printer. ", "")
+                                                       + " " + PRINT_SENT_ONCE_MSG) from exc
+                                except RuntimeError as exc:
+                                    if str(exc) != CLOUD_CHECK_TIMEOUT_MSG:
+                                        raise
+                                    raise RuntimeError("The printer didn't start, and Creality Cloud still hadn't "
+                                                       "finished checking the file after 10 minutes. "
+                                                       + PRINT_SENT_ONCE_MSG) from exc
+                                _check_cancel(cancel)
                                 state_now, _ = printer_live_state(uid, token, duid, device_id)
                                 if state_now in (1, 5):
                                     started = True   # it got going while we waited: don't send twice
@@ -3258,7 +3291,9 @@ class CrealityCloudUploaderPage(orca.pages.PagesPluginCapabilityBase):
                             "headline": f"Upload Complete! '{file_name}' saved to Cloud Library.",
                         })
                 except UploadCancelled:
-                    if stage.get("sending"):
+                    if stage.get("printing"):
+                        headline = f"Stopped waiting. {PRINT_SENT_ONCE_MSG}"
+                    elif stage.get("sending"):
                         headline = (f"Cancelled. Nothing will print. The printer may still finish downloading "
                                     f"'{file_name}' into its files, and it's in your Creality Cloud files.")
                     elif stage["saved"]:
