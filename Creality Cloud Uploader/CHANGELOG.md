@@ -3,7 +3,7 @@
 Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
 Paste the top entry into the Orca Cloud **Changelog** box when you publish.
 
-## 1.8.1 (not yet published)
+## 1.8.1 (published 2026-12-18 via GitHub)
 
 - **Fixed: no way to cancel while it waits for the printer.** If the printer doesn't start after the print is sent, the plugin waits for Creality Cloud to finish checking the file, then sends the print once more. That wait can take up to 10 minutes, and the Cancel button was hidden the whole time. There is now a **Stop waiting** button. It stops the plugin waiting and sending the print again; a print that was already sent can't be called back from here, so check the printer's screen. Thanks @lenonmoreschi.
 - **Clearer messages.** If that second wait timed out or Creality Cloud rejected the file, the plugin said "Nothing was sent to the printer", even though the print had already been sent once. It now says so.
