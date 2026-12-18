@@ -220,11 +220,8 @@ jobs:
             "https://api.orcaslicer.com/api/v1/plugin-publish/plugins/$plugin_id/releases")"
 
           if [ "$status" = "201" ]; then
-            level="$(jq -r '.security.level // "unknown"' resp.json 2>/dev/null || echo unknown)"
-            echo "::notice::$folder $version published. Review level: $level"
-            if [ "${level,,}" != "low" ]; then
-              echo "::warning::$folder $version review level is $level, not Low. Check it on Orca Cloud."
-            fi
+            # Don't print resp.json or a review level: these logs are public (Orca Cloud Help, Publish from GitHub).
+            echo "::notice::$folder $version published."
           else
             echo "::error::$folder $version: Orca Cloud answered $status"
             jq -r '.message // .error // .' resp.json 2>/dev/null | head -c 1000 || true

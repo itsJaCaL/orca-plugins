@@ -65,4 +65,4 @@ Nothing is released from `dev`. A plugin only goes out automatically when all th
 
 ## After each merge to main
 
-Open the **Actions** tab. The push run shows which releases it made; the release run shows the result. Each plugin shows "published" with its review level, or the reason it was skipped. If a level isn't Low, the run adds a warning: check the plugin page before telling anyone about the update.
+Open the **Actions** tab. The push run shows which releases it made; the release run shows the result. Each plugin shows "published", or the reason it was skipped. Orca Cloud no longer gives a review level here, so check the plugin page shows the new version before telling anyone about the update.
