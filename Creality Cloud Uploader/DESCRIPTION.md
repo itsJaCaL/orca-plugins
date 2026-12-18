@@ -21,6 +21,7 @@
 * **Smart file names:** build names from slicer data with tags like `{input_filename_base}_{print_time}_{layer_height}mm.gcode`.
 * **Slicer details:** print time, layer height, filament, infill and temperatures are read from the G-code automatically.
 * **Safe when offline:** if a printer is offline or busy, the file is still saved to your Creality Cloud library.
+* **Light, dark and contrast themes:** the tab follows OrcaSlicer's light or dark theme, and Windows contrast themes too.
 
 ## 🚀 Getting Started
 

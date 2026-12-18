@@ -35,7 +35,7 @@ Add your 3MF/STL files, tick the sites, click **Review & upload**, check every l
 | Creality Cloud | Filled in the same way, category included |
 | Cults3D | Filled in the same way |
 
-Why does only Thingiverse post by itself? It's the only one of these sites with an official way for apps to post. For the others, the free **Tampermonkey** browser extension and our helper script fill in the site's own upload form in your browser, and you click Publish. No helper? Every box still has a copy button.
+Why does only Thingiverse post by itself? It's the only one of these sites with an official way for apps to post. For the others, the free **Tampermonkey** browser extension and our helper script fill in the site's own upload form in your browser, and you click Publish. No helper? Every box still has a copy button, and **Show files to drag in** puts your files in one folder, ready to drag onto the site.
 
 ## 🪄 Browser helper (optional, set up once)
 1. Install the free **Tampermonkey** extension. In Chrome or Edge, open its **Details** page and turn on **Allow User Scripts**.

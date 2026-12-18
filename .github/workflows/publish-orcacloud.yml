@@ -121,6 +121,25 @@ jobs:
             fi
 
             tag="$(tr 'A-Z ' 'a-z-' <<< "$folder")-v$version"
+
+            # A feature version (X.Y.0 up from an older X.Y) must come with DESCRIPTION.md
+            # changes since that plugin's last release, so Orca Cloud never shows new features
+            # with an old description. Fix versions (x.x.Z) are let through. If the feature
+            # really changes nothing in the description, put <!-- description unchanged -->
+            # in that version's CHANGELOG.md entry.
+            prefix="$(tr 'A-Z ' 'a-z-' <<< "$folder")-v"
+            last_tag="$(git tag --list "$prefix*" --sort=-v:refname | grep -vxF "$tag" | head -n1 || true)"
+            last_version="${last_tag#"$prefix"}"
+            [ -n "$last_version" ] || last_version="$(version_of < old.py)"
+            if [ -n "$last_version" ] && [ "${version%.*}" != "${last_version%.*}" ]; then
+              base="${last_tag:-$BEFORE}"
+              entry="$(awk -v v="$version" '/^## / { if (on) exit; if ($2 == v) on=1 } on' "$log" 2>/dev/null || true)"
+              if git diff --quiet "$base" HEAD -- "$desc" && ! grep -qF '<!-- description unchanged -->' <<< "$entry"; then
+                echo "::error::$folder $version is a feature version, but DESCRIPTION.md hasn't changed since $last_version. Update the description (Features, settings, permissions) in the same merge, or add <!-- description unchanged --> to the $version entry in CHANGELOG.md. No release was made."
+                failed=1; continue
+              fi
+            fi
+
             if git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null 2>&1; then
               echo "::notice::$folder: release $tag already exists, nothing to do."
               continue

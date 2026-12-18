@@ -18,6 +18,10 @@ A plugin is skipped when:
 - its Orca Cloud ID variable isn't set, or
 - its version is the same as before the push. Orca Cloud only accepts a higher version, so a description-only change goes out with the next version bump.
 
+## Feature versions need a description update
+
+A feature version (1.8.x to 1.9.0) is only released if that plugin's `DESCRIPTION.md` changed since its last release. Otherwise the run fails with an error naming the plugin, and nothing is published. Fix versions (1.8.1 to 1.8.2) are not checked. If a feature really changes nothing a user would read in the description, add `<!-- description unchanged -->` to that version's entry in `CHANGELOG.md`.
+
 ## One-time setup (you do this, about 2 minutes per plugin)
 
 1. On Orca Cloud: **Plugins → Shared → (plugin) → Edit plugin → GitHub publishing**. Enter `itsJaCaL/orca-plugins`, click **Connect**, and copy the **Release workflow URL**. The plugin ID is the part between `/plugins/` and `/releases`.

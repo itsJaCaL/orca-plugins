@@ -12,6 +12,7 @@
 * **Smart peak hold:** looks ahead (10 s by default, adjustable, 0 = off). If another fast section is coming, it skips the cool-down, so the temperature doesn't yo-yo and the heater wears less.
 * **Follows your filament:** takes the nozzle temperature, diameter and max volumetric speed from the filament you sliced with, so switching filament needs no plugin changes. Works with multi-material (AMS / CFS) prints.
 * **Its own tab:** every setting in one place, shared by all your process presets, with a card at the top that tells you if it's switched on.
+* **Last export card:** after each export the tab shows how many temperature changes were made, the temperature range, which material row was used and how long it took.
 * **Your own materials:** add any material or brand (PLA Silk, PETG-CF, PPS…) with its own boost, flow limits and peak hold. The right row is picked automatically from the filament you slice with.
 * **Check before printing:** **Check current slice** runs the plugin on the plate you just sliced and opens the result in a separate OrcaSlicer viewer window. No export needed, and the preview copy is deleted when you close it. Untick **Single instance** in OrcaSlicer Preferences so it can open its own window.
 * **Safe with any G-code:** UTF-8 text (Cyrillic, Chinese…) is kept intact, the slicer's own temperature commands and end-of-print cool-down are respected, and MD5 checksums are updated so the printer accepts the file (`.md5` files, and the `; MD5:` first line Forge-X adds on the Flashforge Adventurer 5M).

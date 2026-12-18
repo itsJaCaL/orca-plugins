@@ -10,6 +10,7 @@
 * **Fast refresh:** the first scan takes a while. After that it only re-reads folders that changed, so a refresh takes seconds.
 * **Thumbnails:** 3MF previews, full-mesh previews for STL, OBJ, 3MF, PLY and AMF, and solid previews of STEP files. They're smooth-shaded with a colour for each file type (STL teal, STEP blue, OBJ amber, 3MF purple), so you can tell them apart at a glance.
 * **Find anything:** search file and folder names, filter by STL / 3MF / OBJ / STEP, sort the list, and mark your ⭐ favourites.
+* **Selected view:** tick models in any folder and the **Selected** entry under Library shows them all in one place, with a live count.
 * **One click to plate:** add one model or a whole selection. **Show in folder** opens File Explorer on the file.
 * **Safe:** it never changes your model files, and cloud-only OneDrive files aren't downloaded during a scan.
 
