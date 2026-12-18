@@ -25,6 +25,10 @@
 
 ![The migration report](https://raw.githubusercontent.com/itsJaCaL/orca-plugins/main/Creality%20Print%20Profile%20Bridge/branding/howto-2-migration-report.png)
 
+## 🔐 What it asks for
+
+One approval when OrcaSlicer loads the plugin: **read** your Creality Print folder, so it can find and import your profiles. It never changes Creality Print's files. Imported presets go into OrcaSlicer's own folder, which needs no permission. A different folder you pick with **Browse** is asked about when you pick it.
+
 ---
 
 ## 🧩 More from 3D Royal Lab

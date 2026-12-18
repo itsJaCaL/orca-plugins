@@ -41,6 +41,15 @@ Commands go through Creality Cloud, the same way Creality's own app sends them. 
 
 ![Send one plate to many printers](https://raw.githubusercontent.com/itsJaCaL/orca-plugins/main/Workbench%20for%20Creality%20Cloud/branding/howto-2-send-to-many.png)
 
+## 🔐 What it asks for
+
+One approval when OrcaSlicer loads the plugin, then no prompt per plate:
+
+* **Read OrcaSlicer's sliced-plate folder**: to send a sliced plate to your printers. Nothing else on your PC.
+* **Creality Cloud's web addresses**: to show your printers and send the controls you click.
+* **A local-only address (127.0.0.1)**: for the browser sign-in. Only this PC can reach it.
+* **Background threads**: so the printer cards refresh without freezing OrcaSlicer.
+
 ---
 
 ## 🧩 More from 3D Royal Lab

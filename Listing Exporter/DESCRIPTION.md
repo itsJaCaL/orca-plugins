@@ -50,7 +50,7 @@ Why does only Thingiverse post by itself? It's the only one of these sites with 
 * MakerWorld asks for 3 real photos of the print: add those yourself.
 * Thingiverse has no CC BY-NC licence: the review tells you to pick another.
 
-**Permissions:** read OrcaSlicer's temp folder (the sliced G-code), write its own data folder (saved listings and the files you pick), Explorer for *Show in folder*, internet access to Thingiverse only, and a local-only address (127.0.0.1) for the sign-in and the browser helper.
+**Permissions:** read OrcaSlicer's sliced-plate folder (the sliced G-code, one approval when the plugin loads, no prompt per plate), write its own data folder (saved listings and the files you pick), Explorer for *Show in folder*, internet access to Thingiverse only, and a local-only address (127.0.0.1) for the sign-in and the browser helper.
 
 ## 🔐 What it can do on your PC
 

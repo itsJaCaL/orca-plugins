@@ -33,6 +33,15 @@
 
 ![Pick the plate, printer and CFS slots, then print](https://raw.githubusercontent.com/itsJaCaL/orca-plugins/main/Creality%20Cloud%20Uploader/branding/howto-2-upload-and-print.png)
 
+## 🔐 What it asks for
+
+One approval when OrcaSlicer loads the plugin, then no more prompts while you upload:
+
+* **OrcaSlicer's sliced-plate folder** (read and write): to read the sliced G-code and save the copy that's uploaded. Nothing else on your PC.
+* **Creality Cloud's web addresses**: to sign in, upload and start the print.
+* **A local-only address (127.0.0.1)**: for the browser sign-in. Only this PC can reach it.
+* **Background threads**: so OrcaSlicer stays responsive while it uploads.
+
 ---
 
 ## 🧩 More from 3D Royal Lab
