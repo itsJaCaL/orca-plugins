@@ -3,6 +3,21 @@
 Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
 Paste the top entry into the Orca Cloud **Changelog** box when you publish.
 
+## 1.3.2 (published 2026-12-19 via GitHub)
+
+Fixes for the 📤 Send tab:
+
+- **Fixed: some files were refused even though they print fine.** Creality Cloud marks G-code it can't read slicer details from as "state 4". Workbench treated that as a rejection.
+- **Fixed: giving up when Creality Cloud's file check stalls.** The check can sit unfinished for a long time. Workbench now sends the print as soon as the file can be downloaded, like Creality Print does.
+- **Fixed: several uploads in a row failed.** Creality Cloud refuses files saved within seconds of each other ("Take a rest and try it later"). Workbench now waits and tries again for up to 2 minutes.
+- **Multi-colour (CFS) printers: the file goes to the printer first.** On printers with more than one CFS slot, Creality Print has the printer download and read the file before it sends the print. Workbench now does the same, on all ticked printers at once.
+- **"Print started" now means it started.** Workbench used to say so as soon as Creality Cloud took the print. It now watches the printers for up to 90 seconds and names any it couldn't confirm. An older finished print of the same file doesn't count.
+- **Safer against printing twice.** Only one send runs at a time, each printer gets the print once, and a printer that got busy while you waited is skipped. If Creality Cloud doesn't answer, Workbench tells you to check the printer instead of saying it failed.
+- **Better file names.** Files now get the same name as in Cloud Uploader, like `Cube_29m30s_0.19mm_PLA_Creality_Ender-5_Plus.gcode` instead of just `Cube.gcode`. With one printer ticked, the name ends with your own name for it, like `Chris`. With several, it's the printer you sliced for. You can still change the name before you send.
+- **Cancel works until the last printer.** It also tells you which printers already have the print.
+- **The log works.** Workbench's messages now reach OrcaSlicer's `log/python_*.log`. Before, they never arrived. Your account details are left out.
+- The version number now shows next to the plugin's name.
+
 ## 1.3.1 (published 2026-12-18 via GitHub)
 
 - 🔐 **No extra prompts when you send a sliced plate.** OrcaSlicer's sliced-plate folder is now asked for together with everything inside it, in the one approval when the plugin loads.

@@ -3,6 +3,17 @@
 Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
 Paste the top entry into the Orca Cloud **Changelog** box when you publish.
 
+## 1.8.3 (published 2026-12-19 via GitHub)
+
+- **Multi-colour (CFS) printers: the file goes to the printer first.** On printers with more than one CFS slot, Creality Print has the printer download and read the file, waits until it's ready, and only then sends the print. The plugin sent the print straight away. It now follows the same order, and you can cancel during the download.
+- **Fixed: the same file could be refused one time and accepted the next.** Creality Cloud marks G-code it can't read slicer details from as "state 4". The plugin treated that as a rejection, but only if the cloud had already finished checking. These files print normally, so they're no longer refused.
+- **Fixed: several uploads in a row failed.** Creality Cloud refuses files saved within seconds of each other ("Take a rest and try it later"). The plugin now waits and tries again for up to 2 minutes.
+- **Fixed: giving up when Creality Cloud's file check stalls.** The check can sit unfinished for a long time. If the printer hasn't started, the plugin now waits up to 5 minutes for the check, then sends the print a second time anyway.
+- **Safer against printing twice.** Only one upload runs at a time, and a print is never sent again if the printer is busy, can't be read, or has already finished the file. If Creality Cloud doesn't answer the print command, or its server has an error, the plugin now watches the printer instead of saying the send failed.
+- **No more false "The printer has started".** A printer that was already busy with another job, or still showing an older finished print of the same file, no longer counts. If the plugin can't tell, it says so.
+- **Your own printer names in file names.** Put `{printer_name}` in the file name template to use the name you gave the printer, like `Chris`. `{printer_model}` is still the printer you sliced for, and existing templates don't change.
+- **The log works.** The plugin's messages now reach OrcaSlicer's `log/python_*.log`. Before, they never arrived. Your account details are left out.
+
 ## 1.8.2 (published 2026-12-18 via GitHub)
 
 - 🔐 **One approval, and no more prompts per upload.** OrcaSlicer asks about everything the plugin needs once, when it loads: Creality Cloud's addresses and OrcaSlicer's sliced-plate folder with everything inside it. Before, the plugin deleted its previous upload copy before making a new one, and OrcaSlicer asks about every delete outside its own folder, every time. It now just overwrites the copy.

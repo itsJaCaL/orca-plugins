@@ -6,9 +6,9 @@
 # name = "Cloud Uploader for Creality"
 # description = "Upload sliced G-code to Creality Cloud and start prints on your Creality printers without leaving OrcaSlicer. Unofficial, not affiliated with Creality."
 # author = "JaCaL"
-# version = "1.8.2"
+# version = "1.8.3"
 # ///
-"""Cloud Uploader for Creality for OrcaSlicer (v1.8.2).
+"""Cloud Uploader for Creality for OrcaSlicer (v1.8.3).
 
 Signs in to Creality Cloud, finds your bound printers, names files from slicer
 metadata, uploads the finished (post-processed) G-code and starts the print.
@@ -43,6 +43,15 @@ import webbrowser
 import orca
 
 
+def log(text: str) -> None:
+    """One line in Orca's log/python_*.log. Orca only keeps stderr there: plain print() lines never arrived,
+    so nobody could send us the cloud's replies (found 2026-12-19)."""
+    try:
+        print(text, file=sys.stderr, flush=True)
+    except Exception:
+        pass
+
+
 def orca_notify(level: str, text: str) -> None:
     """Show an Orca pop-up (plater notification). level: "regular", "warning" or "error".
     Older Orca builds without push_notification just get a line in the log, never an error."""
@@ -55,18 +64,18 @@ def orca_notify(level: str, text: str) -> None:
             raise AttributeError(name)
         ui.push_notification(lv, text)
     except Exception as exc:
-        print(f"[Cloud Uploader] {level}: {text} (no Orca pop-up: {exc})")
+        log(f"[Cloud Uploader] {level}: {text} (no Orca pop-up: {exc})")
 
 
-def _printer_label(presets_json: str, device_id: str) -> str:
-    """The name the user gave this printer in the tab (e.g. "Chris"), else "Printer"."""
+def _printer_label(presets_json: str, device_id: str, default: str = "Printer") -> str:
+    """The name the user gave this printer in the tab (e.g. "Chris"), else the default."""
     try:
         for label, dev in (json.loads(presets_json or "{}") or {}).items():
             if str(dev) == device_id and str(label).strip():
                 return str(label).strip()
     except Exception:
         pass
-    return "Printer"
+    return default
 
 
 # ---------------------------------------------------------
@@ -931,9 +940,14 @@ CLOUD_CHECK_TIMEOUT_MSG = ("Nothing was sent to the printer. Creality Cloud stil
                            "later from the Creality app or website, or press the button again to retry.")
 
 
-# parseState values from gcodev2/detail. Only 3 (ready) is confirmed. 0-2 are taken to mean "not checked
-# yet / checking"; anything else is treated as the cloud rejecting the file (codes not yet captured).
+# parseState values from gcodev2/detail. 0 = not checked yet (2 seconds to many minutes, whatever the file).
+# 3 = checked, slicer details found. 4 = checked, no slicer details found (hand-made G-code): NOT a rejection,
+# the link works and printers print it (checked 2026-12-19: all 52 such files in one account were hand-made,
+# and 36 of the 38 of their print jobs finished). Until 1.8.3 state 4 counted as rejected, so the same file
+# passed or failed depending on whether the cloud had got to it yet. Anything else is treated as rejected.
 CLOUD_CHECK_READY = 3
+CLOUD_CHECK_NO_DETAILS = 4
+CLOUD_CHECK_DONE = (CLOUD_CHECK_READY, CLOUD_CHECK_NO_DETAILS)
 CLOUD_CHECK_PENDING = (None, 0, 1, 2)
 CLOUD_CHECK_NO_LINK_GRACE_S = 30  # ready but no downloadLink yet: give it this long, then report it
 
@@ -956,6 +970,12 @@ def _cloud_check_reason(r: dict) -> str:
     return ""
 
 
+def _cloud_reply_for_log(res: dict) -> str:
+    """The file check reply without the account's details: people paste this log in public comments."""
+    r = {k: v for k, v in (res.get("result") or {}).items() if not str(k).lower().startswith("author")}
+    return json.dumps({**res, "result": r}, ensure_ascii=False, default=str)[:4000]
+
+
 def wait_for_cloud_download_link(uid: str, token: str, duid: str, gcode_id: str, timeout: int = 600,
                                  cancel=None, on_wait=None, strict: bool = False) -> str:
     """Creality Cloud checks every uploaded G-code before printers may fetch it. Wait for that, the same
@@ -972,24 +992,24 @@ def wait_for_cloud_download_link(uid: str, token: str, duid: str, gcode_id: str,
         state = r.get("parseState")
         if not logged:
             # The whole reply, once, so a user can copy it from the Orca log for us.
-            print(f"[Cloud Uploader] Cloud file check reply for gcode {gcode_id}: "
-                  f"{json.dumps(res, ensure_ascii=False, default=str)[:4000]}")
+            log(f"[Cloud Uploader] Cloud file check reply for gcode {gcode_id}: "
+                  f"{_cloud_reply_for_log(res)}")
             logged = True
         if not strict and state in CLOUD_CHECK_PENDING and r.get("downloadLink"):
             # Creality Print doesn't wait for the check: the link works straight after the upload, and
             # the check itself can sit at state 0 for minutes (proven 2026-12-08, CP 7.2 sent a cube in ~1 s).
             return str(r["downloadLink"])
-        if state == CLOUD_CHECK_READY:
+        if state in CLOUD_CHECK_DONE:
             if r.get("downloadLink"):
                 return str(r["downloadLink"])
             ready_since = ready_since or time.time()
             if time.time() - ready_since > CLOUD_CHECK_NO_LINK_GRACE_S:
-                print(f"[Cloud Uploader] Cloud check ready but no downloadLink: {json.dumps(res, default=str)[:4000]}")
+                log(f"[Cloud Uploader] Cloud check ready but no downloadLink: {_cloud_reply_for_log(res)}")
                 raise CloudCheckFailed("Nothing was sent to the printer. Creality Cloud says it checked the file "
-                                       "(state 3) but didn't give a download link for the printer. The file is "
+                                       f"(state {state}) but didn't give a download link for the printer. The file is "
                                        "saved in your Creality Cloud account.")
         elif state not in CLOUD_CHECK_PENDING:
-            print(f"[Cloud Uploader] Cloud check failed: {json.dumps(res, ensure_ascii=False, default=str)[:4000]}")
+            log(f"[Cloud Uploader] Cloud check failed: {_cloud_reply_for_log(res)}")
             reason = _cloud_check_reason(r)
             raise CloudCheckFailed(f"Nothing was sent to the printer. Creality Cloud didn't accept the file "
                                    f"(check state {state}" + (f", {reason}" if reason else "") + "). "
@@ -1012,6 +1032,63 @@ def cloud_check_progress(post_message, can_stop: bool = False):
                       "can_stop": can_stop, "elapsed": secs, "suffix": suffix,
                       "text": f"Creality Cloud is checking the file... {secs // 60}:{secs % 60:02d}{suffix}.{note}"})
     return report
+
+
+PREPARE_NO_ANSWER_S = 20    # a printer that knows the command answers within seconds
+PREPARE_STALLED_S = 300     # Creality Print's own limit without any download progress
+
+
+def prepare_multicolour_print(uid: str, token: str, duid: str, device_name: str, link: str, cancel=None,
+                              on_progress=None) -> str:
+    """What Creality Print 7.2 does before a print on any printer with more than one CFS slot (read from its
+    sendToPrinterPage code, 2026-12-19): the printer downloads and reads the file first (parseGCode, WITHOUT
+    isOnlySend), and the print is only sent once it answers state 2. Single-colour printers skip this.
+    Returns "ready", "not needed", or why it couldn't be confirmed (the print is then sent as before 1.8.3)."""
+    try:
+        info = fetch_device_info(uid, token, duid, device_name)
+        if not info.get("tbId") or not info.get("multicolor"):
+            return "not needed"
+        if count_cfs_slots(fetch_cfs_reply(uid, token, duid, info["tbId"])) < 2:
+            return "not needed"
+        rpc = f"/api/rest/iotrouter/rpc/twoway/{info['tbId']}"
+        _check_cancel(cancel)
+        cxy_post_json(BASE_URL, rpc, {"method": "set", "params": {"parseGCode": link}}, uid, token, duid)
+    except UploadCancelled:
+        raise
+    except Exception as exc:
+        return f"couldn't ask the printer: {str(exc)[:200]}"
+    moved, last, answered, errors = time.time(), None, False, 0
+    while True:
+        _sleep_or_cancel(2, cancel)
+        try:
+            res = cxy_post_json(BASE_URL, rpc, {"method": "get", "params": {"queryParseGCode": link}}, uid, token, duid)
+            errors = 0
+        except Exception as exc:
+            errors += 1
+            if errors >= 5:
+                return f"the printer stopped answering: {str(exc)[:200]}"
+            continue
+        r = res.get("result") or {}
+        if isinstance(r, dict) and isinstance(r.get("result"), dict) and "state" not in r:
+            r = r["result"]
+        if not isinstance(r, dict):
+            r = {}
+        state = str(r.get("state"))
+        if state == "2":
+            return "ready"
+        if state == "3":
+            return "the printer couldn't download or read the file"
+        try:
+            progress = float(r.get("progress"))
+        except (TypeError, ValueError):
+            progress = None
+        answered = answered or progress is not None or state != "None"
+        if progress is not None and progress != last:
+            last, moved = progress, time.time()
+            if on_progress:
+                on_progress(progress)
+        if time.time() - moved > (PREPARE_STALLED_S if answered else PREPARE_NO_ANSWER_S):
+            return "no progress from the printer" if answered else "the printer doesn't answer this command"
 
 
 def send_file_to_printer(uid: str, token: str, duid: str, device_name: str, link: str, on_progress=None,
@@ -1055,6 +1132,32 @@ def send_file_to_printer(uid: str, token: str, duid: str, device_name: str, link
     return False
 
 
+SAVE_LIMIT_CODE = "Code 1088"   # "Please do not repeat the same operation many times. Take a rest..."
+SAVE_RETRY_S = 10               # a second save within seconds is refused; about 20 seconds later it works
+SAVE_RETRY_FOR_S = 120
+
+
+def save_to_cloud_files(uid: str, token: str, duid: str, file_name: str, oss_key: str, cancel=None,
+                        on_wait=None) -> dict:
+    """commit_uploaded_gcode, waiting when Creality Cloud says files are being saved too quickly.
+    Only that refusal is retried: it means nothing was saved, so a retry can't make a second copy."""
+    start = time.time()
+    while True:
+        try:
+            return commit_uploaded_gcode(BASE_URL, uid, token, duid, file_name, oss_key)
+        except RuntimeError as exc:
+            if SAVE_LIMIT_CODE not in str(exc):
+                raise
+            log(f"[Cloud Uploader] Creality Cloud asked us to slow down: {str(exc)[:200]}")
+            if time.time() - start >= SAVE_RETRY_FOR_S:
+                raise RuntimeError("Creality Cloud is limiting how often files can be saved, and still said no after "
+                                   "2 minutes. The file wasn't saved and nothing was sent to the printer. Wait a few "
+                                   "minutes, then press the button once.") from exc
+        if on_wait:
+            on_wait(int(time.time() - start))
+        _sleep_or_cancel(SAVE_RETRY_S, cancel)
+
+
 def commit_uploaded_gcode(base_url: str, uid: str, token: str, duid: str, file_name: str, oss_key: str) -> dict:
     commit_payload = {
         "list": [
@@ -1085,13 +1188,26 @@ def _argb_to_hex(c: str) -> str:
     return ("#" + c[-6:].upper()) if len(c) >= 6 else ""
 
 
-def fetch_cfs_slots(uid: str, token: str, duid: str, tb_id: str) -> list[dict]:
-    """Ask the printer (through the cloud, like Creality Print does) what is loaded in its CFS."""
+def fetch_cfs_reply(uid: str, token: str, duid: str, tb_id: str) -> dict:
+    """The printer's own CFS report (cfsList, rackFilament), asked through the cloud like Creality Print does."""
     res = cxy_post_json(BASE_URL, f"/api/rest/iotrouter/rpc/twoway/{tb_id}",
                         {"method": "get", "params": {"cfsList": 1}}, uid, token, duid)
     r = res.get("result") or {}
     if isinstance(r.get("result"), dict) and "cfsList" not in r:
         r = r["result"]
+    return r
+
+
+def count_cfs_slots(r: dict) -> int:
+    """Slots the way Creality Print 7.2 counts them before a print (formatBoxsInfoData): every slot that reports
+    a colour, external spool included, even if no filament type is set. Not the same as what's loaded."""
+    ports = [p for box in r.get("cfsList") or [] for p in (box or {}).get("portList") or []]
+    return sum(1 for p in [*ports, r.get("rackFilament")] if isinstance(p, dict) and p.get("filamentsColor"))
+
+
+def fetch_cfs_slots(uid: str, token: str, duid: str, tb_id: str) -> list[dict]:
+    """What is loaded in the printer's CFS (slots without a filament type are left out)."""
+    r = fetch_cfs_reply(uid, token, duid, tb_id)
     slots = []
     for box_no, box in enumerate(r.get("cfsList") or [], start=1):
         for port_no, port in enumerate((box or {}).get("portList") or []):
@@ -1209,6 +1325,10 @@ def set_timelapse(uid: str, token: str, duid: str, device_name: str, on: bool) -
         return f"(Timelapse not set: {str(exc)[:100]})" if on else ""
 
 
+class PrintReplyLost(OSError):
+    """The cloud's server failed (HTTP 5xx) on the print command: it may or may not have taken the print."""
+
+
 def dispatch_creality_print(base_url: str, uid: str, token: str, duid: str, device_id: str, file_name: str,
                             gcode_id: str, filaments_list: list | None = None,
                             gcode_file_path: str = "") -> tuple[bool, str]:
@@ -1234,9 +1354,12 @@ def dispatch_creality_print(base_url: str, uid: str, token: str, duid: str, devi
         msg = str(exc)
         if "2100804" in msg:
             return False, "Uploaded to Cloud Library (Printer is currently offline or busy — start from Creality Cloud when ready)."
+        if re.match(r"HTTP 5\d\d on ", msg):
+            raise PrintReplyLost(msg) from exc
         raise
 
 
+SECOND_SEND_WAIT_S = 300     # how long to wait for the cloud check before sending a dropped job again
 PRINTER_START_WATCH_S = 90   # how long to watch for the printer to start after a quick send
 
 
@@ -1264,28 +1387,50 @@ def printer_live_state(uid: str, token: str, duid: str, device_id: str) -> tuple
     return None, ""
 
 
+def _names_file(current: str, file_name: str) -> bool:
+    return bool(current) and os.path.splitext(file_name)[0] in urllib.parse.unquote(current)
+
+
+def is_our_print(now: tuple, before: tuple, file_name: str) -> bool:
+    """Is the printer's (state, file name) our print, given what it reported just before we sent it?
+    Finished (2) counts too: a short print can be over before we look, and sending again would print it twice."""
+    (state, current), (old_state, old_current) = now, before
+    if old_state in (1, 5) and (not current or _names_file(old_current, file_name)):
+        return False  # it was already printing, and nothing says this is a new job
+    if state in (1, 5):
+        return not current or _names_file(current, file_name)
+    return (state == 2 and old_state is not None and _names_file(current, file_name)
+            and not _names_file(old_current, file_name))
+
+
+def maybe_our_print(now: tuple, before: tuple, file_name: str) -> bool:
+    """Our file shows as finished, but the printer couldn't be read before we sent it: it could be an older print
+    of the same file or ours already done. Never call it started, and never send again."""
+    return now[0] == 2 and before[0] is None and _names_file(now[1], file_name)
+
+
 def wait_for_printer_start(uid: str, token: str, duid: str, device_id: str, file_name: str,
-                           timeout: int = PRINTER_START_WATCH_S, cancel=None, on_wait=None) -> bool | None:
-    """True once the printer reports it's printing this file, False if it never does in time,
-    None if its status can't be read at all (then we can't tell, and don't send again)."""
-    start, stem, seen_any = time.time(), os.path.splitext(file_name)[0], False
+                           timeout: int = PRINTER_START_WATCH_S, cancel=None, on_wait=None,
+                           before: tuple = (None, "")) -> bool | None:
+    """True once the printer reports it's printing (or has printed) this file. False only if it can still be
+    read at the end and is sitting idle. None if we can't tell: then never send again, it could print twice.
+    before: printer_live_state just before the print was sent."""
+    start, last, unclear = time.time(), None, False
     while time.time() - start < timeout:
         _check_cancel(cancel)
         try:
             state, current = printer_live_state(uid, token, duid, device_id)
-        except UploadCancelled:
-            raise
         except Exception as exc:
-            print(f"[Cloud Uploader] Couldn't read printer status: {exc}")
+            log(f"[Cloud Uploader] Couldn't read printer status: {exc}")
             state, current = None, ""
-        if state is not None:
-            seen_any = True
-            if state in (1, 5) and (not current or stem in urllib.parse.unquote(current)):
-                return True
+        last = state
+        unclear = maybe_our_print((state, current), before, file_name)
+        if state is not None and is_our_print((state, current), before, file_name):
+            return True
         if on_wait:
             on_wait(int(time.time() - start))
         _sleep_or_cancel(3, cancel)
-    return False if seen_any else None
+    return None if unclear or last in (None, 1, 5) else False
 
 
 def get_first_scalar(val):
@@ -1489,7 +1634,7 @@ def run_active_pipeline_post_processing(raw_gcode_path):
 
 
 # ---------------------------------------------------------
-# 3. NATIVE UI TAB (v1.8.2)
+# 3. NATIVE UI TAB (v1.8.3)
 # ---------------------------------------------------------
 PAGE_HTML = r"""<!doctype html><html lang="en"><meta charset="utf-8">
 <style>
@@ -1708,7 +1853,7 @@ nav button.on,nav button.active,.cat-tab.on,.cat-tab.active,.tab.on,.tab.active{
 </style>
 <div class="wrap">
   <div class="head-row">
-    <h3 class="head-title">🚀 Cloud Uploader for Creality <span class="ver-pill">v1.8.2</span></h3>
+    <h3 class="head-title">🚀 Cloud Uploader for Creality <span class="ver-pill">v1.8.3</span></h3>
     <div id="userBadge" class="user-badge"><span class="user-avatar">?</span><span>Not Signed In</span></div>
   </div>
 
@@ -1853,7 +1998,7 @@ nav button.on,nav button.active,.cat-tab.on,.cat-tab.active,.tab.on,.tab.active{
   </div>
   <div class="guide-box">
     <strong>Placeholders:</strong><br>
-    <code>{input_filename_base}</code>, <code>{print_time}</code>, <code>{layer_height}</code>, <code>{filament_type}</code>, <code>{filament_name}</code>, <code>{filament_weight}</code>, <code>{filament_length}</code>, <code>{total_layers}</code>, <code>{nozzle_diameter}</code>, <code>{infill_density}</code>, <code>{bed_temperature}</code>, <code>{nozzle_temperature}</code>, <code>{printer_model}</code>, <code>{timestamp}</code>.
+    <code>{input_filename_base}</code>, <code>{print_time}</code>, <code>{layer_height}</code>, <code>{filament_type}</code>, <code>{filament_name}</code>, <code>{filament_weight}</code>, <code>{filament_length}</code>, <code>{total_layers}</code>, <code>{nozzle_diameter}</code>, <code>{infill_density}</code>, <code>{bed_temperature}</code>, <code>{nozzle_temperature}</code>, <code>{printer_model}</code> (the printer you sliced for), <code>{printer_name}</code> (your own name for the printer picked above), <code>{timestamp}</code>.
   </div>
   </details>
   <div class="foot">Unofficial, not affiliated with Creality.</div>
@@ -2021,11 +2166,12 @@ orca.onMessage(msg => {
         document.getElementById('status').textContent = msg.timer ? waitTimerText() : msg.text;
         document.getElementById('status').style.color = "var(--up-warn)";
         if (msg.no_cancel) document.getElementById('cancelRow').style.display = 'none';
+        if (msg.can_cancel) document.getElementById('cancelRow').style.display = '';
         if (msg.can_stop) showStopWaiting();
 
     } else if (msg.type === 'upload_result') {
-        stopWaitTimer();
-        setUploading(false);
+        // Messages from settings and sign-in checks must not unlock the buttons of an upload that's running.
+        if (!msg.not_upload) { stopWaitTimer(); setUploading(false); }
         let status = document.getElementById('status');
         let headline = msg.headline || "";
         let nickname = document.getElementById('CXY_PRINTER_NICKNAME').value;
@@ -2050,6 +2196,8 @@ document.getElementById('SAVED_PRINTER_SELECT').onchange = (e) => {
         document.getElementById('CXY_DEVICE_ID').value = "";
     }
     requestCfs();
+    // The name preview depends on the printer only when the template uses its name.
+    if (name && document.getElementById('FILENAME_FORMAT').value.includes('{printer_name}')) orca.postMessage(getPayload('ready'));
 };
 
 document.getElementById('addPrinterBtn').onclick = () => {
@@ -2415,8 +2563,9 @@ orca.postMessage({action: 'ready'});
 </script></html>"""
 
 
-def _build_formatted_gcode_name(gcode_path: str | None, template: str) -> str:
-    """Resolve all filename placeholders from the G-code footer CONFIG_BLOCK + live presets."""
+def _build_formatted_gcode_name(gcode_path: str | None, template: str, printer_name: str = "") -> str:
+    """Resolve all filename placeholders from the G-code footer CONFIG_BLOCK + live presets.
+    printer_name: the user's own name for the chosen printer. With none chosen, the sliced-for model is used."""
     gcode_cfg = parse_gcode_config_block(gcode_path) if gcode_path else {}
 
     input_filename_base = "Print"
@@ -2559,6 +2708,7 @@ def _build_formatted_gcode_name(gcode_path: str | None, template: str) -> str:
         "{bed_temperature}": bed_temperature,
         "{nozzle_temperature}": nozzle_temperature,
         "{printer_model}": printer_model,
+        "{printer_name}": re.sub(r"\s+", "_", printer_name.strip()) or printer_model,
         "{timestamp}": timestamp_str,
     }
     for k, v in replacements.items():
@@ -2616,7 +2766,7 @@ class CrealityCloudUploaderPage(orca.pages.PagesPluginCapabilityBase):
             ctx_idx = int(getattr(ctx, "index"))
         except Exception:
             pass
-        print(f"[Cloud Uploader] {name}: ctx.index={ctx_idx} current_plate_index={idx}")
+        log(f"[Cloud Uploader] {name}: ctx.index={ctx_idx} current_plate_index={idx}")
         if name == "SliceStarted":
             plate = ctx_idx if ctx_idx is not None and ctx_idx >= 0 else idx
             if plate is not None and plate >= 0:
@@ -2705,6 +2855,7 @@ class CrealityCloudUploaderPage(orca.pages.PagesPluginCapabilityBase):
             if action == "save_template":
                 self.post_message({
                     "type": "upload_result",
+                    "not_upload": True,
                     "success": True,
                     "headline": "Configuration saved!",
                 })
@@ -2727,7 +2878,9 @@ class CrealityCloudUploaderPage(orca.pages.PagesPluginCapabilityBase):
             wanted = data.get("gcode_path") or ""
             last_gcode = next((p["path"] for p in plates if p["path"] == wanted), None) or (plates[0]["path"] if plates else None)
             filename = os.path.basename(last_gcode) if last_gcode else None
-            preview_name = _build_formatted_gcode_name(last_gcode, cfg.get("FILENAME_FORMAT", ""))
+            preview_name = _build_formatted_gcode_name(
+                last_gcode, cfg.get("FILENAME_FORMAT", ""),
+                _printer_label(cfg.get("PRINTER_PRESETS", ""), str(cfg.get("CXY_DEVICE_ID") or ""), ""))
 
             self.post_message({
                 "type": "init_data",
@@ -2944,6 +3097,7 @@ class CrealityCloudUploaderPage(orca.pages.PagesPluginCapabilityBase):
             if not uid or not token:
                 self.post_message({
                     "type": "upload_result",
+                    "not_upload": True,
                     "success": False,
                     "error": "Missing UID or Token — sign in above first.",
                 })
@@ -2968,7 +3122,7 @@ class CrealityCloudUploaderPage(orca.pages.PagesPluginCapabilityBase):
                     "headline": f"Session verified for {nick or uid}!",
                 })
             except Exception as e:
-                self.post_message({"type": "upload_result", "success": False, "error": str(e)})
+                self.post_message({"type": "upload_result", "not_upload": True, "success": False, "error": str(e)})
 
         elif action == "cancel_upload":
             evt = getattr(self, "_upload_cancel", None)
@@ -2977,6 +3131,13 @@ class CrealityCloudUploaderPage(orca.pages.PagesPluginCapabilityBase):
                 self.post_message({"type": "upload_progress", "text": "Cancelling...", "no_cancel": True})
 
         elif action == "upload":
+            if getattr(self, "_uploading", False):
+                # Two presses, or the page was reloaded mid-upload: one upload at a time, or it prints twice.
+                log("[Cloud Uploader] Upload ignored: one is already running.")
+                self.post_message({"type": "upload_started"})
+                self.post_message({"type": "upload_progress", "text": "An upload is already running. Wait for it to "
+                                                                      "finish, or cancel it."})
+                return
             self._upload_cancel = threading.Event()  # one per upload, so an old Cancel can't stop a new one
             uid = data.get("uid", "").strip()
             token = data.get("token", "").strip()
@@ -3056,7 +3217,9 @@ class CrealityCloudUploaderPage(orca.pages.PagesPluginCapabilityBase):
             except Exception:
                 active_target_gcode = last_gcode
 
-            file_name = _build_formatted_gcode_name(active_target_gcode, filename_format_template)
+            file_name = _build_formatted_gcode_name(
+                active_target_gcode, filename_format_template,
+                _printer_label(cfg.get("PRINTER_PRESETS", ""), cfg["CXY_DEVICE_ID"], ""))
             page_instance = self
             cancel = self._upload_cancel
             stage = {"saved": False}  # True once the file is in the user's Cloud Files
@@ -3080,7 +3243,12 @@ class CrealityCloudUploaderPage(orca.pages.PagesPluginCapabilityBase):
                     _check_cancel(cancel)
                     upload_to_alibaba_oss(sts_bundle, gz_bytes, file_name)
                     _check_cancel(cancel)
-                    commit_res = commit_uploaded_gcode(BASE_URL, uid, token, duid, file_name, sts_bundle["ossKey"])
+                    commit_res = save_to_cloud_files(
+                        uid, token, duid, file_name, sts_bundle["ossKey"], cancel=cancel,
+                        on_wait=lambda secs: page_instance.post_message({
+                            "type": "upload_progress", "elapsed": secs,
+                            "timer": "Creality Cloud wants a short break between uploads. Trying again...",
+                            "text": "Creality Cloud wants a short break between uploads. Trying again..."}))
                     stage["saved"] = True
 
                     if device_id:
@@ -3107,7 +3275,7 @@ class CrealityCloudUploaderPage(orca.pages.PagesPluginCapabilityBase):
                             if isinstance(exc, CloudCheckFailed) or str(exc) == CLOUD_CHECK_TIMEOUT_MSG:
                                 raise
                             # The check itself couldn't be read: carry on and print, as before 1.5.1.
-                            print(f"[Cloud Uploader] Couldn't read the cloud file check, printing anyway: {exc}")
+                            log(f"[Cloud Uploader] Couldn't read the cloud file check, printing anyway: {exc}")
 
                         _check_cancel(cancel)
                         page_instance.post_message({
@@ -3137,10 +3305,38 @@ class CrealityCloudUploaderPage(orca.pages.PagesPluginCapabilityBase):
 
                         cdn_path = (f"{sts_bundle['cdnHost']}/{sts_bundle['ossKey'].lstrip('/')}"
                                     if sts_bundle.get("cdnHost") else "")
-                        dispatched, warn_msg = dispatch_creality_print(
-                            BASE_URL, uid, token, duid, device_id, file_name, gcode_id, filaments_list,
-                            gcode_file_path=cdn_path,
-                        )
+                        if cdn_path:
+                            page_instance.post_message({"type": "upload_progress", "can_cancel": True,
+                                                        "text": "Getting the printer ready..."})
+                            stage["preparing"] = True
+                            prepared = prepare_multicolour_print(
+                                uid, token, duid, device_id, cdn_path, cancel=cancel,
+                                on_progress=lambda p: page_instance.post_message({
+                                    "type": "upload_progress", "can_cancel": True,
+                                    "text": (f"Printer is downloading the file... {p:.0f}%" if p < 100 else
+                                             "Printer is reading the file...")}))
+                            log(f"[Cloud Uploader] Multi-colour preparation: {prepared}")
+                            _check_cancel(cancel)
+                            page_instance.post_message({"type": "upload_progress", "no_cancel": True,
+                                                        "text": "Sending the print..."})
+                        try:
+                            before = printer_live_state(uid, token, duid, device_id)
+                        except Exception as exc:
+                            log(f"[Cloud Uploader] Couldn't read the printer before sending: {exc}")
+                            before = (None, "")
+                        sends, no_reply = 1, False
+                        try:
+                            dispatched, warn_msg = dispatch_creality_print(
+                                BASE_URL, uid, token, duid, device_id, file_name, gcode_id, filaments_list,
+                                gcode_file_path=cdn_path,
+                            )
+                        except OSError as exc:
+                            # No answer, or a server error (PrintReplyLost). The cloud may have taken the print, so watch
+                            # for it but never send it again.
+                            log(f"[Cloud Uploader] No reply to the print command: {exc}")
+                            dispatched, warn_msg, no_reply = True, "", True
+                        log(f"[Cloud Uploader] Print sent (gcode {gcode_id}). Printer before: {before}. "
+                            f"Accepted: {dispatched}")
                         started = None
                         if dispatched:
                             stage["printing"] = True  # from here Cancel can only stop the waiting
@@ -3153,9 +3349,9 @@ class CrealityCloudUploaderPage(orca.pages.PagesPluginCapabilityBase):
                                     "timer": "Print sent. Waiting for the printer to start...", "elapsed": secs,
                                     "text": f"Print sent. Waiting for the printer to start... {secs // 60}:{secs % 60:02d}"})
                             started = wait_for_printer_start(uid, token, duid, device_id, file_name,
-                                                             cancel=cancel, on_wait=watching)
-                            if started is False:
-                                print("[Cloud Uploader] Printer didn't start after the quick send; "
+                                                             cancel=cancel, on_wait=watching, before=before)
+                            if started is False and not no_reply:
+                                log("[Cloud Uploader] Printer didn't start after the quick send; "
                                       "waiting for the cloud check and sending again.")
                                 page_instance.post_message({"type": "upload_progress", "can_stop": True,
                                                             "text": "The printer hasn't started. Waiting for Creality "
@@ -3163,6 +3359,7 @@ class CrealityCloudUploaderPage(orca.pages.PagesPluginCapabilityBase):
                                 try:
                                     wait_for_cloud_download_link(
                                         uid, token, duid, gcode_id, cancel=cancel, strict=True,
+                                        timeout=SECOND_SEND_WAIT_S,
                                         on_wait=cloud_check_progress(page_instance.post_message, can_stop=True))
                                 except CloudCheckFailed as exc:
                                     # These messages start "Nothing was sent to the printer", which isn't true here.
@@ -3171,42 +3368,67 @@ class CrealityCloudUploaderPage(orca.pages.PagesPluginCapabilityBase):
                                 except RuntimeError as exc:
                                     if str(exc) != CLOUD_CHECK_TIMEOUT_MSG:
                                         raise
-                                    raise RuntimeError("The printer didn't start, and Creality Cloud still hadn't "
-                                                       "finished checking the file after 10 minutes. "
-                                                       + PRINT_SENT_ONCE_MSG) from exc
+                                    # The check can stall for good (6 of 11 test files, 2026-12-19) and Creality
+                                    # Print doesn't wait for it either, so don't give up: try the second send.
+                                    log("[Cloud Uploader] The cloud check is stalled; not waiting for it any longer.")
                                 _check_cancel(cancel)
-                                state_now, _ = printer_live_state(uid, token, duid, device_id)
-                                if state_now in (1, 5):
+                                try:
+                                    now = printer_live_state(uid, token, duid, device_id)
+                                except Exception as exc:
+                                    log(f"[Cloud Uploader] Couldn't read the printer before sending again: {exc}")
+                                    now = (None, "")
+                                if is_our_print(now, before, file_name):
                                     started = True   # it got going while we waited: don't send twice
+                                elif now[0] in (None, 1, 5) or maybe_our_print(now, before, file_name):
+                                    started = None   # can't tell, or busy with something else: don't send twice
                                 else:
+                                    log(f"[Cloud Uploader] Sending the print again. Printer: {now}")
+                                    sends = 2
                                     page_instance.post_message({"type": "upload_progress", "no_cancel": True,
                                                                 "text": "Sending the print again..."})
-                                    dispatched, warn_msg = dispatch_creality_print(
-                                        BASE_URL, uid, token, duid, device_id, file_name, gcode_id,
-                                        filaments_list, gcode_file_path=cdn_path)
+                                    try:
+                                        dispatched, warn_msg = dispatch_creality_print(
+                                            BASE_URL, uid, token, duid, device_id, file_name, gcode_id,
+                                            filaments_list, gcode_file_path=cdn_path)
+                                    except OSError as exc:
+                                        log(f"[Cloud Uploader] No reply to the second print command: {exc}")
+                                        dispatched, warn_msg, no_reply = True, "", True
                                     if dispatched:
                                         started = wait_for_printer_start(uid, token, duid, device_id, file_name,
-                                                                         cancel=cancel, on_wait=watching)
+                                                                         cancel=cancel, on_wait=watching,
+                                                                         before=before)
                         if dispatched and started is False:
                             page_instance.post_message({
                                 "type": "upload_result",
                                 "success": True,
                                 "warning": True,
-                                "headline": (f"The print was sent twice, but the printer hasn't reported starting. "
+                                "headline": (("Creality Cloud didn't confirm it got the print, and the printer "
+                                              "hasn't started. " if no_reply else
+                                              "The print was sent twice, but the printer hasn't reported starting. ") +
                                              f"Check the printer screen. '{file_name}' is in your Creality Cloud "
                                              f"files, so you can start it from the Creality app if needed."),
                             })
-                            orca_notify("warning", f"{printer}: print sent twice, but it hasn't started. "
+                            orca_notify("warning", f"{printer}: print sent{' twice' if sends > 1 else ''}, but it hasn't started. "
                                                    f"Check the printer ({file_name})")
+                        elif dispatched and not started:
+                            # Sent, but we couldn't tell whether it started. Say so instead of plain success.
+                            orca_notify("warning", f"{printer}: print sent, but the plugin couldn't confirm it "
+                                                   f"started. Check the printer ({file_name})")
+                            page_instance.post_message({
+                                "type": "upload_result",
+                                "success": True,
+                                "warning": True,
+                                "headline": ("The print was sent, but the plugin couldn't confirm it started (the "
+                                             "printer was busy or its status couldn't be read). Check the printer "
+                                             "before sending it again." + (f" {calib_note}" if calib_note else "")),
+                            })
                         elif dispatched:
-                            orca_notify("regular", f"{printer}: print started ({file_name})" if started else
-                                                   f"{printer}: print sent ({file_name})")
+                            orca_notify("regular", f"{printer}: print started ({file_name})")
                             page_instance.post_message({
                                 "type": "upload_result",
                                 "success": True,
                                 "warning": bool(calib_note),
-                                "headline": ("Success! The printer has started." if started else
-                                             "Success! Uploaded and Print dispatched.")
+                                "headline": "Success! The printer has started."
                                             + (f" {calib_note}" if calib_note else ""),
                             })
                         else:
@@ -3246,7 +3468,7 @@ class CrealityCloudUploaderPage(orca.pages.PagesPluginCapabilityBase):
                             raise
                         except Exception as exc:
                             done = False
-                            print(f"[Cloud Uploader] Send to printer failed: {exc}")
+                            log(f"[Cloud Uploader] Send to printer failed: {exc}")
                         if done:
                             page_instance.post_message({
                                 "type": "upload_result",
@@ -3274,7 +3496,7 @@ class CrealityCloudUploaderPage(orca.pages.PagesPluginCapabilityBase):
                 except UploadCancelled:
                     if stage.get("printing"):
                         headline = f"Stopped waiting. {PRINT_SENT_ONCE_MSG}"
-                    elif stage.get("sending"):
+                    elif stage.get("sending") or stage.get("preparing"):
                         headline = (f"Cancelled. Nothing will print. The printer may still finish downloading "
                                     f"'{file_name}' into its files, and it's in your Creality Cloud files.")
                     elif stage["saved"]:
@@ -3288,8 +3510,16 @@ class CrealityCloudUploaderPage(orca.pages.PagesPluginCapabilityBase):
                     page_instance.post_message({"type": "upload_result", "success": False, "error": str(e)})
                     if device_id or send_only:
                         orca_notify("error", f"Cloud Uploader: sending to {printer} failed. {e}")
+                    log(f"[Cloud Uploader] Upload failed: {type(e).__name__}: {str(e)[:500]}")
+                finally:
+                    page_instance._uploading = False
 
-            threading.Thread(target=worker_task, daemon=True).start()
+            self._uploading = True
+            try:
+                threading.Thread(target=worker_task, daemon=True).start()
+            except Exception:
+                self._uploading = False
+                raise
 
 
 @orca.plugin

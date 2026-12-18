@@ -1,6 +1,18 @@
 # Roadmap: Cloud Uploader for Creality
 
-Live: **1.8.1** (published 2026-12-18 via GitHub release).
+Live: **1.8.3** (published 2026-12-19 via GitHub release).
+
+## 1.8.3: published 2026-12-19
+
+Tests: `python tests/test_cloud_send.py` (fake cloud). Point it at `dev/old_v1.8.2.py` to see the old version fail.
+
+What the real cloud did on 2026-12-19 (uploads only, nothing printed):
+- Check state: 11 uploads, 6 still at state 0 after 6 to 19 minutes, the others settled in 2 to 110 seconds. Not linked to file type or size.
+- State 4 = no slicer details, not a rejection. All 52 such files in the account were hand-made, and 36 of their 38 print jobs finished.
+- Saving again within about 3 seconds gives code 1088. It worked again after 10 to 21 seconds.
+- `downloadLink` worked within a second of saving, at state 0.
+
+Still unproven: that the missing `parseGCode` step is why Lenon's Hi drops jobs. Needs Lenon to test 1.8.3.
 
 ## 1.8.1: published 2026-12-18
 

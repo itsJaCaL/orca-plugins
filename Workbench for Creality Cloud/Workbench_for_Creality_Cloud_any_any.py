@@ -6,9 +6,9 @@
 # name = "Creality Cloud Workbench"
 # description = "All your Creality Cloud printers in one OrcaSlicer tab: live status, CFS colours, printer files, history, controls, macro buttons and G-code. Unofficial, not affiliated with Creality."
 # author = "JaCaL"
-# version = "1.3.1"
+# version = "1.3.2"
 # ///
-"""Creality Cloud Workbench for OrcaSlicer (v1.3.1).
+"""Creality Cloud Workbench for OrcaSlicer (v1.3.2).
 
 One tab for every printer on your Creality Cloud account: live status, temperatures,
 progress and time left, CFS slot colours, the files stored on each printer, your print
@@ -50,7 +50,7 @@ try:
 except ImportError:
     orca = None
 
-VERSION = "1.3.1"
+VERSION = "1.3.2"
 BASE_URL = "https://www.crealitycloud.com"
 
 DEFAULT_ALLOWED_HOSTS = [
@@ -64,6 +64,15 @@ DEFAULT_ALLOWED_HOSTS = [
     "https://internal-creality.oss-accelerate.aliyuncs.com",
     "https://creality-usa.oss-accelerate.aliyuncs.com",
 ]
+
+
+def log(text: str) -> None:
+    """One line in Orca's log/python_*.log. Orca only keeps stderr there, never stdout."""
+    try:
+        print(text, file=sys.stderr, flush=True)
+    except Exception:
+        pass
+
 
 TAB_ICON_SVG = """<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 1024 1024"><rect width="1024" height="1024" rx="224" fill="#1a1d21"/><rect x="172" y="172" width="304" height="304" rx="64" fill="none" stroke="#d8b4fe" stroke-width="62"/><rect x="548" y="172" width="304" height="304" rx="64" fill="none" stroke="#a855f7" stroke-width="62"/><path d="M618 386H782" stroke="#a855f7" stroke-width="43" stroke-linecap="round"/><path d="M618 386H738" stroke="#d8b4fe" stroke-width="43" stroke-linecap="round"/><rect x="172" y="548" width="304" height="304" rx="64" fill="none" stroke="#a855f7" stroke-width="62"/><path d="M242 762H406" stroke="#a855f7" stroke-width="43" stroke-linecap="round"/><path d="M242 762H302" stroke="#d8b4fe" stroke-width="43" stroke-linecap="round"/><rect x="548" y="548" width="304" height="304" rx="64" fill="none" stroke="#a855f7" stroke-width="62"/><path d="M618 762H782" stroke="#a855f7" stroke-width="43" stroke-linecap="round"/><path d="M618 762H768" stroke="#d8b4fe" stroke-width="43" stroke-linecap="round"/><path d="M324 223.28 L416 276.64 L324 330 L232 276.64 Z" fill="#d8b4fe"/><path d="M232 276.64 L324 330 L324 435.8 L232 382.44 Z" fill="#a855f7"/><path d="M324 330 L416 276.64 L416 382.44 L324 435.8 Z" fill="#7e22ce"/></svg>"""
 
@@ -468,7 +477,7 @@ def orca_notify(level: str, text: str) -> None:
             raise AttributeError(name)
         ui.push_notification(lv, text)
     except Exception as exc:
-        print(f"[Workbench] {level}: {text} (no Orca pop-up: {exc})")
+        log(f"[Workbench] {level}: {text} (no Orca pop-up: {exc})")
 
 
 class StateWatcher:
@@ -571,14 +580,19 @@ def parse_cfs(boxs) -> list[dict]:
     return boxes
 
 
-def normalize_printer(d: dict) -> dict:
-    # A key can be in both lists (e.g. "state"); keep whichever was updated last.
+def live_values(d: dict) -> dict:
+    """A printer's live values. A key can be in both lists (e.g. "state"); keep whichever was updated last."""
     live, stamp = {}, {}
     for a in list(d.get("iotAttr") or []) + list(d.get("iotTelemetry") or []):
         if isinstance(a, dict) and a.get("key"):
             ts = _int(a.get("lastUpdateTs"), 0)
             if a["key"] not in live or ts >= stamp[a["key"]]:
                 live[a["key"]], stamp[a["key"]] = a.get("value"), ts
+    return live
+
+
+def normalize_printer(d: dict) -> dict:
+    live = live_values(d)
     dtype = d.get("deviceType") if isinstance(d.get("deviceType"), dict) else {}
     # "connect" can stay 1 after a printer drops off; "active" and deviceState -1 say it's gone.
     online = (_int(d.get("connect"), 0) == 1 and live.get("active") is not False
@@ -777,11 +791,20 @@ def clean_macros(raw) -> list[dict]:
     return out
 
 
-def send_control(uid: str, token: str, duid: str, tb_id: str, params: dict) -> None:
+def printer_rpc(uid: str, token: str, duid: str, tb_id: str, method: str, params: dict) -> dict:
+    """Ask (get) or tell (set) the printer something through the cloud, and return its answer."""
     if not tb_id:
         raise ValueError("This printer has no cloud ID yet.")
-    cxy_post_json(f"/api/rest/iotrouter/rpc/twoway/{urllib.parse.quote(tb_id, safe='-')}",
-                  {"method": "set", "params": params}, uid, token, duid)
+    res = cxy_post_json(f"/api/rest/iotrouter/rpc/twoway/{urllib.parse.quote(tb_id, safe='-')}",
+                        {"method": method, "params": params}, uid, token, duid)
+    r = res.get("result")
+    if isinstance(r, dict) and isinstance(r.get("result"), dict):
+        r = r["result"]
+    return r if isinstance(r, dict) else {}
+
+
+def send_control(uid: str, token: str, duid: str, tb_id: str, params: dict) -> None:
+    printer_rpc(uid, token, duid, tb_id, "set", params)
 
 
 # ------------------------------------------------------------------
@@ -855,6 +878,23 @@ _OBJ_LINE = re.compile(r"^; printing object (.+?) id:\d+ copy \d+\s*$", re.M)
 _OBJ_DEFINE = re.compile(r"^EXCLUDE_OBJECT_DEFINE NAME=(\S+?)(?:_id_\d+_copy_\d+)?\s", re.M)
 
 
+def plate_file_name(cfg: dict, objs: list[str], plate: int | None, machine: bool = True) -> str:
+    """The Cloud Uploader's standard name: Cube_29m30s_0.19mm_PLA_Creality_Ender-5_Plus.gcode
+    machine=False leaves the sliced-for printer off, so the page can add the ticked printer's own name."""
+    first = lambda v: re.split(r"[;,]", str(v or ""))[0].strip().strip('"').strip()
+    base = os.path.splitext(objs[0])[0] if objs else f"Plate {plate}" if plate else "Print"
+    height = first(cfg.get("layer_height"))
+    try:
+        height = f"{float(height):.2f}"
+    except ValueError:
+        pass
+    parts = [base, (cfg.get("estimated printing time (normal mode)") or "").replace(" ", ""),
+             f"{height}mm" if height else "", first(cfg.get("filament_type")),
+             str(cfg.get("printer_model") or cfg.get("printer_settings_id") or "").strip('"').replace(" ", "_")
+             if machine else ""]
+    return clean_file_name(re.sub("_{2,}", "_", "_".join(p for p in parts if p)))
+
+
 def describe_plate(path: str) -> dict:
     st = os.stat(path)
     cfg = gcode_settings(path)
@@ -874,7 +914,9 @@ def describe_plate(path: str) -> dict:
         weight = f"{float(weight):.1f} g" if weight else ""
     except ValueError:
         weight = ""
-    return {"path": path, "plate": int(m.group(1)) + 1 if m else None, "objects": objs,
+    plate = int(m.group(1)) + 1 if m else None
+    return {"path": path, "plate": plate, "objects": objs, "file_name": plate_file_name(cfg, objs, plate),
+            "file_base": plate_file_name(cfg, objs, plate, machine=False)[:-len(".gcode")],
             "time": (cfg.get("estimated printing time (normal mode)") or "").strip(), "weight": weight,
             "model": cfg.get("printer_model") or "", "preset": cfg.get("printer_settings_id") or "",
             "sliced": int(st.st_mtime), "size": st.st_size}
@@ -944,9 +986,13 @@ class FarmCancelled(Exception):
     pass
 
 
-# parseState values from gcodev2/detail. Only 3 (ready) is confirmed. 0-2 are taken to mean "not checked
-# yet / checking"; anything else is treated as the cloud rejecting the file (codes not yet captured).
+# parseState values from gcodev2/detail (checked on the real cloud 2026-12-19).
+# 0 = not checked yet: 2 seconds to many minutes, at random. 3 = checked, slicer details found.
+# 4 = checked, no slicer details found (hand-made G-code): NOT a rejection, the file prints normally.
+# 1 and 2 are taken to mean "checking". Anything else is treated as rejected.
+CLOUD_CHECK_DONE = (3, 4)
 CLOUD_CHECK_PENDING = (None, 0, 1, 2)
+CLOUD_CHECK_WAIT_S = 120    # how long to wait for a download link (normally there within a second)
 
 
 def _cloud_check_reason(r: dict) -> str:
@@ -959,41 +1005,222 @@ def _cloud_check_reason(r: dict) -> str:
     return ""
 
 
-def wait_cloud_check(uid: str, token: str, duid: str, gcode_id: str, cancel, on_wait, timeout: int = 600) -> None:
-    """Creality Cloud checks every upload before printers may fetch it (parseState 3 = ready).
-    on_wait(secs, state) keeps the page up to date; any state other than checking/ready stops at once."""
+def _cloud_reply_for_log(res: dict) -> str:
+    """The file check reply without the account's details: people paste this log in public comments."""
+    def strip(v):
+        if isinstance(v, dict):
+            return {k: strip(x) for k, x in v.items()
+                    if not str(k).lower().startswith(("author", "user", "uid", "nick", "avatar", "email", "token"))}
+        return [strip(x) for x in v] if isinstance(v, list) else v
+    return json.dumps(strip(res), ensure_ascii=False, default=str)[:4000]
+
+
+def wait_cloud_check(uid: str, token: str, duid: str, gcode_id: str, cancel, on_wait,
+                     timeout: int = CLOUD_CHECK_WAIT_S) -> None:
+    """Wait until the upload has a download link. Like Creality Print, don't wait for the check to finish: it can
+    stall for good, and the link works without it. If a printer drops the print, watch_starts says so.
+    on_wait(secs, state) keeps the page up to date; a file already rejected stops at once."""
     start = time.time()
     logged, ready_since = False, None
     while time.time() - start < timeout:
         if cancel.is_set():
             raise FarmCancelled()
-        res = cxy_post_json("/api/cxy/v2/gcodev2/detail", {"id": gcode_id}, uid, token, duid)
+        try:
+            res = cxy_post_json("/api/cxy/v2/gcodev2/detail", {"id": gcode_id}, uid, token, duid)
+        except OSError as exc:  # one lost reply isn't a reason to give up
+            log(f"[Workbench] Couldn't read the cloud file check: {exc}")
+            if cancel.wait(2):
+                raise FarmCancelled()
+            continue
         r = res.get("result") or {}
         state = r.get("parseState")
         if not logged:
-            print(f"[Workbench] Cloud file check reply for gcode {gcode_id}: "
-                  f"{json.dumps(res, ensure_ascii=False, default=str)[:4000]}")
+            log(f"[Workbench] Cloud file check reply for gcode {gcode_id}: {_cloud_reply_for_log(res)}")
             logged = True
-        if state == 3:
+        if state in CLOUD_CHECK_DONE:
             if r.get("downloadLink"):
                 return
             ready_since = ready_since or time.time()
             if time.time() - ready_since > 30:
-                print(f"[Workbench] Cloud check ready but no downloadLink: {json.dumps(res, default=str)[:4000]}")
-                raise RuntimeError("Nothing was started. Creality Cloud says it checked the file (state 3) but "
+                log(f"[Workbench] Cloud check ready but no downloadLink: {_cloud_reply_for_log(res)}")
+                raise RuntimeError(f"Nothing was started. Creality Cloud says it checked the file (state {state}) but "
                                    "didn't give a download link for the printers. The file is in your Creality "
                                    "Cloud files.")
         elif state not in CLOUD_CHECK_PENDING:
-            print(f"[Workbench] Cloud check failed: {json.dumps(res, ensure_ascii=False, default=str)[:4000]}")
+            log(f"[Workbench] Cloud check failed: {_cloud_reply_for_log(res)}")
             reason = _cloud_check_reason(r)
             raise RuntimeError(f"Nothing was started. Creality Cloud didn't accept the file (check state {state}"
                                + (f", {reason}" if reason else "") + "). Please send this message to the plugin "
                                "author, along with the printer profile you sliced with.")
+        elif r.get("downloadLink"):
+            return
         on_wait(int(time.time() - start), state)
         if cancel.wait(2):
             raise FarmCancelled()
-    raise RuntimeError("Creality Cloud still hadn't checked the file after 10 minutes. Nothing was started; "
-                       "the file is in your Creality Cloud files.")
+    raise RuntimeError("Nothing was started. Creality Cloud didn't give a download link for the file. "
+                       "It's in your Creality Cloud files.")
+
+
+SAVE_LIMIT = re.compile(r'API error \(1088\)|"code"\s*:\s*1088\b')   # "Take a rest and try it later"
+SAVE_RETRY_S = 10           # a second save within about 3 seconds is refused; 10 to 21 seconds later it works
+SAVE_RETRY_FOR_S = 120
+
+
+def save_to_cloud_files(uid: str, token: str, duid: str, file_name: str, key: str, cancel, on_wait) -> dict:
+    """Save the uploaded file, waiting when Creality Cloud says files are being saved too quickly.
+    Only that refusal is retried: it means nothing was saved, so a retry can't make a second copy."""
+    start = time.time()
+    while True:
+        try:
+            return cxy_post_json("/api/cxy/v2/gcode/uploadGcode", {"list": [{"name": file_name, "filekey": key}]},
+                                 uid, token, duid)
+        except RuntimeError as exc:
+            if not SAVE_LIMIT.search(str(exc)):
+                raise
+            log(f"[Workbench] Creality Cloud asked us to slow down: {str(exc)[:200]}")
+            if time.time() - start >= SAVE_RETRY_FOR_S:
+                raise RuntimeError("Nothing was started. Creality Cloud is limiting how often files can be saved, and "
+                                   "still said no after 2 minutes. Wait a few minutes, then press Print once.") from exc
+        on_wait(int(time.time() - start))
+        if cancel.wait(SAVE_RETRY_S):
+            raise FarmCancelled()
+
+
+PREPARE_NO_ANSWER_S = 20    # a printer that knows the command answers within seconds
+PREPARE_STALLED_S = 300     # Creality Print's own limit without any download progress
+
+
+def _cfs_slot_count(uid: str, token: str, duid: str, p: dict) -> int:
+    """Slots the way Creality Print 7.2 counts them before a print (formatBoxsInfoData): every slot that reports
+    a colour, external spool included, even if no filament type is set. Not the same as what's loaded."""
+    slots = [s for box in p.get("cfs") or [] for s in box.get("slots") or [] if s.get("colour")]
+    if p.get("cfsConnected") and len(slots) > 1:
+        return len(slots)
+    # The status didn't list them, so ask the printer, as Creality Print does.
+    r = printer_rpc(uid, token, duid, p["tbId"], "get", {"cfsList": 1})
+    ports = [port for box in r.get("cfsList") or [] for port in (box or {}).get("portList") or []]
+    rack = r.get("rackFilament")
+    return sum(1 for port in ports + [rack] if isinstance(port, dict) and port.get("filamentsColor"))
+
+
+def prepare_printers(uid: str, token: str, duid: str, printers: list[dict], link: str, cancel, on_wait):
+    """Yield (printer, note) as soon as each printer may be sent the print.
+    Creality Print 7.2 has every printer with more than one CFS slot download and read the file first
+    (parseGCode, WITHOUT isOnlySend) and only sends the print once it answers state 2. All of them download at
+    the same time. Other printers come straight back, and so does one that can't do this (the note says why)."""
+    waiting = []
+    for p in printers:
+        if cancel.is_set():
+            raise FarmCancelled()
+        try:
+            if not link or not p.get("tbId") or not p.get("multicolor") or _cfs_slot_count(uid, token, duid, p) < 2:
+                note = "not needed"
+            else:
+                printer_rpc(uid, token, duid, p["tbId"], "set", {"parseGCode": link})
+                waiting.append({"p": p, "moved": None, "progress": None, "answered": False, "errors": 0})
+                continue
+        except Exception as exc:
+            note = f"couldn't ask the printer: {str(exc)[:200]}"
+        yield p, note
+    while waiting:
+        on_wait([(w["p"]["name"], w["progress"]) for w in waiting])
+        if cancel.wait(2):
+            raise FarmCancelled()
+        for w in list(waiting):
+            if cancel.is_set():
+                raise FarmCancelled()
+            note = _prepare_note(uid, token, duid, w, link)
+            if note:
+                waiting.remove(w)
+                yield w["p"], note
+
+
+def _prepare_note(uid: str, token: str, duid: str, w: dict, link: str) -> str:
+    """Ask one downloading printer how far it is. "" = keep waiting."""
+    w["moved"] = w["moved"] or time.time()
+    try:
+        r = printer_rpc(uid, token, duid, w["p"]["tbId"], "get", {"queryParseGCode": link})
+        w["errors"] = 0
+    except Exception as exc:
+        w["errors"] += 1
+        return f"the printer stopped answering: {str(exc)[:200]}" if w["errors"] >= 5 else ""
+    state, progress = _int(r.get("state"), None), _num(r.get("progress"))
+    if state == 2:
+        return "ready"
+    if state == 3:
+        return "the printer couldn't download or read the file"
+    w["answered"] = w["answered"] or progress is not None or state is not None
+    if progress is not None and progress != w["progress"]:
+        w["progress"], w["moved"] = progress, time.time()
+    if time.time() - w["moved"] > (PREPARE_STALLED_S if w["answered"] else PREPARE_NO_ANSWER_S):
+        return "no progress from the printer" if w["answered"] else "the printer doesn't answer this command"
+    return ""
+
+
+START_WATCH_S = 90          # how long to watch for the printers to start
+
+
+def printer_live_states(uid: str, token: str, duid: str, dns: list[str]) -> dict:
+    """deviceName -> (state, file name). state is None when the printer is offline or doesn't say."""
+    poll = cxy_post_json("/api/rest/print/cluster/devices/pollState", {"dnList": list(dns)}, uid, token, duid)
+    out = {}
+    for d in poll.get("result") or []:
+        if not isinstance(d, dict):
+            continue
+        live = live_values(d)
+        gone = _int(d.get("connect"), 1) != 1 or live.get("active") is False or _int(d.get("deviceState"), 0) == -1
+        out[str(d.get("deviceName"))] = (None if gone else _int(live.get("state"), None),
+                                         str(live.get("printFileName") or live.get("filename") or ""))
+    return out
+
+
+def is_our_print(now: tuple, before: tuple, file_name: str) -> bool:
+    """Is the printer's (state, file name) our print, given what it reported just before we sent it?
+    Complete (2) counts too: a short print can be over before we look. But not if the printer couldn't be read
+    before: then it could be an older print of the same file."""
+    stem = os.path.splitext(file_name)[0]
+    names = lambda f: bool(f) and stem in urllib.parse.unquote(f)
+    (state, current), (old_state, old_current) = now, before
+    if state in (1, 5):
+        if old_state in (1, 5) and names(old_current):
+            return False  # it was already printing this before we sent it
+        return names(current) or (not current and old_state not in (None, 1, 5))
+    return state == 2 and old_state is not None and names(current) and not names(old_current)
+
+
+def send_print(payload: dict, uid: str, token: str, duid: str) -> bool:
+    """Send one print, once. True = the cloud took it. False = no clear answer: it may have been taken, so
+    never send it again. Raises RuntimeError when the cloud clearly refused it."""
+    try:
+        cxy_post_json("/api/rest/print/cluster/addSingleTask", payload, uid, token, duid)
+        return True
+    except Exception as exc:
+        if isinstance(exc, RuntimeError) and not str(exc).startswith("HTTP 5"):
+            raise
+        log(f"[Workbench] No clear reply to the print command: {type(exc).__name__}: {str(exc)[:200]}")
+        return False
+
+
+def watch_starts(uid: str, token: str, duid: str, sent: dict, file_name: str, cancel, on_wait, on_start) -> dict:
+    """Watch the printers we sent to. sent: deviceName -> (state, file name) just before its print was sent.
+    Returns the ones that weren't seen starting: deviceName -> last state read (None = can't tell)."""
+    start, left = time.time(), {dn: None for dn in sent}
+    while left and time.time() - start < START_WATCH_S and not cancel.is_set():
+        try:
+            states = printer_live_states(uid, token, duid, list(left))
+        except Exception as exc:
+            log(f"[Workbench] Couldn't read printer status: {str(exc)[:200]}")
+            states = {}
+        for dn in list(left):
+            now = states.get(dn, (None, ""))
+            left[dn] = now[0]
+            if is_our_print(now, sent[dn], file_name):
+                del left[dn]
+                on_start(dn)
+        if left:
+            on_wait(int(time.time() - start))
+            cancel.wait(3)
+    return left
 
 
 def gcode_filaments(cfg: dict, path: str) -> list[dict]:
@@ -1378,7 +1605,7 @@ button{font:inherit;}
 <body>
 <div class="app">
   <div class="topbar">
-    <div class="brand"><span class="brand-dot"></span>Creality Cloud Workbench</div><span class="unoff" title="Made by JaCaL. Not made by, or affiliated with, Creality.">Unofficial</span>
+    <div class="brand"><span class="brand-dot"></span>Creality Cloud Workbench</div><span class="unoff" title="Made by JaCaL. Not made by, or affiliated with, Creality.">Unofficial</span><span class="small" id="ver"></span>
     <div class="tabs">
       <button class="pill active" data-tab="printers">🖨 Printers</button>
       <button class="pill" data-tab="send">📤 Send</button>
@@ -1690,6 +1917,8 @@ function farmWhy(p, pl){
 }
 // Orca's printer_model can be a custom name ("cre e3s1p"), so a different name is a warning, not a block.
 function farmMismatch(p, pl){ return !!(pl && pl.model && mkey(pl.model)!==mkey(p.model)); }
+// One printer ticked: your own name for it. Several share one upload, so the name says what it was sliced for.
+function autoName(pl, ticked){ return ticked.length===1 ? pl.file_base+"_"+ticked[0].name.trim().replace(/\s+/g,"_")+".gcode" : pl.file_name; }
 function plateName(pl){ const base=(pl.objects[0]||"Plate"+(pl.plate?" "+pl.plate:"")).replace(/\.(stl|3mf|obj|step)$/i,""); return base+(pl.objects.length>1?" +"+(pl.objects.length-1):""); }
 function renderSend(){
   const sel=$("plateSel");
@@ -1698,7 +1927,6 @@ function renderSend(){
   const pl=curPlate();
   $("plateInfo").innerHTML = pl ? [["Sliced for",pl.model||pl.preset||"unknown printer"],["Time",pl.time||"–"],["Filament",pl.weight||"–"],["Objects",pl.objects.length?pl.objects.slice(0,4).join(", ")+(pl.objects.length>4?"…":""):"–"]]
     .map(([k,v])=>`<span class="read">${esc(k)}<b>${esc(v)}</b></span>`).join("") : "";
-  if(pl && !S.nameEdited) $("farmName").value=plateName(pl);
   const ps=S.printers.filter(p=>p.online).concat(S.printers.filter(p=>!p.online));
   for(const dn in S.farmSel){ const p=S.printers.find(x=>x.deviceName===dn); if(!p||farmWhy(p,pl)) delete S.farmSel[dn]; }
   $("farmList").innerHTML = ps.length ? ps.map(p=>{ const why=farmWhy(p,pl), mm=!why&&farmMismatch(p,pl);
@@ -1706,6 +1934,7 @@ function renderSend(){
       <img src="${esc(p.thumbnail)}" alt="" onerror="this.style.visibility='hidden'"><div><b>${esc(p.name)}</b><div class="small">${esc(p.model)}</div></div>
       ${mm?`<span class="mm">Plate says “${esc(pl.model)}”. Only tick it if this plate was sliced for this printer.</span>`:`<span class="${why?"why":"badge b-"+p.label}">${esc(why||"Ready")}</span>`}</label>`; }).join("")
     : `<div class="small">No printers yet.</div>`;
+  if(pl && !S.nameEdited) $("farmName").value=autoName(pl, S.printers.filter(p=>S.farmSel[p.deviceName]));
   const n=Object.keys(S.farmSel).length;
   const nmm=Object.keys(S.farmSel).filter(dn=>{ const p=S.printers.find(x=>x.deviceName===dn); return p&&farmMismatch(p,pl); }).length;
   const go=$("farmGo"); go.disabled = S.farmBusy || !pl || !n;
@@ -1764,7 +1993,7 @@ $("emailLoginBtn").onclick=()=>{ $("emailLoginBtn").disabled=true; $("loginStatu
 $("logoutBtn").onclick=()=>orca.postMessage({action:"logout"});
 
 orca.onMessage(msg=>{
-  if(msg.type==="init"){
+  if(msg.type==="init"){ $("ver").textContent=msg.version?"v"+msg.version:"";
     S.macros=msg.macros||[]; S.control=!!msg.control;
     renderAuth(msg.signedIn, msg.nickname, msg.avatar);
     if(msg.signedIn){ $("grid").innerHTML='<div class="small">Loading your printers…</div>'; startPolling(); } else showSignedOut();
@@ -1791,7 +2020,7 @@ orca.onMessage(msg=>{
     const old=curPlate(); S.plates=msg.plates||[];
     const keep=old?S.plates.findIndex(p=>p.path===old.path):-1; S.plateIdx=keep>=0?keep:0; if(keep<0) S.nameEdited=false; renderSend();
   } else if(msg.type==="farm_progress"){
-    $("farmStatus").textContent=msg.text||"";
+    $("farmStatus").textContent=msg.text||""; $("farmCancel").textContent=msg.stop?"Stop waiting":"Cancel";
   } else if(msg.type==="farm_line"){
     farmLine(msg.text, msg.cls);
   } else if(msg.type==="farm_done"){
@@ -1891,7 +2120,7 @@ if orca is not None:
                         except Exception as exc:
                             if str(exc) != last_err:  # log each new problem once, not every minute
                                 last_err = str(exc)
-                                print(f"[Workbench] Background printer check failed: {last_err[:300]}")
+                                log(f"[Workbench] Background printer check failed: {last_err[:300]}")
                         finally:
                             self._busy = False
                             self._last_poll = time.time()
@@ -1922,15 +2151,17 @@ if orca is not None:
             threading.Thread(target=_go, daemon=True).start()
 
         def _farm_print(self, uid, token, duid, data, cancel):
-            say = lambda text: self.post_message({"type": "farm_progress", "text": text})
+            say = lambda text, stop=False: self.post_message({"type": "farm_progress", "text": text, "stop": stop})
             line = lambda text, cls="": self.post_message({"type": "farm_line", "text": text, "cls": cls})
-            saved = False
+            saved, sent, started = False, {}, set()  # sent: deviceName -> its status just before we sent
+            names = {}
+            clock = lambda s: f"{s // 60}:{s % 60:02d}"
             try:
                 path = str(data.get("path") or "")
                 if path not in find_session_gcodes():
                     raise RuntimeError("That plate's G-code is gone (it may have been re-sliced). Press Find plates.")
                 plate = describe_plate(path)
-                wanted = [str(d) for d in (data.get("dns") or [])][:MAX_FARM]
+                wanted = list(dict.fromkeys(str(d) for d in (data.get("dns") or [])))[:MAX_FARM]  # each printer once
                 anyway = {str(d) for d in (data.get("anyway") or [])}
                 say("Checking the printers…")
                 printers = {p["deviceName"]: p for p in fetch_printers(uid, token, duid)}
@@ -1949,6 +2180,7 @@ if orca is not None:
                         targets.append(p)
                 if not targets:
                     raise RuntimeError("No printer is ready for this plate.")
+                names = {p["deviceName"]: p["name"] for p in targets}
                 file_name = clean_file_name(data.get("name") or "")
                 say(f"Uploading {file_name}…")
                 with open(path, "rb") as f:
@@ -1957,45 +2189,92 @@ if orca is not None:
                     raise FarmCancelled()
                 bundle = request_sts_bundle(uid, token, duid, hashlib.md5(gz).hexdigest())
                 upload_to_oss(bundle, gz, file_name)
-                res = cxy_post_json("/api/cxy/v2/gcode/uploadGcode", {"list": [{"name": file_name, "filekey": bundle["key"]}]},
-                                    uid, token, duid)
+                if cancel.is_set():
+                    raise FarmCancelled()
+                res = save_to_cloud_files(uid, token, duid, file_name, bundle["key"], cancel,
+                                          lambda s: say("Creality Cloud wants a short break between uploads. "
+                                                        f"Trying again… {clock(s)}"))
                 saved = True
                 gcode_id = str((((res.get("result") or {}).get("list") or [{}])[0] or {}).get("id") or "")
                 if not gcode_id:
                     raise RuntimeError("Creality Cloud saved the file but didn't return its ID.")
                 line(f"Uploaded {file_name} to your Creality Cloud files.", "ok")
                 wait_cloud_check(uid, token, duid, gcode_id, cancel,
-                                 lambda s, st=None: say(f"Creality Cloud is checking the file… {s // 60}:{s % 60:02d}"
+                                 lambda s, st=None: say(f"Creality Cloud is checking the file… {clock(s)}"
                                                         + (f" (state {st})" if st is not None else "")))
                 if cancel.is_set():
                     raise FarmCancelled()
                 cfg = gcode_settings(path)
                 fils = gcode_filaments(cfg, path)
-                started = 0
-                for p in targets:
-                    say(f"Starting on {p['name']}…")
-                    payload = {"taskName": file_name, "deviceName": p["deviceName"], "printCount": 1, "gcodeId": gcode_id,
-                               "modelName": file_name,
-                               "gcodeFilePath": f"{bundle['cdn']}/{bundle['key']}" if bundle["cdn"] else ""}
+                link = f"{bundle['cdn']}/{bundle['key']}" if bundle["cdn"] else ""
+
+                def downloading(waiting):
+                    say("Downloading to " + ", ".join(
+                        name + (f" {pct:.0f}%" if pct is not None else "") for name, pct in waiting) + "…")
+
+                say("Getting the printers ready…")
+                for p, note in prepare_printers(uid, token, duid, targets, link, cancel, downloading):
+                    dn = p["deviceName"]
+                    log(f"[Workbench] Multi-colour preparation, {p['model']}: {note}")
+                    say(f"Sending to {p['name']}…")
+                    try:
+                        before = printer_live_states(uid, token, duid, [dn]).get(dn, (None, ""))
+                    except Exception as exc:
+                        log(f"[Workbench] Couldn't read the printer before sending: {str(exc)[:200]}")
+                        before = (None, "")
+                    if cancel.is_set():
+                        raise FarmCancelled()
+                    if before[0] in (1, 3, 5):  # it was ready when we began, but that can be minutes ago
+                        line(f"{p['name']}: {PRINTER_STATES[before[0]]}, skipped.", "bad")
+                        continue
+                    payload = {"taskName": file_name, "deviceName": dn, "printCount": 1, "gcodeId": gcode_id,
+                               "modelName": file_name, "gcodeFilePath": link}
                     mapping = auto_cfs(fils, p.get("cfs") or []) if p.get("cfsConnected") else []
                     if mapping:
                         payload["filamentsList"] = [{k: v for k, v in m.items() if not k.startswith("_")} for m in mapping]
                         payload["enableCfs"] = 1
                     try:
-                        cxy_post_json("/api/rest/print/cluster/addSingleTask", payload, uid, token, duid)
-                        started += 1
-                        extra = (" · CFS " + ", ".join(m["_text"] for m in mapping)) if mapping else ""
-                        line(f"{p['name']}: print started{extra}.", "ok")
+                        clear = send_print(payload, uid, token, duid)
                     except Exception as exc:
+                        log(f"[Workbench] Print refused: {str(exc)[:300]}")
                         msg = "offline or busy" if "2100804" in str(exc) else str(exc)[:160]
                         line(f"{p['name']}: not started ({msg}).", "bad")
-                self.post_message({"type": "farm_done", "ok": started > 0,
-                                   "text": f"Started on {started} of {len(targets)} printer{'s' if len(targets) != 1 else ''}."})
+                        continue
+                    sent[dn] = before
+                    extra = (" · CFS " + ", ".join(m["_text"] for m in mapping)) if mapping else ""
+                    if clear:
+                        line(f"{p['name']}: print sent{extra}.")
+                    else:
+                        line(f"{p['name']}: Creality Cloud didn't answer, so the print may or may not have been sent{extra}.", "warn")
+
+                def on_start(dn):
+                    started.add(dn)
+                    line(f"{names[dn]}: print started.", "ok")
+
+                left = watch_starts(uid, token, duid, sent, file_name, cancel,
+                                    lambda s: say(f"Waiting for the printers to start… {clock(s)}", stop=True), on_start)
+                for dn, state in left.items():
+                    why = ("couldn't confirm it started" if cancel.is_set() or state in (None, 1, 5)
+                           or (state == 2 and sent[dn][0] is None)
+                           else "it hasn't started")
+                    log(f"[Workbench] Not seen starting (gcode {gcode_id}): before {sent[dn]}, last state {state}")
+                    line(f"{names[dn]}: {why}. Check the printer before sending again.", "warn")
+                text = f"Started on {len(started)} of {len(targets)} printer{'s' if len(targets) != 1 else ''}."
+                if left:
+                    text += f" Check {', '.join(names[dn] for dn in left)} before sending again."
+                # ok also clears the ticks, so a printer that may have the print isn't sent it again by accident.
+                self.post_message({"type": "farm_done", "ok": bool(sent), "text": text})
             except FarmCancelled:
-                self.post_message({"type": "farm_done", "ok": False,
-                                   "text": "Cancelled before any printer started." + (" The file is in your Creality Cloud files." if saved else "")})
+                text = "Cancelled before any printer started." + (" The file is in your Creality Cloud files." if saved else "")
+                if sent:
+                    text = f"Cancelled. Already sent to {', '.join(names[dn] for dn in sent)}; nothing else was sent."
+                self.post_message({"type": "farm_done", "ok": bool(sent), "text": text})
             except Exception as exc:
-                self.post_message({"type": "farm_done", "ok": False, "text": str(exc)[:300]})
+                log(f"[Workbench] Send failed: {type(exc).__name__}: {str(exc)[:500]}")
+                text = str(exc)[:300]
+                if sent:
+                    text += f" Already sent to {', '.join(names[dn] for dn in sent)}: check before sending again."
+                self.post_message({"type": "farm_done", "ok": bool(sent), "text": text})
             finally:
                 self._farm_busy = False
 
@@ -2168,16 +2447,27 @@ if orca is not None:
                     self.post_message({"type": "need_login"})
                     return
                 if getattr(self, "_farm_busy", False):
+                    log("[Workbench] Send ignored: one is already running.")
+                    self.post_message({"type": "farm_progress", "text": "A send is already running. Wait for it to "
+                                                                        "finish, or cancel it."})
                     return
+                self._farm_busy = True  # before the approval window, which can let a second press through
                 try:
                     ensure_hosts_approved_on_ui_thread(DEFAULT_ALLOWED_HOSTS)
                 except PermissionError as exc:
+                    self._farm_busy = False
                     self.post_message({"type": "farm_done", "ok": False, "text": f"Network permission declined: {exc}"})
                     return
-                self._farm_busy = True
+                except Exception:
+                    self._farm_busy = False
+                    raise
                 self._farm_cancel = threading.Event()
-                threading.Thread(target=self._farm_print, daemon=True,
-                                 args=(uid, token, duid, data, self._farm_cancel)).start()
+                try:
+                    threading.Thread(target=self._farm_print, daemon=True,
+                                     args=(uid, token, duid, data, self._farm_cancel)).start()
+                except Exception:
+                    self._farm_busy = False
+                    raise
 
             elif action == "pref":
                 cfg["CONTROL"] = bool(data.get("control"))
