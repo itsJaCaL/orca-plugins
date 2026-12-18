@@ -1,0 +1,71 @@
+name: Plugin problem
+description: One of the 3D RoyaL Lab OrcaSlicer plugins did the wrong thing
+title: "[plugin] "
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The **Report a problem** button in each plugin fills in the versions for you.
+        Please don't paste Creality Cloud tokens, passwords or your printer's IP address.
+  - type: dropdown
+    id: plugin
+    attributes:
+      label: Which plugin?
+      options:
+        - Creality Cloud Uploader
+        - Creality Cloud Browser
+        - Creality Print Profile Bridge
+        - Workbench for Creality Cloud
+        - Dynamic Flow Temp
+        - Local Model Library
+        - Orca Mega Debugger
+        - MagForge
+        - Listing Exporter
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: plugin_version
+    attributes:
+      label: Plugin version
+      placeholder: "1.8.2"
+    validations:
+      required: true
+  - type: input
+    id: orca_version
+    attributes:
+      label: OrcaSlicer version
+      placeholder: "2.4.0"
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Computer
+      placeholder: Windows 11 / macOS 15 / Linux
+  - type: textarea
+    id: what_happened
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to make it happen again
+  - type: textarea
+    id: log
+    attributes:
+      label: Messages or log
+      description: |
+        The plugin's message, or the report from Orca Mega Debugger (it already swaps
+        your home folder for ~). Check it for tokens and IP addresses first.
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before posting
+      options:
+        - label: I checked what I pasted for tokens, passwords and addresses
+          required: true

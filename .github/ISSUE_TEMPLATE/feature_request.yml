@@ -1,0 +1,15 @@
+name: Idea
+description: Something a plugin could do, or a new plugin
+title: "[idea] "
+labels: ["enhancement"]
+body:
+  - type: input
+    id: plugin
+    attributes:
+      label: Which plugin (or "new")?
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help, and why?
+    validations:
+      required: true

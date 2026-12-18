@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and help (Discussions)
+    url: https://github.com/itsJaCaL/orca-plugins/discussions
+    about: How do I...? Ask here, not in an issue.
+  - name: Creality Helpful Tips and Tricks (Discord)
+    url: https://discord.gg/ydeFctQzee
+    about: Chat and quick help. Bugs still go in an issue so they don't get lost.
