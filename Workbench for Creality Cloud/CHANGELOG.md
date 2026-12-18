@@ -3,7 +3,7 @@
 Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
 Paste the top entry into the Orca Cloud **Changelog** box when you publish.
 
-## 1.3.1 (not published yet)
+## 1.3.1 (published 2026-12-18 via GitHub)
 
 - 🔐 **No extra prompts when you send a sliced plate.** OrcaSlicer's sliced-plate folder is now asked for together with everything inside it, in the one approval when the plugin loads.
 

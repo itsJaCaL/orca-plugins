@@ -3,7 +3,7 @@
 Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
 Paste the top entry into the Orca Cloud **Changelog** box when you publish.
 
-## 1.8.2 (not published yet)
+## 1.8.2 (published 2026-12-18 via GitHub)
 
 - 🔐 **One approval, and no more prompts per upload.** OrcaSlicer asks about everything the plugin needs once, when it loads: Creality Cloud's addresses and OrcaSlicer's sliced-plate folder with everything inside it. Before, the plugin deleted its previous upload copy before making a new one, and OrcaSlicer asks about every delete outside its own folder, every time. It now just overwrites the copy.
 - 🔒 **Narrower file access.** The plugin used to ask for your whole temp folder and every plugin's data folder. It now asks only for OrcaSlicer's sliced-plate folder.

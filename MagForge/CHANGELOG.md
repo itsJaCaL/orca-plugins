@@ -3,7 +3,7 @@
 Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
 Paste the top entry into the Orca Cloud **Changelog** box when you publish.
 
-## 1.1.1 (not published yet)
+## 1.1.1 (published 2026-12-18 via GitHub)
 
 - 🔐 **Open folder is part of the one approval.** The file manager (Explorer, Finder or your desktop's) that **Open folder** uses is now asked for when the plugin loads, so clicking Open folder the first time no longer brings up a second prompt. It still only opens MagForge's own folders.
 

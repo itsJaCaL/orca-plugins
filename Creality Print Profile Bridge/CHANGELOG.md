@@ -3,7 +3,7 @@
 Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
 Paste the top entry into the Orca Cloud **Changelog** box when you publish.
 
-## 1.1.1 (not published yet)
+## 1.1.1 (published 2026-12-18 via GitHub)
 
 - 🔐 **One short approval.** When OrcaSlicer loads the plugin, it now asks for your Creality Print folder and everything inside it (two lines), instead of listing every profile file and asking again for folders it opens later. Nothing in the folder is read until you say yes.
 
