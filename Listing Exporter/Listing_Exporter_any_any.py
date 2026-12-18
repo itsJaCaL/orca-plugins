@@ -6,9 +6,9 @@
 # name = "Listing Exporter"
 # description = "Write your model listing from the sliced plate, post it to Thingiverse, and fill the upload forms on every other site."
 # author = "JaCaL"
-# version = "1.1.0"
+# version = "1.1.1"
 # ///
-"""Listing Exporter for OrcaSlicer (v1.1.0).
+"""Listing Exporter for OrcaSlicer (v1.1.1).
 
 Reads the sliced plate (preview picture, print time, filament, settings) and writes
 the title, summary, description, print settings and tags for each model site.
@@ -43,7 +43,7 @@ try:
 except ImportError:  # tests and the preview server run without OrcaSlicer
     orca = None
 
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 
 TAB_ICON_SVG = """<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 1024 1024"><rect width="1024" height="1024" rx="224" fill="#1a1d21"/><rect x="232" y="150" width="560" height="724" rx="70" fill="none" stroke="#fb923c" stroke-width="62"/><path d="M340 330H684" stroke="#fdba74" stroke-width="62" stroke-linecap="round"/><path d="M340 450H684" stroke="#fdba74" stroke-width="62" stroke-linecap="round"/><path d="M340 570H560" stroke="#fdba74" stroke-width="62" stroke-linecap="round"/><path d="M560 700l70 70 130-150" fill="none" stroke="#fdba74" stroke-width="62" stroke-linecap="round" stroke-linejoin="round"/></svg>"""
 
@@ -2303,7 +2303,10 @@ if orca is not None:
             # Network: only Thingiverse (sign-in and uploads). The storage server Thingiverse
             # hands out for each file is approved when it is first used. The local socket is
             # the sign-in return address (http://127.0.0.1:12345/).
-            perms = {"fs_read": [orca_temp_root()], "threading": True,
+            # fs_read: the slice folder plus "<folder>\\*" (the folder and everything in it),
+            # so the sliced plates are covered by this one approval, not a prompt per plate.
+            root = os.path.normpath(orca_temp_root())
+            perms = {"fs_read": [root, root + os.sep + "*"], "threading": True,
                      "network_http": [TV_API, TV_WEB], "network_socket": ["127.0.0.1", "localhost"]}
             try:  # the plugin only writes inside its own plugin_data folder
                 perms["fs_readwrite"] = [str(storage_dir(create=False))]

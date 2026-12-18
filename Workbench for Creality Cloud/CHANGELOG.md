@@ -3,6 +3,10 @@
 Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
 Paste the top entry into the Orca Cloud **Changelog** box when you publish.
 
+## 1.3.1 (not published yet)
+
+- 🔐 **No extra prompts when you send a sliced plate.** OrcaSlicer's sliced-plate folder is now asked for together with everything inside it, in the one approval when the plugin loads.
+
 ## 1.3.0 (published 2026-12-13, Orca Cloud review: Low risk)
 
 - 🔔 **Orca pop-ups when a printer changes state.** When a print finishes, pauses or a printer reports an error, OrcaSlicer shows a pop-up starting with the printer's name, like "Chris: print finished (Benchy.gcode)", so you see it on the Prepare tab too. You get one pop-up per change, and none for what printers were already doing when Orca started. While the Workbench tab is refreshing, it uses those results (no extra requests). Otherwise it checks Creality Cloud once a minute, only while you're signed in. Older OrcaSlicer versions without pop-ups write the message to the log instead.

@@ -76,7 +76,7 @@ Plugins → arrow next to Install plugin → **Install local plugin** → pick t
 ## Permissions it asks for
 | Permission | Why |
 | :--- | :--- |
-| `fs_read`: `<temp>\orcaslicer_model` | Read the sliced plates' G-code. Orca still asks once for each folder and plate file the first time (seen in Orca's log; the Cloud Uploader gets the same prompts). |
+| `fs_read`: `<temp>\orcaslicer_model` and `<temp>\orcaslicer_model\*` | Read the sliced plates' G-code. Declared with `\*` since 1.1.1, so the plates are covered by the one approval at load. |
 | `fs_readwrite`: its own plugin data folder | Tab icon, saved listings, your picked files |
 | `process`: `explorer.exe` (`open` / `xdg-open`) | **Show in folder** |
 | `threading` | Uploads and the sign-in listener run in the background |

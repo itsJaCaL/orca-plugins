@@ -107,6 +107,7 @@ Everything is kept in MagForge's own data folder, `orca_plugins/plugin_data/…`
 | `exports/` | BOM and My Magnets exports |
 
 - **No network access.**
+- **Open folder** opens MagForge's own folders in Explorer (Finder, or `xdg-open` on Linux). That program is asked for in the one approval when the plugin loads (1.1.1+).
 - **Files you import** are read by the page itself, so MagForge needs no file permission for them.
 - **Errors** come back as messages in the tab and as Orca notifications. Full tracebacks go to Orca's Python log. A failure never takes Orca down.
 

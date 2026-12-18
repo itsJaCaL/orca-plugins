@@ -29,4 +29,5 @@
 | `network_http` (Creality hosts only) | Printer list, status, history, controls, sign-in, printer pictures |
 | `network_socket` 127.0.0.1 / localhost | The short-lived browser sign-in listener |
 | `threading` | Cloud calls run in the background so the tab never freezes, plus the once-a-minute printer check for Orca pop-ups (only when the tab isn't refreshing) |
+| `fs_read`: `<temp>\orcaslicer_model` and `<temp>\orcaslicer_model\*` | Sending a sliced plate to printers (one approval at load since 1.3.1) |
 | `fs_readwrite` (plugin storage only) | The tab icon |

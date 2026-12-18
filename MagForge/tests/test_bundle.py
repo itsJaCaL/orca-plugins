@@ -97,7 +97,9 @@ class Bundle(unittest.TestCase):
         r = json.loads(line[0][6:])
         self.assertEqual(r["plugins"], 1)
         self.assertEqual(r["caps"], ["MagForgePage", "MagForgePauses"])
-        self.assertEqual(r["perms"], {"threading": True})
+        self.assertEqual(r["perms"].get("threading"), True)
+        self.assertEqual(len(r["perms"].get("process", [])), 1)  # the file manager, for Open folder
+        self.assertEqual(set(r["perms"]), {"threading", "process"})
         self.assertEqual(r["dock"], 1)
         self.assertGreater(r["ui_len"], 10000)
         self.assertTrue(r["icon"])

@@ -23,8 +23,7 @@
 | Permission | Why |
 | :--- | :--- |
 | `network_http` (Creality and upload hosts) | Sign-in, printer list, upload, starting the print |
-| `fs_read` | Reading the sliced G-code |
-| `fs_readwrite` | Plugin storage (state, tab icon) |
+| `fs_read`, `fs_readwrite`: `<temp>\orcaslicer_model` and `<temp>\orcaslicer_model\*` | Reading the sliced G-code and writing the post-processed copy that is uploaded (overwritten, never deleted, so no per-upload prompt) |
 | `threading` | Uploads run in the background |
 
 ## Files

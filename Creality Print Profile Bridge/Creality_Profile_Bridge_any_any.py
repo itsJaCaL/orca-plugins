@@ -6,9 +6,9 @@
 # name = "Profile Bridge for Creality Print"
 # description = "Convert your Creality Print machine, filament and process profiles into native OrcaSlicer presets. Unofficial, not affiliated with Creality."
 # author = "JaCaL"
-# version = "1.1.0"
+# version = "1.1.1"
 # ///
-"""Profile Bridge for Creality Print for OrcaSlicer (v1.1.0).
+"""Profile Bridge for Creality Print for OrcaSlicer (v1.1.1).
 
 Finds Creality Print's profile folders, resolves inherited base profiles, maps
 Creality settings to OrcaSlicer equivalents, lets you review and edit them in
@@ -285,63 +285,19 @@ def resolve_user_chosen_source(chosen_path: str) -> str:
     return p
 
 
-def collect_exact_creality_fs_targets() -> list[str]:
+def creality_root_fs_targets() -> list[str]:
+    """What the plugin declares when it loads: each Creality Print folder that exists
+    plus "<folder>\\*". Orca treats "<folder>\\*" as the folder, every sub-folder at
+    any depth and every file in them (tested in Orca 2.5 for Local Model Library), so
+    the approval is a couple of lines however many profiles there are, and nothing is
+    listed or read before the user says yes."""
     targets: list[str] = []
-    seen: set[str] = set()
-
-    def _add(s: str):
-        if s and s not in seen:
-            seen.add(s)
-            targets.append(s)
-
     for root in get_creality_print_root_candidates():
-        if not os.path.isdir(root):
-            continue
-        _add(root)
-        try:
-            root_entries = os.listdir(root)
-        except OSError:
-            continue
-        for rname in root_entries:
-            vdir = os.path.join(root, rname)
-            if not os.path.isdir(vdir):
-                continue
-            _add(vdir)
-            # Creality Print's own system profiles: the parents user profiles inherit from.
-            system_root = os.path.join(vdir, "system")
-            if os.path.isdir(system_root):
-                _add(system_root)
-            user_root = os.path.join(vdir, "user")
-            bases_to_scan = [vdir]
-            if os.path.isdir(user_root):
-                _add(user_root)
-                try:
-                    for uname in os.listdir(user_root):
-                        udir = os.path.join(user_root, uname)
-                        if os.path.isdir(udir):
-                            _add(udir)
-                            bases_to_scan.append(udir)
-                except OSError:
-                    pass
-            for bdir in bases_to_scan:
-                for cat in ("machine", "filament", "process"):
-                    cdir = os.path.join(bdir, cat)
-                    if not os.path.isdir(cdir):
-                        continue
-                    _add(cdir)
-                    sub_dirs = [cdir]
-                    base_sub = os.path.join(cdir, "base")
-                    if os.path.isdir(base_sub):
-                        _add(base_sub)
-                        sub_dirs.append(base_sub)
-                    for sdir in sub_dirs:
-                        try:
-                            fnames = os.listdir(sdir)
-                        except OSError:
-                            continue
-                        for fn in fnames:
-                            if fn.endswith(".json") or fn.endswith(".info"):
-                                _add(os.path.join(sdir, fn))
+        if os.path.isdir(root):
+            norm = os.path.normpath(root).rstrip("\\/")
+            for t in (norm, norm + os.sep + "*"):
+                if t not in targets:
+                    targets.append(t)
     return targets
 
 
@@ -2681,7 +2637,10 @@ if orca is not None:
     @orca.plugin
     class CrealityProfileBridgePlugin(orca.base):
         def register_capabilities(self):
-            read_targets = collect_exact_creality_fs_targets()
+            # One approval when OrcaSlicer loads the plugin: each Creality Print folder
+            # that exists, plus "<folder>\\*" (the folder and everything inside it).
+            # Writing presets goes into OrcaSlicer's own user folder, which needs no permission.
+            read_targets = creality_root_fs_targets()
             if read_targets:
                 orca.request_permissions(fs_read=read_targets)
             orca.register_capability(CrealityProfileBridgePage)

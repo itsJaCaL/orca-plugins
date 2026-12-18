@@ -3,6 +3,10 @@
 Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
 Paste the top entry into the Orca Cloud **Changelog** box when you publish.
 
+## 1.1.1 (not published yet)
+
+- 🔐 **Open folder is part of the one approval.** The file manager (Explorer, Finder or your desktop's) that **Open folder** uses is now asked for when the plugin loads, so clicking Open folder the first time no longer brings up a second prompt. It still only opens MagForge's own folders.
+
 ## 1.1.0 (published 2026-12-04, Orca Cloud review: Low risk)
 
 - 🌗 Follows OrcaSlicer's light or dark theme, and switches live when you change it in Orca.

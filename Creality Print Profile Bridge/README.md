@@ -22,7 +22,7 @@
 ## Permissions it asks for
 | Permission | Why |
 | :--- | :--- |
-| `fs_read` (Creality Print folders) | Reading your Creality Print profiles. Orca asks once per folder it opens. |
+| `fs_read`: the Creality Print folder and `folder\*` | Reading your Creality Print profiles. One approval when OrcaSlicer loads the plugin (1.1.1+). A different folder you pick with **Browse** is asked about when you pick it. |
 
 ## Files
 | File | What it is |

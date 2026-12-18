@@ -6,9 +6,9 @@
 # name = "MagForge"
 # description = "Find magnet holes, match magnets to your printer's clearance, plan pockets and add the pause to seal magnets in."
 # author = "JaCaL"
-# version = "1.1.0"
+# version = "1.1.1"
 # ///
-"""MagForge for OrcaSlicer (v1.1.0).
+"""MagForge for OrcaSlicer (v1.1.1).
 
 Detects magnet holes and sealed voids in your models, ranks magnets from an 800+ size library
 (plus your own) against your printer's calibrated clearance, plans new or resized pockets
@@ -25268,7 +25268,7 @@ def _module_session():
     Mesh, write_stl = _mod_meshio.Mesh, _mod_meshio.write_stl
     Pocket, plan_pocket, warning_text, snap_to_surface = _mod_plan.Pocket, _mod_plan.plan, _mod_plan.warning_text, _mod_plan.snap_to_surface
 
-    VERSION = "1.1.0"
+    VERSION = "1.1.1"
     CHUNK = 192 * 1024
 
     DEFAULT_SETTINGS = {
@@ -26417,11 +26417,31 @@ def _module_plugin():
                            "settings > Machine G-code > Pause G-code yourself.")
 
 
+    def _explorer_exe():
+        return os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "explorer.exe")
+
+
+    def _xdg_open_exe():
+        import shutil
+        return shutil.which("xdg-open") or "/usr/bin/xdg-open"
+
+
+    def open_folder_process():
+        """The one program MagForge may start (File Explorer / Finder / the desktop's file
+        manager, for Open folder). Declared when the plugin loads so it is part of the one
+        approval instead of a prompt the first time Open folder is clicked."""
+        if os.name == "nt":
+            return [_explorer_exe()]
+        if sys.platform == "darwin":
+            return ["/usr/bin/open"]
+        return [_xdg_open_exe()]
+
+
     def reveal_in_file_manager(path):
         """Show one of MagForge's own folders in the file manager (only when you click Open folder)."""
         try:
             if os.name == "nt":
-                exe = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "explorer.exe")
+                exe = _explorer_exe()
                 if os.path.isdir(path):
                     subprocess.Popen([exe, path])
                 else:
@@ -26429,7 +26449,7 @@ def _module_plugin():
             elif sys.platform == "darwin":
                 subprocess.Popen(["/usr/bin/open", "-R", path])
             else:
-                subprocess.Popen(["xdg-open", path if os.path.isdir(path) else os.path.dirname(path)])
+                subprocess.Popen([_xdg_open_exe(), path if os.path.isdir(path) else os.path.dirname(path)])
         except Exception as exc:
             log(f"reveal failed: {exc}")
 
@@ -26876,7 +26896,7 @@ if orca is not None:
     class MagForgePlugin(orca.base):
         def register_capabilities(self):
             try:
-                orca.request_permissions(threading=True)
+                orca.request_permissions(threading=True, process=_mod_plugin.open_folder_process())
             except Exception:
                 pass
             orca.register_capability(_mod_plugin.MagForgePage)

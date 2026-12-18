@@ -85,7 +85,7 @@ A small **side panel** in Prepare and Preview lists the magnets and a tick-off l
 | **Its own data folder** | Your magnets, calibration, plans, pocket STLs, coupons and exports are saved there. |
 | **numpy** | Installed by OrcaSlicer on first load. Hole detection uses it. |
 | **Background threads** | Hole detection runs in the background so OrcaSlicer stays responsive. |
-| **File Explorer** *(why the rating is Medium)* | Only when you click **Open folder**, MagForge opens its own pockets, coupons or exports folder in Explorer (Finder on macOS). It never runs anything else. |
+| **File Explorer** | Only when you click **Open folder**, MagForge opens its own pockets, coupons or exports folder in Explorer (Finder on macOS). It never runs anything else. OrcaSlicer asks for it in the one approval when the plugin loads. |
 
 ---
 

@@ -164,11 +164,31 @@ class OrcaHost:
                        "settings > Machine G-code > Pause G-code yourself.")
 
 
+def _explorer_exe():
+    return os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "explorer.exe")
+
+
+def _xdg_open_exe():
+    import shutil
+    return shutil.which("xdg-open") or "/usr/bin/xdg-open"
+
+
+def open_folder_process():
+    """The one program MagForge may start (File Explorer / Finder / the desktop's file
+    manager, for Open folder). Declared when the plugin loads so it is part of the one
+    approval instead of a prompt the first time Open folder is clicked."""
+    if os.name == "nt":
+        return [_explorer_exe()]
+    if sys.platform == "darwin":
+        return ["/usr/bin/open"]
+    return [_xdg_open_exe()]
+
+
 def reveal_in_file_manager(path):
     """Show one of MagForge's own folders in the file manager (only when you click Open folder)."""
     try:
         if os.name == "nt":
-            exe = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "explorer.exe")
+            exe = _explorer_exe()
             if os.path.isdir(path):
                 subprocess.Popen([exe, path])
             else:
@@ -176,7 +196,7 @@ def reveal_in_file_manager(path):
         elif sys.platform == "darwin":
             subprocess.Popen(["/usr/bin/open", "-R", path])
         else:
-            subprocess.Popen(["xdg-open", path if os.path.isdir(path) else os.path.dirname(path)])
+            subprocess.Popen([_xdg_open_exe(), path if os.path.isdir(path) else os.path.dirname(path)])
     except Exception as exc:
         log(f"reveal failed: {exc}")
 

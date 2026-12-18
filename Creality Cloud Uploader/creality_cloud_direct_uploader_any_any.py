@@ -6,9 +6,9 @@
 # name = "Cloud Uploader for Creality"
 # description = "Upload sliced G-code to Creality Cloud and start prints on your Creality printers without leaving OrcaSlicer. Unofficial, not affiliated with Creality."
 # author = "JaCaL"
-# version = "1.8.1"
+# version = "1.8.2"
 # ///
-"""Cloud Uploader for Creality for OrcaSlicer (v1.8.1).
+"""Cloud Uploader for Creality for OrcaSlicer (v1.8.2).
 
 Signs in to Creality Cloud, finds your bound printers, names files from slicer
 metadata, uploads the finished (post-processed) G-code and starts the print.
@@ -93,24 +93,9 @@ DEFAULT_ALLOWED_HOSTS = [
 
 
 def _scoped_temp_roots() -> list[str]:
-    roots = []
-    base = os.path.join(tempfile.gettempdir(), "orcaslicer_model")
-    roots.append(base)
-    try:
-        storage_dir = orca.host.plugin.storage()
-        if storage_dir:
-            roots.append(os.path.dirname(storage_dir))
-    except Exception:
-        pass
-    roots.append(tempfile.gettempdir())
-    # Deduplicate while preserving order
-    seen = set()
-    out = []
-    for r in roots:
-        if r and r not in seen:
-            seen.add(r)
-            out.append(r)
-    return out
+    """OrcaSlicer's sliced-plate folder and everything inside it, as declared at load."""
+    base = os.path.normpath(os.path.join(tempfile.gettempdir(), "orcaslicer_model"))
+    return [base, base + os.sep + "*"]
 
 
 def find_session_gcodes() -> list[str]:
@@ -1382,12 +1367,8 @@ def run_active_pipeline_post_processing(raw_gcode_path):
     clean_dir = os.path.dirname(os.path.dirname(raw_gcode_path)) if "Metadata" in raw_gcode_path else os.path.dirname(raw_gcode_path)
     working_path = os.path.join(clean_dir, "dispatch_processed.gcode")
 
-    try:
-        if os.path.exists(working_path):
-            os.remove(working_path)
-    except Exception:
-        pass
-
+    # "wb" overwrites an earlier copy. No os.remove first: Orca asks about every delete
+    # outside its own data folder, every time, so a delete here meant a prompt per upload.
     with open(raw_gcode_path, "rb") as src, open(working_path, "wb") as dst:
         dst.write(src.read())
 
@@ -1508,7 +1489,7 @@ def run_active_pipeline_post_processing(raw_gcode_path):
 
 
 # ---------------------------------------------------------
-# 3. NATIVE UI TAB (v1.8.1)
+# 3. NATIVE UI TAB (v1.8.2)
 # ---------------------------------------------------------
 PAGE_HTML = r"""<!doctype html><html lang="en"><meta charset="utf-8">
 <style>
@@ -1727,7 +1708,7 @@ nav button.on,nav button.active,.cat-tab.on,.cat-tab.active,.tab.on,.tab.active{
 </style>
 <div class="wrap">
   <div class="head-row">
-    <h3 class="head-title">🚀 Cloud Uploader for Creality <span class="ver-pill">v1.8.1</span></h3>
+    <h3 class="head-title">🚀 Cloud Uploader for Creality <span class="ver-pill">v1.8.2</span></h3>
     <div id="userBadge" class="user-badge"><span class="user-avatar">?</span><span>Not Signed In</span></div>
   </div>
 
@@ -3314,6 +3295,9 @@ class CrealityCloudUploaderPage(orca.pages.PagesPluginCapabilityBase):
 @orca.plugin
 class CrealityCloudPlugin(orca.base):
     def register_capabilities(self):
+        # Files: only OrcaSlicer's sliced-plate folder plus "<folder>\\*" (the folder and
+        # everything in it). Read for the G-code; write for the post-processed copy that is
+        # uploaded. Plugin storage is inside OrcaSlicer's data folder and needs no permission.
         scoped_paths = _scoped_temp_roots()
         orca.request_permissions(
             fs_read=scoped_paths,

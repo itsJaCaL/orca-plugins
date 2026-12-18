@@ -6,9 +6,9 @@
 # name = "Creality Cloud Workbench"
 # description = "All your Creality Cloud printers in one OrcaSlicer tab: live status, CFS colours, printer files, history, controls, macro buttons and G-code. Unofficial, not affiliated with Creality."
 # author = "JaCaL"
-# version = "1.3.0"
+# version = "1.3.1"
 # ///
-"""Creality Cloud Workbench for OrcaSlicer (v1.3.0).
+"""Creality Cloud Workbench for OrcaSlicer (v1.3.1).
 
 One tab for every printer on your Creality Cloud account: live status, temperatures,
 progress and time left, CFS slot colours, the files stored on each printer, your print
@@ -50,7 +50,7 @@ try:
 except ImportError:
     orca = None
 
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 BASE_URL = "https://www.crealitycloud.com"
 
 DEFAULT_ALLOWED_HOSTS = [
@@ -2201,10 +2201,11 @@ if orca is not None:
             # Printer controls go through Creality Cloud (rpc set), like Creality's own Workbench.
             # Files are only written in the plugin's own storage folder (the tab icon).
             # 127.0.0.1 is the short-lived browser sign-in listener.
-            # fs_read: only Orca's own sliced-plate folder, to send a sliced plate to printers.
+            # fs_read: only Orca's own sliced-plate folder (plus "<folder>\\*", everything inside it,
+            # so sending a plate needs no extra prompt), to send a sliced plate to printers.
             perms = {
                 "network_http": DEFAULT_ALLOWED_HOSTS,
-                "fs_read": [SLICE_ROOT],
+                "fs_read": [SLICE_ROOT, os.path.join(SLICE_ROOT, "*")],
                 "network_socket": ["127.0.0.1", "localhost"],
                 "threading": True,
             }

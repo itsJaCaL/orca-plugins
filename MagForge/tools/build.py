@@ -137,7 +137,7 @@ if orca is not None:
     class MagForgePlugin(orca.base):
         def register_capabilities(self):
             try:
-                orca.request_permissions(threading=True)
+                orca.request_permissions(threading=True, process=_mf.open_folder_process())
             except Exception:
                 pass
             orca.register_capability(_mf.MagForgePage)
@@ -162,7 +162,7 @@ if orca is not None:
     class MagForgePlugin(orca.base):
         def register_capabilities(self):
             try:
-                orca.request_permissions(threading=True)
+                orca.request_permissions(threading=True, process=_mod_plugin.open_folder_process())
             except Exception:
                 pass
             orca.register_capability(_mod_plugin.MagForgePage)
@@ -195,7 +195,7 @@ def build_wheel(ver):
         "from magforge import plugin as _mf\n\n"
         "try:\n    import orca\nexcept ImportError:\n    orca = None\n\n"
         "if orca is not None:\n    @orca.plugin\n    class MagForgePlugin(orca.base):\n"
-        "        def register_capabilities(self):\n            try:\n                orca.request_permissions(threading=True)\n"
+        "        def register_capabilities(self):\n            try:\n                orca.request_permissions(threading=True, process=_mf.open_folder_process())\n"
         "            except Exception:\n                pass\n            orca.register_capability(_mf.MagForgePage)\n"
         "            orca.register_capability(_mf.MagForgePauses)\n")
     files["magforge_plugin.py"] = entry.encode("utf-8")
