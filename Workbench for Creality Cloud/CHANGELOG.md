@@ -3,7 +3,7 @@
 Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
 Paste the top entry into the Orca Cloud **Changelog** box when you publish.
 
-## 1.3.4 (not published yet)
+## 1.3.4 (published 2026-12-20 via GitHub)
 
 - **Fixed: multi-colour (CFS) prints from the 📤 Send tab could pull filament from the wrong slot.** If a colour wasn't in the slot matching its place in the file, the printer ignored the match and used the slots in order, even an empty one. Workbench now tells the printer which filament in the file each slot is for, the same way Creality Print does. Thanks @lenonmoreschi.
 - **The log shows the slot mapping.** The exact filament list sent to each printer is now in OrcaSlicer's log. Your account details are left out.

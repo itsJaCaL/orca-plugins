@@ -2,13 +2,13 @@
 
 Live: **1.8.4** (published 2026-12-20 via GitHub release).
 
-## 1.8.5: not published yet
+## 1.8.5: published 2026-12-20
 
 CFS slot mapping (@lenonmoreschi, Hi with CFS): `filamentId` in `filamentsList` is the G-code tool (T0 = T1A, T1 = T1B), not the slot. `cId` is the slot. Read from Creality Print 7.2's send page (`resources/web/sendToPrinterPage`). Tested against the fake cloud, and needs Lenon to confirm on the Hi.
 
 Sent to Chris through the real cloud on 2026-12-20 with two swapped filaments (T0 to slot 3, T1 to slot 2). The cloud passed the list on unchanged and the updated CrealityBridge set T0 to gate 2 and T1 to gate 1. Happy Hare paused at its gate check before heating and the job was cancelled, so no colour change has been printed yet.
 
-Happy Hare users need the CrealityBridge update first (gate from `cId`, branch `feature/fixes-repair-check`). Workbench 1.3.4 and Model Browser 1.4.1 have the same fix.
+Happy Hare users need the CrealityBridge update first (gate from `cId`, on its main since 2026-12-20). Workbench 1.3.4 and Model Browser 1.4.1 have the same fix.
 
 ## 1.8.4: published 2026-12-20
 
