@@ -470,6 +470,23 @@ class SendTest(unittest.TestCase):
         self.assertIn("Started on 0 of 1", r["text"])
         self.assertIn("couldn't confirm", self.lines())
 
+    # --- printers that rename the file ------------------------------------------------------------
+    def test_BUG_start_is_seen_when_the_printer_renames_the_file(self):
+        """CrealityBridge saves spaces and symbols as "_" (both printers, 2026-12-20)."""
+        ours = lambda now, name, before=(0, ""): w.is_our_print(now, before, name)
+        self.assertTrue(ours((1, "Lid_v3_3h19m12s_0.20mm_PLA.gcode"), "Lid v3_3h19m12s_0.20mm_PLA.gcode"))
+        self.assertTrue(ours((1, "Cube__50___2_.gcode"), "Cube (50%)(2).gcode"))
+
+    def test_names_the_printer_keeps_still_match(self):
+        self.assertTrue(w.is_our_print((1, "Lid v3 (2).gcode"), (0, ""), "Lid v3 (2).gcode"))
+        self.assertTrue(w.is_our_print((1, "Lid%20v3%20%282%29.gcode"), (0, ""), "Lid v3 (2).gcode"))
+
+    def test_renamed_file_is_not_mistaken_for_another_print(self):
+        self.assertFalse(w.is_our_print((1, "Some_Other_Part.gcode"), (0, ""), "Lid v3.gcode"))
+        # the same file was already printing, or already finished, before we sent it
+        self.assertFalse(w.is_our_print((1, "Lid_v3.gcode"), (1, "Lid_v3.gcode"), "Lid v3.gcode"))
+        self.assertFalse(w.is_our_print((2, "Lid_v3.gcode"), (2, "Lid_v3.gcode"), "Lid v3.gcode"))
+
     # --- file names: the same as the Cloud Uploader ------------------------------------------------------
     def plate_name(self, text):
         with open(self.gcode, "w") as f:

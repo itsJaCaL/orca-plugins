@@ -6,9 +6,9 @@
 # name = "Creality Cloud Workbench"
 # description = "All your Creality Cloud printers in one OrcaSlicer tab: live status, CFS colours, printer files, history, controls, macro buttons and G-code. Unofficial, not affiliated with Creality."
 # author = "JaCaL"
-# version = "1.3.2"
+# version = "1.3.3"
 # ///
-"""Creality Cloud Workbench for OrcaSlicer (v1.3.2).
+"""Creality Cloud Workbench for OrcaSlicer (v1.3.3).
 
 One tab for every printer on your Creality Cloud account: live status, temperatures,
 progress and time left, CFS slot colours, the files stored on each printer, your print
@@ -50,7 +50,7 @@ try:
 except ImportError:
     orca = None
 
-VERSION = "1.3.2"
+VERSION = "1.3.3"
 BASE_URL = "https://www.crealitycloud.com"
 
 DEFAULT_ALLOWED_HOSTS = [
@@ -1177,9 +1177,11 @@ def printer_live_states(uid: str, token: str, duid: str, dns: list[str]) -> dict
 def is_our_print(now: tuple, before: tuple, file_name: str) -> bool:
     """Is the printer's (state, file name) our print, given what it reported just before we sent it?
     Complete (2) counts too: a short print can be over before we look. But not if the printer couldn't be read
-    before: then it could be an older print of the same file."""
-    stem = os.path.splitext(file_name)[0]
-    names = lambda f: bool(f) and stem in urllib.parse.unquote(f)
+    before: then it could be an older print of the same file.
+    Names are compared the way CrealityBridge saves them, with spaces and symbols as "_"."""
+    saved = lambda f: re.sub(r"[^\w.\-]", "_", f.strip()).lstrip(".")
+    stem = saved(os.path.splitext(file_name)[0])
+    names = lambda f: bool(f) and stem in saved(urllib.parse.unquote(f))
     (state, current), (old_state, old_current) = now, before
     if state in (1, 5):
         if old_state in (1, 5) and names(old_current):

@@ -3,6 +3,10 @@
 Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
 Paste the top entry into the Orca Cloud **Changelog** box when you publish.
 
+## 1.3.3 (published 2026-12-20 via GitHub)
+
+- **Fixed: the 📤 Send tab couldn't confirm some prints that had already started.** This happened on printers connected through CrealityBridge when the file name had spaces or symbols like brackets. CrealityBridge saves those as underscores, so Workbench didn't recognise its own file. Both spellings now match.
+
 ## 1.3.2 (published 2026-12-19 via GitHub)
 
 Fixes for the 📤 Send tab:

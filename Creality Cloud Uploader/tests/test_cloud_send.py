@@ -447,6 +447,27 @@ class SendTest(unittest.TestCase):
         self.assertNotIn("has started", r.get("headline", ""))
         self.assertEqual(len(self.cloud.prints), 1)
 
+    # --- printers that rename the file ------------------------------------------------------------
+    def watch(self, reported, file_name, before=(0, "")):
+        self.cloud.printer = lambda s, p: (1, reported)
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            return u.wait_for_printer_start("1", "t", "d", PRINTER, file_name, before=before)
+
+    def test_BUG_start_is_seen_when_the_printer_renames_the_file(self):
+        """CrealityBridge saves spaces and symbols as "_" (both printers, 2026-12-20)."""
+        self.assertIs(self.watch("Lid_v3_3h19m12s_0.20mm_PLA.gcode",
+                                 "Lid v3_3h19m12s_0.20mm_PLA.gcode"), True)
+        self.assertIs(self.watch("Cube__50___2_.gcode", "Cube (50%)(2).gcode"), True)
+
+    def test_names_the_printer_keeps_still_match(self):
+        self.assertIs(self.watch("Lid v3 (2).gcode", "Lid v3 (2).gcode"), True)
+        self.assertIs(self.watch("Lid%20v3%20%282%29.gcode", "Lid v3 (2).gcode"), True)
+
+    def test_renamed_file_is_not_mistaken_for_another_print(self):
+        self.assertIsNone(self.watch("Some_Other_Part.gcode", "Lid v3.gcode"))
+        # the same file was already printing before we sent it
+        self.assertIsNone(self.watch("Lid_v3.gcode", "Lid v3.gcode", before=(1, "Lid_v3.gcode")))
+
     # --- other messages and the log ---------------------------------------------------------------
     def test_BUG_saving_settings_does_not_unlock_the_buttons(self):
         self.press()

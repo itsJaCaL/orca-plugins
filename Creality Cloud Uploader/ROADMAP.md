@@ -1,6 +1,10 @@
 # Roadmap: Cloud Uploader for Creality
 
-Live: **1.8.3** (published 2026-12-19 via GitHub release).
+Live: **1.8.4** (published 2026-12-20 via GitHub release).
+
+## 1.8.4: published 2026-12-20
+
+Start check compares file names the way CrealityBridge saves them (spaces and symbols as "_"). Seen on both printers on 2026-12-20. Tested against the fake cloud and the two real file names; not yet seen confirming a real print.
 
 ## 1.8.3: published 2026-12-19
 

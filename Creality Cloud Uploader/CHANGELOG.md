@@ -3,6 +3,10 @@
 Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
 Paste the top entry into the Orca Cloud **Changelog** box when you publish.
 
+## 1.8.4 (published 2026-12-20 via GitHub)
+
+- **Fixed: the plugin said it couldn't confirm a print that had already started.** This happened on printers connected through CrealityBridge when the file name had spaces or symbols like brackets. CrealityBridge saves those as underscores, so the plugin didn't recognise its own file. Both spellings now match.
+
 ## 1.8.3 (published 2026-12-19 via GitHub)
 
 - **Multi-colour (CFS) printers: the file goes to the printer first.** On printers with more than one CFS slot, Creality Print has the printer download and read the file, waits until it's ready, and only then sends the print. The plugin sent the print straight away. It now follows the same order, and you can cancel during the download.

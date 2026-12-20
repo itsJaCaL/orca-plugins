@@ -6,9 +6,9 @@
 # name = "Cloud Uploader for Creality"
 # description = "Upload sliced G-code to Creality Cloud and start prints on your Creality printers without leaving OrcaSlicer. Unofficial, not affiliated with Creality."
 # author = "JaCaL"
-# version = "1.8.3"
+# version = "1.8.4"
 # ///
-"""Cloud Uploader for Creality for OrcaSlicer (v1.8.3).
+"""Cloud Uploader for Creality for OrcaSlicer (v1.8.4).
 
 Signs in to Creality Cloud, finds your bound printers, names files from slicer
 metadata, uploads the finished (post-processed) G-code and starts the print.
@@ -1388,7 +1388,11 @@ def printer_live_state(uid: str, token: str, duid: str, device_id: str) -> tuple
 
 
 def _names_file(current: str, file_name: str) -> bool:
-    return bool(current) and os.path.splitext(file_name)[0] in urllib.parse.unquote(current)
+    """Does the printer's current file name mean file_name? Compared the way CrealityBridge saves names, with
+    spaces and symbols as "_", so "Lid v3 (2)" matches "Lid_v3__2_"."""
+    def saved(name: str) -> str:
+        return re.sub(r"[^\w.\-]", "_", name.strip()).lstrip(".")
+    return bool(current) and saved(os.path.splitext(file_name)[0]) in saved(urllib.parse.unquote(current))
 
 
 def is_our_print(now: tuple, before: tuple, file_name: str) -> bool:
@@ -1634,7 +1638,7 @@ def run_active_pipeline_post_processing(raw_gcode_path):
 
 
 # ---------------------------------------------------------
-# 3. NATIVE UI TAB (v1.8.3)
+# 3. NATIVE UI TAB (v1.8.4)
 # ---------------------------------------------------------
 PAGE_HTML = r"""<!doctype html><html lang="en"><meta charset="utf-8">
 <style>
@@ -1853,7 +1857,7 @@ nav button.on,nav button.active,.cat-tab.on,.cat-tab.active,.tab.on,.tab.active{
 </style>
 <div class="wrap">
   <div class="head-row">
-    <h3 class="head-title">🚀 Cloud Uploader for Creality <span class="ver-pill">v1.8.3</span></h3>
+    <h3 class="head-title">🚀 Cloud Uploader for Creality <span class="ver-pill">v1.8.4</span></h3>
     <div id="userBadge" class="user-badge"><span class="user-avatar">?</span><span>Not Signed In</span></div>
   </div>
 
