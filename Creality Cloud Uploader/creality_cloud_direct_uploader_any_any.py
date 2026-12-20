@@ -6,9 +6,9 @@
 # name = "Cloud Uploader for Creality"
 # description = "Upload sliced G-code to Creality Cloud and start prints on your Creality printers without leaving OrcaSlicer. Unofficial, not affiliated with Creality."
 # author = "JaCaL"
-# version = "1.8.4"
+# version = "1.8.5"
 # ///
-"""Cloud Uploader for Creality for OrcaSlicer (v1.8.4).
+"""Cloud Uploader for Creality for OrcaSlicer (v1.8.5).
 
 Signs in to Creality Cloud, finds your bound printers, names files from slicer
 metadata, uploads the finished (post-processed) G-code and starts the print.
@@ -1283,6 +1283,22 @@ def auto_match_cfs(filaments: list[dict], slots: list[dict]) -> dict:
     return picks
 
 
+def gcode_tool_id(index: int) -> str:
+    """The G-code's tool number the way Creality Print writes it: T0 -> "T1A", T1 -> "T1B", T4 -> "T2A".
+    It looks like a CFS slot but isn't one: it says which filament of the file is meant."""
+    return f"T{index // 4 + 1}{'ABCD'[index % 4]}"
+
+
+def build_filaments_list(cfs_map: list[dict]) -> list[dict]:
+    """The slot mapping as Creality Print 7.2 sends it, one entry per used filament: cId is the CFS slot to print
+    from, filamentId is the G-code tool it replaces, and type and colour are the slicer filament's."""
+    return [{"cId": str(row.get("cId") or row["slot"]),
+             "filamentId": gcode_tool_id(int(row.get("index", 0))),
+             "filamentType": row.get("type") or "",
+             "filamentsColor": "#FF" + str(row.get("color") or "#FFFFFF").lstrip("#")[-6:].upper()}
+            for row in sorted(cfs_map, key=lambda r: int(r.get("index", 0))) if row.get("slot")]
+
+
 def request_self_test(uid: str, token: str, duid: str, device_name: str, on: bool = True) -> str:
     """Set "calibrate before printing" on or off for this print, the way the Creality Cloud website does:
     a separate enableSelfTest command to the printer just before the print task. Sent both ways, because
@@ -1638,7 +1654,7 @@ def run_active_pipeline_post_processing(raw_gcode_path):
 
 
 # ---------------------------------------------------------
-# 3. NATIVE UI TAB (v1.8.4)
+# 3. NATIVE UI TAB (v1.8.5)
 # ---------------------------------------------------------
 PAGE_HTML = r"""<!doctype html><html lang="en"><meta charset="utf-8">
 <style>
@@ -1857,7 +1873,7 @@ nav button.on,nav button.active,.cat-tab.on,.cat-tab.active,.tab.on,.tab.active{
 </style>
 <div class="wrap">
   <div class="head-row">
-    <h3 class="head-title">🚀 Cloud Uploader for Creality <span class="ver-pill">v1.8.4</span></h3>
+    <h3 class="head-title">🚀 Cloud Uploader for Creality <span class="ver-pill">v1.8.5</span></h3>
     <div id="userBadge" class="user-badge"><span class="user-avatar">?</span><span>Not Signed In</span></div>
   </div>
 
@@ -2367,7 +2383,7 @@ function cfsMapping() {
     return Array.from(document.querySelectorAll('#cfsRows select')).map(sel => {
         const s = cfsState.slots.find(x => x.slot === sel.value) || {};
         const f = cfsState.filaments.find(x => String(x.index) === sel.dataset.index) || {};
-        return {index: Number(sel.dataset.index), slot: s.slot || '', cId: s.cId || '', type: f.type || s.type || '', color: s.color || ''};
+        return {index: Number(sel.dataset.index), slot: s.slot || '', cId: s.cId || '', type: f.type || s.type || '', color: f.color || s.color || ''};
     });
 }
 
@@ -3288,17 +3304,8 @@ class CrealityCloudUploaderPage(orca.pages.PagesPluginCapabilityBase):
                             "no_cancel": True,
                         })
 
-                        # CFS colour mapping chosen in the UI: one entry per G-code filament, in order.
-                        filaments_list = []
-                        for row in sorted(cfs_map, key=lambda r: int(r.get("index", 0))):
-                            if not row.get("slot"):
-                                continue
-                            filaments_list.append({
-                                "cId": str(row.get("cId") or row["slot"]),
-                                "filamentId": row["slot"],
-                                "filamentType": row.get("type") or "",
-                                "filamentsColor": "#FF" + str(row.get("color") or "#FFFFFF").lstrip("#")[-6:].upper(),
-                            })
+                        filaments_list = build_filaments_list(cfs_map)  # CFS slots chosen in the UI
+                        log(f"[Cloud Uploader] filamentsList: {json.dumps(filaments_list)}")
 
                         if calibrate:
                             page_instance.post_message({"type": "upload_progress",

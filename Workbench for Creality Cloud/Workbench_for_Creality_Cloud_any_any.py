@@ -6,9 +6,9 @@
 # name = "Creality Cloud Workbench"
 # description = "All your Creality Cloud printers in one OrcaSlicer tab: live status, CFS colours, printer files, history, controls, macro buttons and G-code. Unofficial, not affiliated with Creality."
 # author = "JaCaL"
-# version = "1.3.3"
+# version = "1.3.4"
 # ///
-"""Creality Cloud Workbench for OrcaSlicer (v1.3.3).
+"""Creality Cloud Workbench for OrcaSlicer (v1.3.4).
 
 One tab for every printer on your Creality Cloud account: live status, temperatures,
 progress and time left, CFS slot colours, the files stored on each printer, your print
@@ -50,7 +50,7 @@ try:
 except ImportError:
     orca = None
 
-VERSION = "1.3.3"
+VERSION = "1.3.4"
 BASE_URL = "https://www.crealitycloud.com"
 
 DEFAULT_ALLOWED_HOSTS = [
@@ -1240,8 +1240,16 @@ def gcode_filaments(cfg: dict, path: str) -> list[dict]:
     return out
 
 
+def gcode_tool_id(index: int) -> str:
+    """The G-code's tool number the way Creality Print writes it: T0 -> "T1A", T1 -> "T1B", T4 -> "T2A".
+    It looks like a CFS slot but isn't one: it says which filament of the file is meant."""
+    return f"T{index // 4 + 1}{'ABCD'[index % 4]}"
+
+
 def auto_cfs(filaments: list[dict], cfs: list[dict]) -> list[dict]:
-    """Pick a CFS slot for each filament: same material first, then the closest colour (like the Uploader)."""
+    """Pick a CFS slot for each filament: same material first, then the closest colour (like the Uploader).
+    Entries are what Creality Print 7.2 sends: cId is the CFS slot to print from, filamentId is the G-code tool it
+    replaces, and type and colour are the slicer filament's."""
     slots = [s for bx in cfs for s in bx.get("slots") or [] if s.get("loaded") and s.get("type")]
     if not filaments or not slots:
         return []
@@ -1262,8 +1270,8 @@ def auto_cfs(filaments: list[dict], cfs: list[dict]) -> list[dict]:
         same = [s for s in slots if s["type"].upper() == f["type"].upper()] or slots
         s = min(same, key=lambda s: dist(f["color"], s.get("colour") or "#808080"))
         slot = "T" + s["label"]  # "1A" -> "T1A"
-        out.append({"cId": slot, "filamentId": slot, "filamentType": s["type"],
-                    "filamentsColor": "#FF" + str(s.get("colour") or "#FFFFFF").lstrip("#")[-6:].upper(),
+        out.append({"cId": slot, "filamentId": gcode_tool_id(f["index"]), "filamentType": f["type"] or s["type"],
+                    "filamentsColor": "#FF" + str(f["color"] or "#FFFFFF").lstrip("#")[-6:].upper(),
                     "_text": f"{f['type'] or 'filament'} → {s['label']}"})
     return out
 
@@ -2235,6 +2243,7 @@ if orca is not None:
                     if mapping:
                         payload["filamentsList"] = [{k: v for k, v in m.items() if not k.startswith("_")} for m in mapping]
                         payload["enableCfs"] = 1
+                    log(f"[Workbench] filamentsList, {p['model']}: {json.dumps(payload.get('filamentsList', []))}")
                     try:
                         clear = send_print(payload, uid, token, duid)
                     except Exception as exc:

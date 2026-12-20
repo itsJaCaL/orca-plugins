@@ -127,6 +127,7 @@ class Cloud:
             if dn in self.refuse:
                 raise self.refuse[dn]
             self.prints.append((dn, now))
+            self.payload = payload
             if dn in self.dispatch_error:
                 raise self.dispatch_error[dn]
             return {"code": 0, "result": {}}
@@ -225,6 +226,20 @@ class SendTest(unittest.TestCase):
 
     def cancel_when(self, text):
         self.on_post = lambda m: text in str(m.get("text")) and self.page.on_message({"action": "farm_cancel"})
+
+    # --- CFS slot mapping -----------------------------------------------------------------------
+    def test_BUG_second_filament_goes_to_the_slot_it_was_matched_to(self):
+        """Pink in slot 1, red in slot 3, slot 2 empty (Lenon's Hi). Shape read from Creality Print 7.2's send page:
+        cId = CFS slot, filamentId = G-code tool."""
+        self.cloud.devices[A] = {"multicolor": True, "cfs_in_status": True}
+        self.cloud.slots = [("PLA", "#FFFF80C0"), ("", ""), ("PLA", "#FFFF0000"), ("", "")]
+        with open(self.gcode, "w") as f:
+            f.write("G28\n; filament_type = PLA;PLA\n; filament_colour = #FF80C0;#F00000\n")
+        self.assertTrue(self.send()["ok"])
+        self.assertEqual(self.cloud.payload["filamentsList"], [
+            {"cId": "T1A", "filamentId": "T1A", "filamentType": "PLA", "filamentsColor": "#FFFF80C0"},
+            {"cId": "T1C", "filamentId": "T1B", "filamentType": "PLA", "filamentsColor": "#FFF00000"}])
+        self.assertIn('"filamentId": "T1B"', self.err.getvalue())
 
     # --- normal sends ---------------------------------------------------------------------------
     def test_normal_print_goes_to_each_printer_once(self):

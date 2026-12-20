@@ -3,6 +3,12 @@
 Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
 Paste the top entry into the Orca Cloud **Changelog** box when you publish.
 
+## 1.4.1 (not published yet)
+
+- **Fixed: multi-colour (CFS) prints from My G-code library could pull filament from the wrong slot.** If a colour wasn't in the slot matching its place in the file, the printer ignored your choice and used the slots in order, even an empty one. The plugin now tells the printer which filament in the file each slot is for, the same way Creality Print does. Thanks @lenonmoreschi, who found this in Cloud Uploader.
+- **The log shows the slot mapping.** The exact filament list sent with each print is now in OrcaSlicer's log. Your account details are left out.
+- The version number now shows next to the plugin's name.
+
 ## 1.4.0 (published 2026-12-08, Orca Cloud review: Low risk)
 
 - ❤️ New **My Account** list in the sidebar: your Likes, Downloads, Browsing History, all favourites and each of your favourite folders (public and private) from Creality Cloud, shown in the normal model grid (sign-in needed).

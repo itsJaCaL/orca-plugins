@@ -78,6 +78,7 @@ class Cloud:
     def __init__(self, clock):
         self.clock, self.t0 = clock, clock.now
         self.prints, self.commits = [], 0
+        self.payloads = []
         self.rate_limited = 0                          # refuse this many saves with code 1088
         self.parse = lambda secs: 3                    # parseState by seconds since start
         self.printer = lambda secs, prints: (1 if prints else 0, self.file_name if prints else "")
@@ -111,6 +112,7 @@ class Cloud:
             return {"code": 0, "result": {"parseState": self.parse(self.secs()), "downloadLink": LINK}}
         if path.endswith("addSingleTask"):
             self.prints.append(self.secs())
+            self.payloads.append(payload)
             if self.dispatch_error:
                 err, self.dispatch_error = self.dispatch_error, None
                 raise err
@@ -199,6 +201,45 @@ class SendTest(unittest.TestCase):
         self.press(**extra)
         self.run_workers()
         return [m for m in self.messages if m.get("type") == "upload_result"][-1]
+
+    # --- CFS slot mapping ---------------------------------------------------------------------
+    # Shape read from Creality Print 7.2's send page: cId = CFS slot, filamentId = G-code tool (T0 = T1A, T1 = T1B).
+    PINK_1_RED_3 = [{"index": 0, "slot": "T1A", "cId": "T1A", "type": "PLA", "color": "#FF80C0"},
+                    {"index": 1, "slot": "T1C", "cId": "T1C", "type": "PLA", "color": "#FF0000"}]
+
+    def sent_mapping(self, rows):
+        self.send(use_cfs=True, cfs_map=rows)
+        return [(f["filamentId"], f["cId"]) for f in self.cloud.payloads[-1]["filamentsList"]]
+
+    def test_BUG_second_filament_goes_to_the_slot_that_was_picked(self):
+        """Lenon's Hi: pink in slot 1, red in slot 3. Tool 1 must be sent to T1C, not left on the empty slot 2."""
+        self.assertEqual(self.sent_mapping(self.PINK_1_RED_3), [("T1A", "T1A"), ("T1B", "T1C")])
+        self.assertEqual(self.cloud.payloads[-1]["enableCfs"], 1)
+
+    def test_BUG_unused_filament_does_not_shift_the_tools(self):
+        rows = [dict(self.PINK_1_RED_3[0], index=0), dict(self.PINK_1_RED_3[1], index=2, slot="T1B", cId="T1B")]
+        self.assertEqual(self.sent_mapping(rows), [("T1A", "T1A"), ("T1C", "T1B")])
+
+    def test_BUG_fifth_filament_is_the_second_box(self):
+        self.assertEqual(self.sent_mapping([dict(self.PINK_1_RED_3[0], index=4)]), [("T2A", "T1A")])
+
+    def test_BUG_mapping_is_the_same_when_the_print_is_sent_again(self):
+        self.cloud.printer = lambda secs, prints: (1, "Cube.gcode") if len(prints) > 1 else (0, "")
+        self.sent_mapping(self.PINK_1_RED_3)
+        self.assertEqual(len(self.cloud.payloads), 2)
+        for p in self.cloud.payloads:
+            self.assertEqual([f["filamentId"] for f in p["filamentsList"]], ["T1A", "T1B"])
+
+    def test_BUG_log_shows_the_mapping_but_no_account_details(self):
+        lines, real = [], u.log
+        u.log = lines.append
+        try:
+            self.send(use_cfs=True, cfs_map=self.PINK_1_RED_3, token="SECRET-TOKEN")
+        finally:
+            u.log = real
+        line = [x for x in lines if "filamentsList" in x][0]
+        self.assertEqual(json.loads(line.split("filamentsList: ")[1]), self.cloud.payloads[-1]["filamentsList"])
+        self.assertNotIn("SECRET-TOKEN", "".join(lines))
 
     # --- normal sends -------------------------------------------------------------------------
     def test_normal_print_is_sent_once(self):

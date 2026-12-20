@@ -17,12 +17,12 @@ ROOT = Path(__file__).resolve().parent.parent
 AUTHOR = "JaCaL"
 
 PLUGINS = [
-    dict(folder="Creality Cloud Browser", name="Model Browser for Creality Cloud", version="1.4.0", kind="Pages tab",
+    dict(folder="Creality Cloud Browser", name="Model Browser for Creality Cloud", version="1.4.1", kind="Pages tab",
          description="Browse and search Creality Cloud models in a full OrcaSlicer tab and put them on the build plate in one click. Unofficial, not affiliated with Creality.",
          summary="Full-tab Creality Cloud model browser: keyword search, categories, model details\n"
                  "and print-profile inspection, Creality Cloud sign-in, and one-click Download &\n"
                  "Open straight onto the active build plate."),
-    dict(folder="Creality Cloud Uploader", name="Cloud Uploader for Creality", version="1.8.4", kind="Pages tab + slicing pipeline",
+    dict(folder="Creality Cloud Uploader", name="Cloud Uploader for Creality", version="1.8.5", kind="Pages tab + slicing pipeline",
          description="Upload sliced G-code to Creality Cloud and start prints on your Creality printers without leaving OrcaSlicer. Unofficial, not affiliated with Creality.",
          summary="Signs in to Creality Cloud, finds your bound printers, names files from slicer\n"
                  "metadata, uploads the finished (post-processed) G-code and starts the print."),
@@ -51,7 +51,7 @@ PLUGINS = [
                  "the title, summary, description, print settings and tags for each model site.\n"
                  "Upload to all: posts to Thingiverse through its official API after you confirm; an\n"
                  "optional browser helper fills the Printables, MakerWorld, Creality Cloud and Cults3D forms."),
-    dict(folder="Workbench for Creality Cloud", name="Creality Cloud Workbench", version="1.3.3", kind="Pages tab",
+    dict(folder="Workbench for Creality Cloud", name="Creality Cloud Workbench", version="1.3.4", kind="Pages tab",
          description="All your Creality Cloud printers in one OrcaSlicer tab: live status, CFS colours, printer files, history, controls, macro buttons and G-code. Unofficial, not affiliated with Creality.",
          summary=None),
 ]

@@ -3,6 +3,11 @@
 Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
 Paste the top entry into the Orca Cloud **Changelog** box when you publish.
 
+## 1.8.5 (not published yet)
+
+- **Fixed: multi-colour (CFS) prints could pull filament from the wrong slot.** With pink in slot 1, red in slot 3 and slot 2 empty, the plugin showed the right slots, but at the colour change the printer went to slot 2 and stopped with "no filament". The plugin sent the slot you picked without saying which filament in the file it was for, so the printer used the slots in order. It now sends both, the same way Creality Print does. Thanks @lenonmoreschi.
+- **The log shows the slot mapping.** The exact filament list sent with each print is now in OrcaSlicer's log, so a wrong slot can be traced. Your account details are left out.
+
 ## 1.8.4 (published 2026-12-20 via GitHub)
 
 - **Fixed: the plugin said it couldn't confirm a print that had already started.** This happened on printers connected through CrealityBridge when the file name had spaces or symbols like brackets. CrealityBridge saves those as underscores, so the plugin didn't recognise its own file. Both spellings now match.

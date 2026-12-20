@@ -6,9 +6,9 @@
 # name = "Model Browser for Creality Cloud"
 # description = "Browse and search Creality Cloud models in a full OrcaSlicer tab and put them on the build plate in one click. Unofficial, not affiliated with Creality."
 # author = "JaCaL"
-# version = "1.4.0"
+# version = "1.4.1"
 # ///
-"""Model Browser for Creality Cloud for OrcaSlicer (v1.4.0).
+"""Model Browser for Creality Cloud for OrcaSlicer (v1.4.1).
 
 Full-tab Creality Cloud model browser: keyword search, categories, model details
 and print-profile inspection, Creality Cloud sign-in, and one-click Download &
@@ -43,7 +43,16 @@ except ImportError:
     orca = None
 
 
+VERSION = "1.4.1"
 BASE_URL = "https://www.crealitycloud.com"
+
+
+def log(text: str) -> None:
+    """One line in Orca's log/python_*.log (Orca only keeps stderr there)."""
+    try:
+        print(text, file=sys.stderr, flush=True)
+    except Exception:
+        pass
 
 DEFAULT_ALLOWED_HOSTS = [
     "https://www.crealitycloud.com",
@@ -279,15 +288,27 @@ def auto_match_cfs(filaments: list[dict], slots: list[dict]) -> dict:
     return picks
 
 
+def gcode_tool_id(index: int) -> str:
+    """The G-code's tool number the way Creality Print writes it: T0 -> "T1A", T1 -> "T1B", T4 -> "T2A".
+    It looks like a CFS slot but isn't one: it says which filament of the file is meant."""
+    return f"T{index // 4 + 1}{'ABCD'[index % 4]}"
+
+
+def build_filaments_list(cfs_map: list[dict]) -> list[dict]:
+    """The slot mapping as Creality Print 7.2 sends it, one entry per used filament: cId is the CFS slot to print
+    from, filamentId is the G-code tool it replaces, and type and colour are the slicer filament's."""
+    return [{"cId": str(row.get("cId") or row["slot"]),
+             "filamentId": gcode_tool_id(int(row.get("index", 0))),
+             "filamentType": row.get("type") or "",
+             "filamentsColor": "#FF" + str(row.get("color") or "#FFFFFF").lstrip("#")[-6:].upper()}
+            for row in sorted(cfs_map, key=lambda r: int(r.get("index", 0))) if row.get("slot")]
+
+
 def reprint_gcode(uid: str, token: str, duid: str, device: str, gcode_id: str, name: str, cfs_map: list) -> tuple[bool, str]:
     payload = {"taskName": name, "deviceName": device, "printCount": 1, "gcodeId": gcode_id,
                "modelName": name, "gcodeFilePath": ""}
-    flist = []
-    for row in sorted(cfs_map or [], key=lambda r: int(r.get("index", 0))):
-        if row.get("slot"):
-            flist.append({"cId": str(row.get("cId") or row["slot"]), "filamentId": row["slot"],
-                          "filamentType": row.get("type") or "",
-                          "filamentsColor": "#FF" + str(row.get("color") or "#FFFFFF").lstrip("#")[-6:].upper()})
+    flist = build_filaments_list(cfs_map or [])
+    log(f"[Model Browser] filamentsList: {json.dumps(flist)}")
     if flist:
         payload["filamentsList"] = flist
         payload["enableCfs"] = 1
@@ -1398,7 +1419,7 @@ nav button.on,nav button.active,.cat-tab.on,.cat-tab.active,.tab.on,.tab.active{
 <body>
 <div class="app">
   <header class="topbar">
-    <div class="brand"><span class="brand-dot"></span><span class="bt">Model Browser for Creality Cloud</span> <span class="unoff">Unofficial</span></div>
+    <div class="brand"><span class="brand-dot"></span><span class="bt">Model Browser for Creality Cloud</span> <span class="unoff">v__VERSION__</span> <span class="unoff">Unofficial</span></div>
     <div class="search-wrap">
       <input id="searchInput" type="text" placeholder="Search 3D models on Creality Cloud...">
       <button id="searchBtn" type="button">Search</button>
@@ -2067,7 +2088,7 @@ function libCfsMap(){
   if(!lib.cfs.available) return [];
   return Array.from(document.querySelectorAll("#libCfsRows select")).map(sel=>{
     const s=lib.cfs.slots.find(x=>x.slot===sel.value)||{}; const f=lib.cfs.filaments.find(x=>String(x.index)===sel.dataset.index)||{};
-    return {index:Number(sel.dataset.index), slot:s.slot||"", cId:s.cId||"", type:f.type||s.type||"", color:s.color||""};
+    return {index:Number(sel.dataset.index), slot:s.slot||"", cId:s.cId||"", type:f.type||s.type||"", color:f.color||s.color||""};
   });
 }
 $l("libraryBtn").onclick=openLibrary;
@@ -2257,7 +2278,7 @@ if orca is not None:
             return False
 
         def get_ui(self):
-            return PAGE_HTML
+            return PAGE_HTML.replace("__VERSION__", VERSION)
 
         def _read_cfg(self) -> dict:
             try:
