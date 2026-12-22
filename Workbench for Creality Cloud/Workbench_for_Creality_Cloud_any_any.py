@@ -6,9 +6,9 @@
 # name = "Creality Cloud Workbench"
 # description = "All your Creality Cloud printers in one OrcaSlicer tab: live status, CFS colours, printer files, history, controls, macro buttons and G-code. Unofficial, not affiliated with Creality."
 # author = "JaCaL"
-# version = "1.7.0"
+# version = "1.8.0"
 # ///
-"""Creality Cloud Workbench for OrcaSlicer (v1.7.0).
+"""Creality Cloud Workbench for OrcaSlicer (v1.8.0).
 
 One tab for every printer on your Creality Cloud account: live status, temperatures,
 progress and time left, CFS slot colours, the files stored on each printer, your print
@@ -33,6 +33,7 @@ import math
 import os
 import platform
 import re
+import socket
 import socketserver
 import sys
 import tempfile
@@ -50,7 +51,7 @@ try:
 except ImportError:
     orca = None
 
-VERSION = "1.7.0"
+VERSION = "1.8.0"
 
 
 # ==== 3D RoyaL Lab languages: start (copied from _shared/i18n_block.py by _shared/apply_i18n.py; keep identical) ====
@@ -531,7 +532,6 @@ PT_BR = {
     "Add to queue": "Adicionar à fila",
     "Add to {n} queue": "Adicionar a {n} fila",
     "Add to {n} queue{s}": "Adicionar a {n} fila{s}",
-    "({n} not the sliced-for model)": "({n} não é o modelo do fatiamento)",
     "Really start {n} print?": "Iniciar {n} impressão mesmo?",
     "Really start {n} prints?": "Iniciar {n} impressões mesmo?",
     "Really start {n} print? {more}": "Iniciar {n} impressão mesmo? {more}",
@@ -673,6 +673,75 @@ PT_BR = {
     "Flow {n}%": "Fluxo {n}%",
     "Starting {name}": "Iniciando {name}",
     "Skipping {name}": "Pulando {name}",
+    # 1.8.0: K1 camera, camera zoom and snapshots, printers panel, preset sets, file pictures, shared queue
+    "Another plugin is saving the print queue. Try again in a moment.": "Outro plugin está salvando a fila de impressão. Tente de novo em instantes.",
+    "No place to save to.": "Não há onde salvar.",
+    "No preset set saved for this printer model.": "Nenhum conjunto de predefinições salvo para este modelo de impressora.",
+    "Not a WebRTC offer.": "Não é uma oferta WebRTC.",
+    "Not switched: you kept your unsaved changes.": "Não trocou: você manteve suas alterações não salvas.",
+    "Printers": "Impressoras",
+    "Printers · Workbench": "Impressoras · Workbench",
+    "Show printer": "Mostrar impressora",
+    "Signed in to Creality Cloud": "Conectado ao Creality Cloud",
+    "You can close this tab and go back to OrcaSlicer.": "Você pode fechar esta aba e voltar ao OrcaSlicer.",
+    "Sign-in didn't finish": "O login não terminou",
+    "Go back to OrcaSlicer and try again.": "Volte ao OrcaSlicer e tente de novo.",
+    "That isn't a camera picture.": "Isso não é uma imagem de câmera.",
+    "The camera didn't send a usable answer.": "A câmera não mandou uma resposta utilizável.",
+    "The camera is busy in another Workbench view.": "A câmera está ocupada em outra tela do Workbench.",
+    "The camera said HTTP {code}.": "A câmera respondeu HTTP {code}.",
+    "The page couldn't find a network address to offer.": "A página não achou um endereço de rede para oferecer.",
+    "This OrcaSlicer can't open plugin panels (needs 2.5.3 or newer).": "Este OrcaSlicer não abre painéis de plugin (precisa da 2.5.3 ou mais nova).",
+    "This PC doesn't seem to be on the printer's network.": "Este PC não parece estar na rede da impressora.",
+    "This camera can only be saved from the live picture.": "Esta câmera só pode ser salva a partir da imagem ao vivo.",
+    "This printer has no K1 camera saved.": "Esta impressora não tem câmera K1 salva.",
+    "Preset set": "Conjunto de predefinições",
+    "Switch Orca to this printer model's saved printer, process and filament presets": "Troca o Orca para as predefinições de impressora, processo e filamento salvas para este modelo",
+    "Use in Orca": "Usar no Orca",
+    "Remember the presets Orca uses now for this printer model": "Guarda as predefinições que o Orca usa agora para este modelo de impressora",
+    "Save Orca's current presets": "Salvar as predefinições atuais do Orca",
+    "Forget this set": "Esquecer este conjunto",
+    "No set saved for this model yet. Pick its presets in Orca, then press Save.": "Nenhum conjunto salvo para este modelo ainda. Escolha as predefinições no Orca e clique em Salvar.",
+    "Switching Orca's presets…": "Trocando as predefinições do Orca…",
+    "Orca now uses: {list}. Slice, then press ⟳ Find plates.": "O Orca agora usa: {list}. Fatie e clique em ⟳ Procurar placas.",
+    "Presets switched for {model}": "Predefinições trocadas para {model}",
+    "No printers yet": "Nenhuma impressora ainda",
+    "⚠ Sliced for a {a} mm nozzle; this printer has {b} mm.": "⚠ Fatiado para um bico de {a} mm; esta impressora tem {b} mm.",
+    "({n} not what it was sliced for)": "({n} não é para o que foi fatiado)",
+    "📸 Snapshot": "📸 Foto",
+    "Save a picture": "Salvar uma imagem",
+    "Scroll to zoom, drag to move, double-click to go back. From your network.": "Role para dar zoom, arraste para mover, clique duas vezes para voltar. Da sua rede.",
+    "Snapshot saved in {folder}: {name}": "Foto salva em {folder}: {name}",
+    "Snapshot not saved: {why}": "Foto não salva: {why}",
+    "This Orca's page can't play WebRTC video.": "A página deste Orca não reproduz vídeo WebRTC.",
+    "The camera stopped sending.": "A câmera parou de enviar.",
+    "Couldn't start the video: {why}": "Não foi possível iniciar o vídeo: {why}",
+    "The camera didn't answer.": "A câmera não respondeu.",
+    "No picture from the K1 camera. Check it's on and that nothing else (Creality Print, the app) is watching it.": "Sem imagem da câmera do K1. Confira se ela está ligada e se nada mais (Creality Print, o app) está assistindo.",
+    "The camera's answer didn't fit: {why}": "A resposta da câmera não serviu: {why}",
+    "📷 No picture": "📷 Sem imagem",
+    "K1 camera": "Câmera do K1",
+    "the K1 camera": "a câmera do K1",
+    "Klipper (Moonraker) and the K1 camera": "Klipper (Moonraker) e a câmera do K1",
+    "Panel": "Painel",
+    "A small printers list with a camera, docked on the right of Orca's window, so you can watch while you slice": "Uma pequena lista de impressoras com câmera, presa à direita da janela do Orca, para acompanhar enquanto fatia",
+    "Dock on the right": "Prender à direita",
+    "Own window": "Janela própria",
+    "Open when Orca starts": "Abrir quando o Orca iniciar",
+    "No": "Não",
+    "Docked": "Preso",
+    "As a window": "Como janela",
+    "The panel will open when Orca starts.": "O painel vai abrir quando o Orca iniciar.",
+    "The panel won't open by itself.": "O painel não vai abrir sozinho.",
+    "Panel: {why}": "Painel: {why}",
+    "Open Workbench": "Abrir o Workbench",
+    "No printers yet. Sign in in Workbench first.": "Nenhuma impressora ainda. Entre no Workbench primeiro.",
+    "K1 camera: watch it in Workbench (one viewer at a time).": "Câmera do K1: assista no Workbench (um espectador por vez).",
+    "{t} left": "faltam {t}",
+    "Nozzle {t}°": "Bico {t}°",
+    "Bed {t}°": "Mesa {t}°",
+    "📋 {n} queued": "📋 {n} na fila",
+    "Workbench didn't open the printers panel at start-up: last time Orca closed while opening it. Open it from Workbench when you need it.": "O Workbench não abriu o painel de impressoras ao iniciar: da última vez o Orca fechou enquanto o abria. Abra pelo Workbench quando precisar.",
 }
 # Whole paragraphs with links or code inside, for page elements marked data-i18n="key".
 PT_HTML = {
@@ -892,9 +961,10 @@ def creality_email_login(email: str, password: str, duid: str) -> tuple[str, str
 
 
 
+# >>> shared: browser_login  (edit _shared/browser_login_block.py, then run: python _shared/build_shared.py)
 # ---------------------------------------------------------
 # BROWSER SIGN-IN (Google / Apple / Facebook / X / email)
-# Shared block: keep identical in the Uploader and the Cloud Browser.
+# Shared by the Uploader, Workbench and the Model Browser. Needs tr() (the plugin's translator).
 # The system browser opens Creality's own login page. After sign-in Creality
 # sends a one-time code to crealitycloud.com/oauth, which forwards it to a tiny
 # listener on this PC (127.0.0.1 only). The code is swapped for a token.
@@ -985,9 +1055,9 @@ class BrowserLogin:
                 code = (urllib.parse.parse_qs(parsed.query).get("code") or [""])[0]
                 ok = bool(code) and not outer._finished.is_set()
                 page = _BL_DONE_PAGE % (
-                    ("#00e676", "Signed in to Creality Cloud", "You can close this tab and go back to OrcaSlicer.")
+                    ("#00e676", tr("Signed in to Creality Cloud"), tr("You can close this tab and go back to OrcaSlicer."))
                     if ok else
-                    ("#e74c3c", "Sign-in didn't finish", "Go back to OrcaSlicer and try again.")
+                    ("#e74c3c", tr("Sign-in didn't finish"), tr("Go back to OrcaSlicer and try again."))
                 )
                 data = page.encode("utf-8")
                 self.send_response(200)
@@ -1050,6 +1120,7 @@ def open_in_system_browser(url: str) -> bool:
         return bool(webbrowser.open_new_tab(url))
     except Exception:
         return False
+# <<< shared: browser_login
 
 
 def fetch_cxy_user_profile(uid: str, token: str, duid: str) -> tuple[str, str]:
@@ -1088,22 +1159,38 @@ HISTORY_STATES = {1: "Printing", 2: "Done", 3: "Failed", 4: "Cancelled", 5: "Pro
 WATCH_SECONDS = 60
 NOTIFY_STATES = {"Complete": ("regular", "print finished"),
                  "Error": ("error", "printer error"),
-                 "Paused": ("warning", "print paused")}
+                 "Paused": ("serious", "print paused")}   # orange: a paused print waits for you
 
 
-def orca_notify(level: str, text: str) -> None:
-    """Show an Orca pop-up (plater notification). level: "regular", "warning" or "error".
-    Older Orca builds without push_notification just get a line in the log, never an error."""
-    name = {"error": "ErrorNotificationLevel", "warning": "WarningNotificationLevel"}.get(
-        level, "RegularNotificationLevel")
+NOTIFY_LEVELS = {"error": "ErrorNotificationLevel", "warning": "WarningNotificationLevel",
+                 "serious": "SeriousWarningNotificationLevel", "regular": "RegularNotificationLevel"}
+
+
+def orca_notify(level: str, text: str, link: str = "", on_click=None, ui=None) -> str:
+    """Returns "link", "plain" or "log" (what Orca could show). Never raises."""
     try:
-        ui = orca.host.ui
-        lv = getattr(getattr(ui, "NotificationLevel", None), name, None) or getattr(ui, name, None)
+        ui = ui or orca.host.ui
+        names = [NOTIFY_LEVELS.get(level, "RegularNotificationLevel")]
+        if level == "serious":
+            names.append("WarningNotificationLevel")
+        lv = None
+        for name in names:
+            lv = getattr(getattr(ui, "NotificationLevel", None), name, None) or getattr(ui, name, None)
+            if lv is not None:
+                break
         if lv is None:
-            raise AttributeError(name)
+            raise AttributeError(names[0])
+        if link and on_click is not None:
+            try:
+                ui.push_notification(lv, text, link, on_click)
+                return "link"
+            except TypeError:
+                pass        # Orca before 2.5.3: no link
         ui.push_notification(lv, text)
+        return "plain"
     except Exception as exc:
         log(f"[Workbench] {level}: {text} (no Orca pop-up: {exc})")
+        return "log"
 
 
 class StateWatcher:
@@ -1111,8 +1198,9 @@ class StateWatcher:
     Complete, Error or Paused. The first state seen for a printer (e.g. at startup) is only remembered.
     Going offline isn't a change, so Complete -> offline -> Complete stays quiet."""
 
-    def __init__(self, notify=orca_notify, enabled=lambda: True, extra=lambda dn, label: ""):
+    def __init__(self, notify=orca_notify, enabled=lambda: True, extra=lambda dn, label: "", show=None):
         self._lock = threading.Lock()
+        self._show = show         # show(level, text, deviceName): a pop-up with a "Show printer" link
         self._last = {}  # deviceName -> (label, file name)
         self._notify = notify
         self._enabled = enabled   # the 🔔 Alerts switch: states are still remembered while it's off
@@ -1136,12 +1224,15 @@ class StateWatcher:
                 if label == "Error" and p.get("error"):
                     what += f" {p['error']}"
                 notes.append((level, f"{p.get('name') or tr('Printer')}: {what}"
-                                     + (f" ({file_name})" if file_name else "") + (self._extra(dn, label) or "")))
+                                     + (f" ({file_name})" if file_name else "") + (self._extra(dn, label) or ""), dn))
         if not self._enabled():
             return []
-        for level, text in notes:
-            self._notify(level, text)
-        return notes
+        for level, text, dn in notes:
+            if self._show is not None:
+                self._show(level, text, dn)
+            else:
+                self._notify(level, text)
+        return [(level, text) for level, text, dn in notes]
 
 
 def _num(value, default=None):
@@ -1775,7 +1866,7 @@ def describe_plate(path: str) -> dict:
             "file_base": plate_file_name(cfg, objs, plate, machine=False)[:-len(".gcode")],
             "time": (cfg.get("estimated printing time (normal mode)") or "").strip(), "weight": weight,
             "model": cfg.get("printer_model") or "", "preset": cfg.get("printer_settings_id") or "",
-            "sliced": int(st.st_mtime), "size": st.st_size}
+            "nozzle": plate_nozzle(cfg), "sliced": int(st.st_mtime), "size": st.st_size}
 
 
 def list_sliced_plates() -> list[dict]:
@@ -2112,31 +2203,55 @@ def gcode_tool_id(index: int) -> str:
     return f"T{index // 4 + 1}{'ABCD'[index % 4]}"
 
 
-def auto_cfs(filaments: list[dict], cfs: list[dict]) -> list[dict]:
-    """Pick a CFS slot for each filament: same material first, then the closest colour (like the Uploader).
-    Entries are what Creality Print 7.2 sends: cId is the CFS slot to print from, filamentId is the G-code tool it
-    replaces, and type and colour are the slicer filament's."""
-    slots = [s for bx in cfs for s in bx.get("slots") or [] if s.get("loaded") and s.get("type")]
-    if not filaments or not slots:
-        return []
+# >>> shared: cfs_match  (edit _shared/cfs_match_block.py, then run: python _shared/build_shared.py)
+# ---------------------------------------------------------
+# CFS SLOT MATCHING: the same in the Uploader, Workbench and the Model Browser.
+# For each filament in the file: a loaded slot with the same material first, then the closest colour
+# ("redmean" distance, close to what eyes see). With no slot of that material, the closest colour of any.
+# ---------------------------------------------------------
+def cfs_hex(c) -> str:
+    """CFS and slicer colours come as #AARRGGBB, #0RRGGBB, RRGGBB or #RGB: return #RRGGBB, or "" if unreadable."""
+    c = str(c or "").strip().lstrip("#")
+    if re.fullmatch(r"[0-9A-Fa-f]{3}", c):
+        c = "".join(ch * 2 for ch in c)
+    return ("#" + c[-6:].upper()) if len(c) >= 6 and re.fullmatch(r"[0-9A-Fa-f]+", c[-6:]) else ""
 
+
+def cfs_colour_distance(a, b) -> float:
     def rgb(h):
-        try:
-            return tuple(int(str(h)[i:i + 2], 16) for i in (1, 3, 5))
-        except Exception:
-            return (128, 128, 128)
+        h = cfs_hex(h) or "#808080"
+        return tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
+    (r1, g1, b1), (r2, g2, b2) = rgb(a), rgb(b)
+    rm = (r1 + r2) / 2
+    return ((2 + rm / 256) * (r1 - r2) ** 2 + 4 * (g1 - g2) ** 2 + (2 + (255 - rm) / 256) * (b1 - b2) ** 2) ** 0.5
 
-    def dist(a, b):
-        (r1, g1, b1), (r2, g2, b2) = rgb(a), rgb(b)
-        rm = (r1 + r2) / 2
-        return ((2 + rm / 256) * (r1 - r2) ** 2 + 4 * (g1 - g2) ** 2 + (2 + (255 - rm) / 256) * (b1 - b2) ** 2) ** 0.5
 
+def cfs_pick(filaments: list[dict], slots: list[dict]) -> list[tuple[dict, dict]]:
+    """filaments: [{"index", "type", "color"}]; slots: [{"type", "color", ...}] (only loaded ones).
+    Returns [(filament, slot)] in filament order; a filament gets no pair only when there are no slots."""
+    slots = [s for s in slots if str(s.get("type") or "").strip()]
     out = []
     for f in filaments:
-        same = [s for s in slots if s["type"].upper() == f["type"].upper()] or slots
-        s = min(same, key=lambda s: dist(f["color"], s.get("colour") or "#808080"))
-        slot = "T" + s["label"]  # "1A" -> "T1A"
-        out.append({"cId": slot, "filamentId": gcode_tool_id(f["index"]), "filamentType": f["type"] or s["type"],
+        ftype = str(f.get("type") or "").strip().upper()
+        same = [s for s in slots if str(s["type"]).strip().upper() == ftype] or slots
+        if same:
+            out.append((f, min(same, key=lambda s: cfs_colour_distance(f.get("color"), s.get("color")))))
+    return out
+# <<< shared: cfs_match
+
+
+def auto_cfs(filaments: list[dict], cfs: list[dict]) -> list[dict]:
+    """Pick a CFS slot for each filament (shared rule: same material first, then the closest colour).
+    Entries are what Creality Print 7.2 sends: cId is the CFS slot to print from, filamentId is the G-code tool it
+    replaces, and type and colour are the slicer filament's."""
+    slots = [{**s, "color": s.get("colour") or "#808080"}
+             for bx in cfs for s in bx.get("slots") or [] if s.get("loaded") and s.get("type")]
+    if not filaments or not slots:
+        return []
+    out = []
+    for f, s in cfs_pick(filaments, slots):
+        out.append({"cId": "T" + s["label"], "filamentId": gcode_tool_id(f["index"]),   # "1A" -> "T1A"
+                    "filamentType": f["type"] or s["type"],
                     "filamentsColor": "#FF" + str(f["color"] or "#FFFFFF").lstrip("#")[-6:].upper(),
                     "_text": f"{f['type'] or 'filament'} → {s['label']}"})
     return out
@@ -2237,11 +2352,11 @@ def _is_image(ctype: str, data: bytes) -> bool:
     return ctype.lower().startswith("image/") or data[:3] == b"\xff\xd8\xff" or data[:8] == b"\x89PNG\r\n\x1a\n"
 
 
-def resolve_lan(text: str, getter=lan_get) -> dict:
-    """Work out what a typed address offers: Moonraker (Klipper) and/or a camera.
-    Returns {"addr", "moonraker", "snapshot", "stream", "rotate", "flipH", "flipV", "cam"}."""
+def resolve_lan(text: str, getter=lan_get, model: str = "", probe=None) -> dict:
+    """Work out what a typed address offers: Moonraker (Klipper) and/or a camera (a K1's WebRTC camera too).
+    Returns {"addr", "moonraker", "snapshot", "stream", "webrtc", "rotate", "flipH", "flipV", "cam"}."""
     a = parse_lan_address(text)
-    out = {"addr": str(text).strip(), "moonraker": "", "snapshot": "", "stream": "", "rotate": 0,
+    out = {"addr": str(text).strip(), "moonraker": "", "snapshot": "", "stream": "", "webrtc": "", "rotate": 0,
            "flipH": False, "flipV": False, "cam": ""}
     web = _origin(a["scheme"], a["host"], a["port"] if a["port"] != 7125 else None)
 
@@ -2290,7 +2405,11 @@ def resolve_lan(text: str, getter=lan_get) -> dict:
             if try_snapshot(web + path):
                 out.update(snapshot=web + path, stream=web + path.replace("snapshot", "stream"), cam="Camera")
                 break
-    if not out["moonraker"] and not out["snapshot"]:
+    if not out["snapshot"] and model:
+        out["webrtc"] = k1_webrtc_for(text, model, False, probe or http_answers)
+        if out["webrtc"]:
+            out["cam"] = "K1 camera"
+    if not out["moonraker"] and not out["snapshot"] and not out["webrtc"]:
         raise RuntimeError("Nothing answered at that address. Check the printer is on, and the address is the "
                            "one you use for Fluidd, Mainsail or the printer's web page.")
     return out
@@ -2306,11 +2425,12 @@ def clean_lan_entry(e) -> dict | None:
         v = str(e.get(k) or "")
         u = urllib.parse.urlsplit(v) if v else None
         out[k] = v if u and u.scheme in ("http", "https") and lan_host_ok(u.hostname or "") else ""
-    return out if out["moonraker"] or out["snapshot"] else None
+    out["webrtc"] = clean_webrtc(e.get("webrtc"))
+    return out if out["moonraker"] or out["snapshot"] or out["webrtc"] else None
 
 
 def lan_entry_origins(e: dict) -> list[str]:
-    return sorted({url_origin(e[k]) for k in ("moonraker", "snapshot") if e.get(k)})
+    return sorted({url_origin(e[k]) for k in ("moonraker", "snapshot", "webrtc") if e.get(k)})
 
 
 def parse_mesh(bm: dict) -> list[dict]:
@@ -2372,63 +2492,1116 @@ def snapshot_data_url(e: dict, getter=lan_get) -> str:
 
 
 # ------------------------------------------------------------------
-# Print queue: files lined up per printer. Nothing starts by itself: the next one starts only when you press
-# "Bed is clear: start next". Saved in the plugin's storage, so it survives an Orca restart.
+# K1 camera over WebRTC. Creality's K1, K1C and K1 Max (newer firmware) have no MJPEG stream or snapshot: their
+# camera answers WebRTC offers at http://<printer>:8000/call/webrtc_local (POST, the offer as base64 JSON, sent as
+# "plain/text"). The page makes the offer; Python passes it on, because the page can't reach the printer itself.
+# Browsers hide their own address behind a random <uuid>.local name the printer can't look up, so Python puts the
+# PC's real address there (the one it uses to reach the printer). No STUN: printer and PC are on the same network.
+# The camera serves one viewer at a time, so each printer has one connection, shared by its card and window.
 # ------------------------------------------------------------------
 
-QUEUE_FILE = "queue.json"
-QUEUE_MAX = 50              # per printer
-_FOLDER_OK = re.compile(r"/[A-Za-z0-9_./-]{0,200}")
+WEBRTC_PORT = 8000
+WEBRTC_PATH = "/call/webrtc_local"
+WEBRTC_MAX_BYTES = 200_000
+WEBRTC_RETRY_S = 4          # a printer gets a new offer at most this often
+WEBRTC_HOLD_S = 20          # a viewer that stopped saying it's alive for this long loses the camera
+_MDNS_NAME = re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.local\b", re.I)
 
 
-def _clean_name(v) -> str:
+def is_k1_model(model) -> bool:
+    """K1, K1C, K1 Max and K1 SE (not K10, not K2)."""
+    m = re.sub(r"[\s_-]+", " ", str(model or "").upper())
+    return bool(re.search(r"(?<![A-Z0-9])K1(?: ?(?:C|MAX|SE))?(?![A-Z0-9])", m))
+
+
+def webrtc_base(addr: str) -> str:
+    a = parse_lan_address(addr)
+    return _origin("http", a["host"], WEBRTC_PORT)
+
+
+def http_answers(base: str, timeout: float = 3) -> bool:
+    """True when something answers HTTP at this address (any reply, even an error page)."""
+    u = urllib.parse.urlsplit(base)
+    if u.scheme != "http" or not lan_host_ok(u.hostname or ""):
+        return False
+    try:
+        with _LAN_OPENER.open(urllib.request.Request(base + "/", headers={"User-Agent": "OrcaSlicer-Workbench"}),
+                              timeout=timeout) as resp:
+            resp.read(1)
+        return True
+    except urllib.error.HTTPError:
+        return True
+    except Exception:
+        return False
+
+
+def _lan_ipv4(ip) -> bool:
+    try:
+        return ipaddress.ip_address(str(ip)).version == 4 and lan_host_ok(str(ip))
+    except ValueError:
+        return False
+
+
+def local_ip_towards(host: str, port: int = WEBRTC_PORT, sock_factory=None, own_ips=None) -> str:
+    """This PC's address on the network the printer is on. First a UDP "connect" (no packet is sent: it only
+    picks the route); if Orca blocks that, this PC's own addresses, taking the one closest to the printer's."""
+    ip = ""
+    try:
+        s = (sock_factory or (lambda: socket.socket(socket.AF_INET, socket.SOCK_DGRAM)))()
+        try:
+            s.connect((host, port))
+            ip = s.getsockname()[0]
+        finally:
+            s.close()
+    except Exception:
+        ip = ""
+    if not _lan_ipv4(ip):
+        try:
+            mine = own_ips() if own_ips else socket.gethostbyname_ex(socket.gethostname())[2]
+        except Exception:
+            mine = []
+        mine = [m for m in mine if _lan_ipv4(m)]
+        target = host.split(".")
+        same = lambda m: sum(1 for x, y in zip(m.split("."), target) if x == y) if len(target) == 4 else 0
+        ip = max(mine, key=same, default="")
+    if not _lan_ipv4(ip):
+        raise RuntimeError("This PC doesn't seem to be on the printer's network.")
+    return ip
+
+
+def sdp_keep_first_h264(sdp: str) -> str:
+    """Keep only the first H.264 format in the offer's video section (the K1 camera sends H.264 and trips over
+    long codec lists). An offer without H.264 is returned as it was."""
+    nl = "\r\n" if "\r\n" in sdp else "\n"
+    lines = sdp.split(nl)
+    out, in_video, keep, drop = [], False, None, set()
+    for i, line in enumerate(lines):
+        if line.startswith("m="):
+            in_video = line.startswith("m=video ")
+            if in_video:
+                parts = line.split(" ")
+                pts = parts[3:]
+                section = []
+                for l2 in lines[i + 1:]:
+                    if l2.startswith("m="):
+                        break
+                    section.append(l2)
+                h264 = [pt for pt in pts if any(re.match(rf"a=rtpmap:{re.escape(pt)} H264/", l2, re.I)
+                                                for l2 in section)]
+                if h264:
+                    keep = h264[0]
+                    drop = set(pts) - {keep}
+                    line = " ".join(parts[:3] + [keep])
+                else:
+                    keep, drop = None, set()
+            out.append(line)
+            continue
+        if in_video and drop:
+            m = re.match(r"a=(?:rtpmap|fmtp|rtcp-fb):(\d+)[ \s]", line)
+            if m and m.group(1) in drop:
+                continue
+        out.append(line)
+    return nl.join(out)
+
+
+def sdp_fix_mdns(sdp: str, ip: str) -> str:
+    return _MDNS_NAME.sub(ip, sdp)
+
+
+def encode_offer(sdp: str) -> bytes:
+    return base64.b64encode(json.dumps({"type": "offer", "sdp": sdp}).encode("utf-8"))
+
+
+def decode_answer(data: bytes) -> dict:
+    text = (data or b"").strip()
+    for attempt in (lambda: base64.b64decode(text, validate=False), lambda: text):
+        try:
+            res = json.loads(attempt().decode("utf-8"))
+        except Exception:
+            continue
+        if isinstance(res, dict) and str(res.get("type")) == "answer" and str(res.get("sdp", "")).startswith("v=0"):
+            return {"type": "answer", "sdp": str(res["sdp"])}
+    raise RuntimeError("The camera didn't send a usable answer.")
+
+
+def lan_post(url: str, body: bytes, ctype: str, max_bytes: int = WEBRTC_MAX_BYTES,
+             timeout: float = LAN_TIMEOUT_S + 4) -> tuple[str, bytes]:
+    u = urllib.parse.urlsplit(url)
+    if u.scheme != "http" or not lan_host_ok(u.hostname or ""):
+        raise ValueError("Not an address on your own network.")
+    req = urllib.request.Request(url, data=body, method="POST",
+                                 headers={"User-Agent": "OrcaSlicer-Workbench", "Content-Type": ctype})
+    try:
+        with _LAN_OPENER.open(req, timeout=timeout) as resp:
+            data = resp.read(max_bytes + 1)
+            if len(data) > max_bytes:
+                raise RuntimeError("The answer was too big.")
+            return str(resp.headers.get("Content-Type") or ""), data
+    except urllib.error.HTTPError as exc:
+        raise RuntimeError(f"The camera said HTTP {exc.code}.") from exc
+
+
+def webrtc_exchange(base: str, offer_sdp: str, poster=lan_post, ip_for=local_ip_towards) -> dict:
+    """Send the page's offer to the camera and return its answer {"type": "answer", "sdp"}."""
+    u = urllib.parse.urlsplit(base)
+    if not str(offer_sdp).startswith("v=0") or len(offer_sdp) > 60_000:
+        raise ValueError("Not a WebRTC offer.")
+    sdp = sdp_keep_first_h264(offer_sdp)
+    if _MDNS_NAME.search(sdp):
+        sdp = sdp_fix_mdns(sdp, ip_for(u.hostname, u.port or WEBRTC_PORT))
+    if "a=candidate:" not in sdp:
+        raise RuntimeError("The page couldn't find a network address to offer.")
+    _, data = poster(base + WEBRTC_PATH, encode_offer(sdp), "plain/text")
+    return decode_answer(data)
+
+
+class OneViewer:
+    """One camera connection per printer. A viewer keeps it while it says it's alive; a new offer waits
+    WEBRTC_RETRY_S after the last one, so a printer that doesn't answer isn't asked over and over."""
+
+    def __init__(self, clock=time.time):
+        self._clock, self._lock, self._own = clock, threading.Lock(), {}   # dn -> [viewer, last alive, last offer]
+
+    def claim(self, dn: str, viewer: str) -> float:
+        """0 = go ahead; otherwise the seconds to wait before trying again."""
+        now = self._clock()
+        with self._lock:
+            cur = self._own.get(dn)
+            if cur and cur[0] != viewer and now - cur[1] < WEBRTC_HOLD_S:
+                return round(WEBRTC_HOLD_S - (now - cur[1]), 1)
+            if cur and now - cur[2] < WEBRTC_RETRY_S:
+                return round(WEBRTC_RETRY_S - (now - cur[2]), 1)
+            self._own[dn] = [viewer, now, now]
+            return 0
+
+    def alive(self, dn: str, viewer: str) -> None:
+        with self._lock:
+            cur = self._own.get(dn)
+            if cur and cur[0] == viewer:
+                cur[1] = self._clock()
+
+    def release(self, dn: str, viewer: str) -> None:
+        with self._lock:
+            cur = self._own.get(dn)
+            if cur and cur[0] == viewer:
+                cur[1] = 0      # free now, but the retry gap still applies
+
+
+# ------------------------------------------------------------------
+# Camera zoom and pan (remembered per printer) and snapshots saved as PNG.
+# ------------------------------------------------------------------
+
+CAM_ZOOM_MAX = 6.0
+SNAP_MAX_BYTES = 20_000_000
+
+
+def clean_cam_views(raw) -> dict:
+    """deviceName -> {"z": 1..6, "x": -1..1, "y": -1..1} (x/y: how far the zoomed picture is moved)."""
+    out = {}
+    for dn, v in (raw.items() if isinstance(raw, dict) else []):
+        if not isinstance(dn, str) or not 0 < len(dn) <= 64 or not isinstance(v, dict):
+            continue
+        z = min(CAM_ZOOM_MAX, max(1.0, _num(v.get("z"), 1.0)))
+        if z <= 1.001:
+            continue        # not zoomed: nothing to remember
+        out[dn] = {"z": round(z, 3), "x": round(min(1.0, max(-1.0, _num(v.get("x"), 0.0))), 4),
+                   "y": round(min(1.0, max(-1.0, _num(v.get("y"), 0.0))), 4)}
+    return dict(list(out.items())[:200])
+
+
+def snapshot_folder() -> Path:
+    pics = Path.home() / "Pictures"
+    return (pics if pics.is_dir() else Path.home()) / "Workbench snapshots"
+
+
+def snapshot_name(printer: str, when: float, ext: str = "png") -> str:
+    safe = re.sub(r"[^A-Za-z0-9 ._()-]+", "_", str(printer or "Printer")).strip(" ._") or "Printer"
+    return f"{safe[:60]} {time.strftime('%Y-%m-%d %H-%M-%S', time.localtime(when))}.{ext}"
+
+
+_SNAP_KINDS = {"data:image/png;base64": (b"\x89PNG\r\n\x1a\n", "png"), "data:image/jpeg;base64": (b"\xff\xd8\xff", "jpg")}
+
+
+def save_snapshot(data_url: str, printer: str, folder: Path | None = None, when: float | None = None) -> Path:
+    """Save a camera picture: a PNG from the page (the live picture, turned like on screen) or the printer's
+    own JPEG snapshot when the page can't read its stream. Returns the file written."""
+    head, _, b64 = str(data_url or "").partition(",")
+    magic, ext = _SNAP_KINDS.get(head, (None, ""))
+    if not magic or not b64 or len(b64) > SNAP_MAX_BYTES * 4 // 3 + 4:
+        raise ValueError("That isn't a camera picture.")
+    try:
+        data = base64.b64decode(b64, validate=True)
+    except ValueError:
+        raise ValueError("That isn't a camera picture.") from None
+    if not data.startswith(magic):
+        raise ValueError("That isn't a camera picture.")
+    folder = Path(folder or snapshot_folder())
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / snapshot_name(printer, when or time.time(), ext)
+    n = 2
+    while path.exists():
+        path = path.with_name(path.stem.rsplit(" (", 1)[0] + f" ({n}).{ext}")
+        n += 1
+    path.write_bytes(data)
+    return path
+
+
+# ------------------------------------------------------------------
+# Compact panel (docked beside the 3D view) or floating window, and "open at start-up" with a crash guard:
+# a marker file is written before Orca builds the panel and removed once its page has loaded. If Orca closed
+# in between, the next start doesn't try again and switches the option off.
+# ------------------------------------------------------------------
+
+PANEL_MARKER = "panel_opening.flag"
+PANEL_KINDS = ("dock", "window")
+
+
+def startup_panel_decision(wanted: str, marker_exists: bool) -> str:
+    """wanted: "", "dock" or "window". Returns "open", "crashed" (switch the option off and say so) or "off"."""
+    if wanted not in PANEL_KINDS:
+        return "off"
+    return "crashed" if marker_exists else "open"
+
+
+def panel_printer_view(p: dict, queue_len: int = 0) -> dict:
+    """What a compact card needs (small messages: the panel is refreshed every few seconds)."""
+    keys = ("deviceName", "name", "model", "label", "online", "progress", "timeLeft", "file", "nozzle",
+            "nozzleTarget", "bed", "bedTarget", "layer", "totalLayer", "error")
+    return {**{k: p.get(k) for k in keys}, "queue": queue_len}
+
+
+# ------------------------------------------------------------------
+# Preset sets for "Send to several": per printer model, the printer, process and filament presets to slice with.
+# One click selects them in Orca (it asks first if you have unsaved changes).
+# Nozzle check: the plate's nozzle against the printer's (from Klipper, or what you set for that printer).
+# ------------------------------------------------------------------
+
+def clean_preset_sets(raw) -> dict:
+    """model key -> {"model", "printer", "process", "filaments": [...], "nozzle"}."""
+    out = {}
+    for k, v in (raw.items() if isinstance(raw, dict) else []):
+        if not isinstance(v, dict):
+            continue
+        key = model_key(v.get("model") or k)
+        printer = str(v.get("printer") or "")[:120]
+        if not key or not printer:
+            continue
+        fils = [str(f)[:120] for f in (v.get("filaments") if isinstance(v.get("filaments"), list) else [])[:16]
+                if str(f or "")]
+        noz = _num(v.get("nozzle"))
+        out[key] = {"model": str(v.get("model") or k)[:60], "printer": printer,
+                    "process": str(v.get("process") or "")[:120], "filaments": fils,
+                    "nozzle": round(noz, 2) if noz and 0.1 <= noz <= 2.0 else None}
+    return dict(list(out.items())[:40])
+
+
+def apply_preset_set(s: dict, editors) -> list[str]:
+    """Select a set's presets through Orca's preset editors (call from a worker thread, never the UI thread).
+    editors: orca.host.preset (printer / process / filament). Returns what was changed, in words."""
+    done = []
+    editors.printer.begin_update(s["printer"]).commit()
+    done.append(s["printer"])
+    if s.get("process"):
+        editors.process.begin_update(s["process"]).commit()
+        done.append(s["process"])
+    for slot, name in enumerate(s.get("filaments") or [], start=1):
+        editors.filament.begin_update(slot, name).commit()
+        done.append(f"{slot}: {name}")
+    return done
+
+
+def plate_nozzle(cfg: dict):
+    n = _nums(cfg.get("nozzle_diameter"))
+    return round(n[0], 2) if n and 0.1 <= n[0] <= 2.0 else None
+
+
+def moonraker_nozzle(e: dict, getter=lan_get):
+    """The nozzle size in Klipper's printer.cfg ([extruder] nozzle_diameter), or None."""
+    if not e.get("moonraker"):
+        return None
+    r = lan_json(f"{e['moonraker']}/printer/objects/query?configfile=settings", getter)
+    n = _num((((r.get("status") or {}).get("configfile") or {}).get("settings") or {}).get("extruder", {})
+             .get("nozzle_diameter"))
+    return round(n, 2) if n and 0.1 <= n <= 2.0 else None
+
+
+def nozzle_warning(plate, printer) -> str:
+    if not plate or not printer or abs(plate - printer) < 0.01:
+        return ""
+    return f"The plate is sliced for a {plate:g} mm nozzle, but this printer has {printer:g} mm."
+
+
+# ------------------------------------------------------------------
+# orca.host.tools (OrcaSlicer 2.6 / master): tools.call(name, args), with tools such as "view_set" and
+# "preset_save". Orca 2.5.3 doesn't have it and the argument names aren't published yet, so it's only tried
+# where it's there, and nothing depends on it working.
+# ------------------------------------------------------------------
+
+def host_tools():
+    """orca.host.tools when it has call(), else None (Orca 2.5.3)."""
+    try:
+        t = getattr(orca.host, "tools", None)
+        return t if t is not None and callable(getattr(t, "call", None)) else None
+    except Exception:
+        return None
+
+
+def try_host_tool(name: str, args: dict) -> bool:
+    """Call an Orca tool if this Orca has plugin tools. True when Orca took it; never raises."""
+    t = host_tools()
+    if t is None:
+        return False
+    try:
+        result = t.call(name, args)
+        if result is False or (isinstance(result, dict) and (result.get("ok") is False or result.get("error"))):
+            raise RuntimeError(str(result))
+        return True
+    except Exception as exc:
+        log(f"[Workbench] Orca tool {name} didn't work: {str(exc)[:160]}")
+        return False
+
+
+# ------------------------------------------------------------------
+# LAN entries learn about the K1 camera: resolve_lan sets "webrtc" when a K1 has no MJPEG/snapshot camera but
+# answers on :8000. clean_lan_entry keeps it (LAN only); lan_entry_origins asks Orca to allow it.
+# ------------------------------------------------------------------
+
+def k1_webrtc_for(addr: str, model: str, has_camera: bool, probe=http_answers) -> str:
+    """http://<printer>:8000 when this is a K1 without another camera and the port answers, else ""."""
+    if has_camera or not is_k1_model(model):
+        return ""
+    try:
+        base = webrtc_base(addr)
+    except ValueError:
+        return ""
+    return base if probe(base) else ""
+
+
+def clean_webrtc(v) -> str:
+    u = urllib.parse.urlsplit(str(v or ""))
+    return f"http://{u.hostname}:{WEBRTC_PORT}" if u.scheme == "http" and u.port == WEBRTC_PORT \
+        and not u.path.strip("/") and lan_host_ok(u.hostname or "") else ""
+
+
+# ------------------------------------------------------------------
+# What the page class gains in 1.7.0 (WorkbenchPage inherits this). on_message calls _on_170(action, data, ...)
+# first; True means it handled the message.
+# ------------------------------------------------------------------
+
+PANEL_REFRESH_S = 15
+PANEL_ACTIONS = {"panel_ready", "panel_pick", "show_printer", "cam_frame"}
+
+
+class Wb170Mixin:
+    # ---- K1 camera ----
+    def _rtc_gate(self) -> OneViewer:
+        if getattr(self, "_rtc", None) is None:
+            self._rtc = OneViewer()
+        return self._rtc
+
+    def _webrtc_offer(self, data, post):
+        dn, viewer = str(data.get("dn") or ""), str(data.get("viewer") or "")[:16]
+        entry = read_lan().get(dn) or {}
+        base = entry.get("webrtc") or ""
+        if not base:
+            post({"type": "webrtc_answer", "dn": dn, "error": "This printer has no K1 camera saved."})
+            return
+        wait = self._rtc_gate().claim(dn, viewer)
+        if wait:
+            post({"type": "webrtc_answer", "dn": dn, "wait": wait,
+                  "error": tr("The camera is busy in another Workbench view.")})
+            return
+        try:
+            self._approve([base])
+        except PermissionError as exc:
+            post({"type": "webrtc_answer", "dn": dn, "error": f"Network permission declined: {exc}"})
+            return
+        sdp = str(data.get("sdp") or "")
+
+        def _go():
+            try:
+                post({"type": "webrtc_answer", "dn": dn, **webrtc_exchange(base, sdp)})
+            except Exception as exc:
+                self._rtc_gate().release(dn, viewer)
+                post({"type": "webrtc_answer", "dn": dn, "error": tr(str(exc))[:200]})
+        self._thread(_go)
+
+    # ---- camera view and snapshots ----
+    def _save_cam_view(self, data):
+        cfg = self._read_cfg()
+        views = clean_cam_views(cfg.get("CAM_VIEW"))
+        dn = str(data.get("dn") or "")
+        views.pop(dn, None)
+        views.update(clean_cam_views({dn: data}))
+        cfg["CAM_VIEW"] = views
+        self._write_cfg(cfg)
+
+    def _snapshot(self, data):
+        dn = str(data.get("dn") or "")
+        name = next((p.get("name") for p in getattr(self, "_last_printers", None) or [] if p.get("deviceName") == dn), dn)
+
+        def _go():
+            try:
+                url = str(data.get("data") or "")
+                if not url:     # the page couldn't read the picture: fetch one from the printer
+                    entry = read_lan().get(dn)
+                    if not entry or not entry.get("snapshot"):
+                        raise ValueError(tr("This camera can only be saved from the live picture."))
+                    url = snapshot_data_url(entry)
+                path = save_snapshot(url, name)
+                self.post_message({"type": "snapshot_saved", "dn": dn, "name": path.name,
+                                   "folder": str(path.parent)})
+            except Exception as exc:
+                self.post_message({"type": "snapshot_saved", "dn": dn, "error": tr(str(exc))[:200]})
+        self._thread(_go)
+
+    # ---- pop-up links ----
+    def _notify(self, level, text, dn=""):
+        def _click():
+            try:
+                self._show_printer(dn)
+            except Exception as exc:
+                log(f"[Workbench] Show printer failed: {exc}")
+            return True     # close the pop-up
+        return orca_notify(level, text, tr("Show printer") if dn else "", _click if dn else None)
+
+    def _show_printer(self, dn):
+        """From a pop-up or the panel: open the printer in the Workbench tab (if its page is loaded) and in the
+        compact panel (opening a floating one when no panel is open: Orca has no call to switch tabs)."""
+        self.post_message({"type": "show_printer", "dn": dn})
+        self._panel_pick = dn
+        panel = getattr(self, "_panel", None)
+        if panel is None or not _ui_open(panel):
+            self._open_panel("window")
+        else:
+            self._panel_post()
+
+    # ---- compact panel / window ----
+    def _panel_marker(self) -> Path | None:
+        d = wb_data_dir()
+        return d / PANEL_MARKER if d else None
+
+    def _open_panel(self, kind: str) -> str:
+        """Open the compact printers panel ("dock", right side) or window. Returns "" or what went wrong."""
+        panel = getattr(self, "_panel", None)
+        if panel is not None and _ui_open(panel):
+            try:
+                panel.show()
+            except Exception:
+                pass
+            self._panel_post()
+            return ""
+        ui = getattr(orca.host, "ui", None)
+        marker = self._panel_marker()
+        try:
+            if marker:
+                marker.parent.mkdir(parents=True, exist_ok=True)
+                marker.write_text(kind, encoding="utf-8")
+            html = panel_page()
+            if kind == "dock" and hasattr(ui, "create_dock_panel"):
+                self._panel = ui.create_dock_panel(html, title=tr("Printers"), width=300, height=560,
+                                                   on_message=self._panel_message, on_close=self._panel_closed,
+                                                   dock="right")
+            elif hasattr(ui, "create_window"):
+                self._panel = ui.create_window(html, title=tr("Printers · Workbench"), width=340, height=620,
+                                               on_message=self._panel_message, on_close=self._panel_closed)
+            else:
+                raise RuntimeError(tr("This OrcaSlicer can't open plugin panels (needs 2.5.3 or newer)."))
+        except Exception as exc:
+            if marker:
+                _unlink(marker)
+            log(f"[Workbench] Couldn't open the printers panel: {exc}")
+            return str(exc)
+        self._start_panel_loop()
+        return ""
+
+    def _panel_closed(self, *a):
+        self._panel = None
+
+    def _panel_message(self, data):
+        if isinstance(data, str):
+            try:
+                data = json.loads(data)
+            except ValueError:
+                return
+        if not isinstance(data, dict) or data.get("action") not in PANEL_ACTIONS:
+            return
+        action, dn = data["action"], str(data.get("dn") or "")
+        if action == "panel_ready":
+            marker = self._panel_marker()
+            if marker:
+                _unlink(marker)         # it loaded: Orca survived opening it
+            self._panel_post({"type": "rl_language", "lang": UI_LANG, "setting": _rl_read_setting(self)})
+            self._panel_post()
+        elif action == "panel_pick":
+            self._panel_pick = dn
+        elif action == "show_printer":
+            self.post_message({"type": "show_printer", "dn": dn})
+        elif action == "cam_frame":
+            entry = read_lan().get(dn)
+            if not entry or not entry.get("snapshot"):
+                return
+            try:
+                self._approve(lan_entry_origins(entry))
+            except PermissionError:
+                return
+
+            def _go():
+                try:
+                    msg = {"type": "cam_frame", "dn": dn, "data": snapshot_data_url(entry)}
+                except Exception as exc:
+                    msg = {"type": "cam_frame", "dn": dn, "error": str(exc)[:200]}
+                self._panel_post(msg)
+            self._thread(_go)
+
+    def _panel_post(self, msg=None):
+        panel = getattr(self, "_panel", None)
+        if panel is None:
+            return
+        if msg is None:
+            q = clean_queue(read_store(QUEUE_FILE, {}))
+            msg = {"type": "panel_state", "pick": getattr(self, "_panel_pick", "") or "",
+                   "printers": [panel_printer_view(p, len(q.get(p.get("deviceName"), [])))
+                                for p in getattr(self, "_last_printers", None) or []],
+                   "lan": self._lan_page()}
+        try:
+            panel.post(msg)
+        except Exception:
+            pass
+
+    def _start_panel_loop(self):
+        if getattr(self, "_panel_loop", False):
+            return
+        self._panel_loop = True
+
+        def _loop():
+            try:
+                while _ui_open(getattr(self, "_panel", None)):
+                    cfg = self._read_cfg()
+                    uid, token, duid = (str(cfg.get(k) or "") for k in ("CXY_UID", "CXY_TOKEN", "CXY_DUID"))
+                    fresh = time.time() - getattr(self, "_last_poll", 0.0) < PANEL_REFRESH_S
+                    if uid and token and duid and not fresh and not getattr(self, "_busy", False):
+                        self._busy = True
+                        try:
+                            printers = self._poll(uid, token, duid)
+                            if cfg.get("ALERTS"):
+                                self._watcher().feed(printers)
+                        except Exception as exc:
+                            log(f"[Workbench] Panel refresh failed: {str(exc)[:200]}")
+                        finally:
+                            self._busy = False
+                            self._last_poll = time.time()
+                    self._panel_post()
+                    time.sleep(PANEL_REFRESH_S)
+            finally:
+                self._panel_loop = False
+        self._thread(_loop)
+
+    def _startup_panel(self):
+        """on_load: open the panel if asked to, unless opening it last time never finished (Orca closed)."""
+        if getattr(self, "_startup_done", False):
+            return
+        self._startup_done = True
+        cfg = self._read_cfg()
+        marker = self._panel_marker()
+        what = startup_panel_decision(str(cfg.get("PANEL_AT_START") or ""), bool(marker and marker.exists()))
+        if what == "crashed":
+            _unlink(marker)
+            cfg["PANEL_AT_START"] = ""
+            self._write_cfg(cfg)
+            self._notify("warning", tr("Workbench didn't open the printers panel at start-up: last time Orca "
+                                       "closed while opening it. Open it from Workbench when you need it."))
+        elif what == "open" and self._open_panel(cfg["PANEL_AT_START"]):
+            self._startup_done = False      # try again at the first project event
+
+    # ---- preset sets ----
+    def _apply_set(self, data):
+        model = model_key(str(data.get("model") or ""))
+        s = clean_preset_sets(self._read_cfg().get("PRESET_SETS")).get(model)
+        if not s:
+            self.post_message({"type": "preset_applied", "error": tr("No preset set saved for this printer model.")})
+            return
+
+        def _go():      # Orca's preset editor must not run on the UI thread
+            try:
+                done = apply_preset_set(s, orca.host.preset)
+                try_host_tool("view_set", {"view": "prepare"})   # newer Orca: back to Prepare, ready to slice
+                self.post_message({"type": "preset_applied", "model": s["model"], "done": done})
+            except RuntimeError:
+                self.post_message({"type": "preset_applied", "error": tr("Not switched: you kept your unsaved changes.")})
+            except Exception as exc:
+                self.post_message({"type": "preset_applied", "error": tr(str(exc))[:200]})
+        self._thread(_go)
+
+    def _current_presets(self) -> dict:
+        """The presets selected in Orca now, to save as a set."""
+        out = {"printer": "", "process": "", "filaments": []}
+        try:
+            pre = orca.host.preset
+            out["printer"] = str(pre.printer.current().name)
+            out["process"] = str(pre.process.current().name)
+            out["filaments"] = [str(f.name) for f in pre.filament.current()]
+        except Exception as exc:
+            log(f"[Workbench] Couldn't read the selected presets: {exc}")
+        return out
+
+    def _nozzles(self):
+        """Nozzle sizes from Klipper printers on your network (others: what their preset set says, on the page)."""
+        lan = {dn: e for dn, e in read_lan().items() if e.get("moonraker")}
+        try:
+            self._approve(sorted({o for e in lan.values() for o in lan_entry_origins(e)}))
+        except PermissionError:
+            return
+
+        def _go():
+            out = {}
+            for dn, e in lan.items():
+                try:
+                    n = moonraker_nozzle(e)
+                except Exception:
+                    n = None
+                if n:
+                    out[dn] = n
+            self.post_message({"type": "nozzles", "nozzles": out})
+        self._thread(_go)
+
+    def _file_thumbs(self, data):
+        """Pictures of files on a printer, from Klipper (Moonraker) or CrealityBridge's picture server.
+        Asked for the rows on screen, a few at a time; each answer is one message so pictures appear as they come."""
+        dn = str(data.get("dn") or "")
+        entry = read_lan().get(dn)
+        names = [str(n) for n in (data.get("names") if isinstance(data.get("names"), list) else [])[:12]]
+        if not entry or not names:
+            return
+        moon = entry.get("moonraker") or ""
+        host = urllib.parse.urlsplit(moon or entry.get("snapshot") or "").hostname or ""
+        web = _origin("http", host, None) if host else ""
+        try:
+            self._approve([o for o in (url_origin(moon) if moon else "", web) if o])
+        except PermissionError:
+            return
+
+        def _go():
+            for name in names:
+                # Klipper: the path inside its gcodes folder; stock folders ("/local"): the file name
+                rel = name.split("gcodes/", 1)[1] if "gcodes/" in name else name.rsplit("/", 1)[-1]
+                try:
+                    pic = pt_file_picture(moon, web, rel, lambda u, m: lan_get(u, m))
+                except Exception:
+                    pic = ""
+                self.post_message({"type": "file_thumb", "dn": dn, "name": name, "data": pic})
+        self._thread(_go)
+
+    # ---- dispatcher ----
+    def _on_170(self, action, data) -> bool:
+        if action == "webrtc_offer":
+            self._webrtc_offer(data, self.post_message)
+        elif action == "webrtc_alive":
+            self._rtc_gate().alive(str(data.get("dn") or ""), str(data.get("viewer") or ""))
+        elif action == "webrtc_close":
+            self._rtc_gate().release(str(data.get("dn") or ""), str(data.get("viewer") or ""))
+        elif action == "cam_view":
+            self._save_cam_view(data)
+        elif action == "save_snapshot":
+            self._snapshot(data)
+        elif action == "open_panel":
+            err = self._open_panel("dock" if data.get("kind") == "dock" else "window")
+            if err:
+                self.post_message({"type": "panel_result", "error": tr(err)})
+        elif action == "panel_option":
+            cfg = self._read_cfg()
+            cfg["PANEL_AT_START"] = data.get("kind") if data.get("kind") in PANEL_KINDS else ""
+            self._write_cfg(cfg)
+        elif action == "save_preset_set":
+            cfg = self._read_cfg()
+            sets = clean_preset_sets(cfg.get("PRESET_SETS"))
+            model = str(data.get("model") or "")
+            if data.get("remove"):
+                sets.pop(model_key(model), None)
+            else:
+                cur = self._current_presets()
+                sets.update(clean_preset_sets({model: {"model": model, **cur, "nozzle": data.get("nozzle")}}))
+            cfg["PRESET_SETS"] = sets
+            self._write_cfg(cfg)
+            self.post_message({"type": "preset_sets", "sets": sets})
+        elif action == "apply_preset_set":
+            self._apply_set(data)
+        elif action == "nozzles":
+            self._nozzles()
+        elif action == "file_thumbs":
+            self._file_thumbs(data)
+        else:
+            return False
+        return True
+
+
+def _ui_open(w) -> bool:
+    try:
+        return w is not None and bool(w.is_open())
+    except Exception:
+        return False
+
+
+def _unlink(p) -> None:
+    try:
+        Path(p).unlink()
+    except OSError:
+        pass
+
+
+# >>> shared: printer_thumbs  (edit _shared/printer_thumbs_block.py, then run: python _shared/build_shared.py)
+# ---------------------------------------------------------
+# PICTURES OF THE FILES ON A KLIPPER PRINTER, read on your own network.
+# 1. Moonraker: /server/files/metadata lists the slicer's pictures (.thumbs/<name>-300x300.png next to the file).
+# 2. CrealityBridge's picture server: http://<printer>/downloads/thumbnail/<stock path>/<file>.png, the address
+#    Creality's own printers use (needs CrealityBridge with its nginx rule).
+# getter(url, max_bytes) -> (content type, bytes); it must refuse anything not on your own network.
+# Needs: base64, json, urllib.parse.
+# ---------------------------------------------------------
+PT_STOCK_DIR = "/mnt/UDISK/creality/local_gcode/original"
+PT_MAX_BYTES = 600_000
+PT_BEST_SIZE = 300          # the picture closest to this width is used
+
+
+def pt_clean_file(name) -> str:
+    """A printer file path relative to the gcodes folder, or "" when it isn't safe to ask for."""
+    name = str(name or "").replace("\\", "/").lstrip("/")
+    for prefix in ("usr/data/printer_data/gcodes/", "home/pi/printer_data/gcodes/", "gcodes/"):
+        if name.startswith(prefix):
+            name = name[len(prefix):]
+    if not name or len(name) > 400 or "\x00" in name or any(p in ("", ".", "..") for p in name.split("/")):
+        return ""
+    return name
+
+
+def pt_pick_thumb(meta: dict) -> str:
+    """The relative path of the best picture in Moonraker's file metadata (closest to 300 px wide), or ""."""
+    thumbs = [t for t in (meta.get("thumbnails") or []) if isinstance(t, dict) and t.get("relative_path")]
+    if not thumbs:
+        return ""
+    best = min(thumbs, key=lambda t: abs(int(t.get("width") or 0) - PT_BEST_SIZE))
+    rel = str(best["relative_path"]).replace("\\", "/")
+    return "" if ".." in rel.split("/") or rel.startswith("/") else rel
+
+
+def pt_moonraker_url(moon: str, name: str, rel: str) -> str:
+    folder = name.rsplit("/", 1)[0] + "/" if "/" in name else ""
+    return f"{moon}/server/files/gcodes/" + urllib.parse.quote(folder + rel)
+
+
+def pt_bridge_url(web: str, name: str) -> str:
+    return f"{web}/downloads/thumbnail" + urllib.parse.quote(f"{PT_STOCK_DIR}/{name}.png")
+
+
+def pt_is_picture(ctype: str, data: bytes) -> str:
+    """"image/png" / "image/jpeg" when the bytes are a picture, else ""."""
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    if data[:3] == b"\xff\xd8\xff":
+        return "image/jpeg"
+    return ""
+
+
+def pt_file_picture(moon: str, web: str, name: str, getter) -> str:
+    """Data URL of a printer file's picture, or "" when the printer has none. moon/web may be ""."""
+    name = pt_clean_file(name)
+    if not name:
+        return ""
+    urls = []
+    if moon:
+        try:
+            _, raw = getter(f"{moon}/server/files/metadata?filename=" + urllib.parse.quote(name), 200_000)
+            meta = json.loads(raw.decode("utf-8", "replace"))
+            meta = meta.get("result", meta) if isinstance(meta, dict) else {}
+            rel = pt_pick_thumb(meta if isinstance(meta, dict) else {})
+            if rel:
+                urls.append(pt_moonraker_url(moon, name, rel))
+        except Exception:
+            pass
+    if web:
+        urls.append(pt_bridge_url(web, name))
+    for url in urls:
+        try:
+            ctype, data = getter(url, PT_MAX_BYTES)
+        except Exception:
+            continue
+        mime = pt_is_picture(ctype, data)
+        if mime:
+            return f"data:{mime};base64," + base64.b64encode(data).decode("ascii")
+    return ""
+# <<< shared: printer_thumbs
+
+
+# The compact printers panel (🗔 Panel): a docked panel or small window with every printer and one camera.
+PANEL_HTML = r"""<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#1e1f22;--card:#2a2c30;--fg:#e6e6e6;--mute:#9aa0a6;--line:#3a3d42;--acc:#19a974;--warn:#f0a020;--bad:#e5534b;}
+@media (prefers-color-scheme: light){:root{--bg:#f6f7f8;--card:#fff;--fg:#1d1f22;--mute:#666;--line:#ddd;}}
+*{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--fg);font:13px/1.35 system-ui,Segoe UI,sans-serif;}
+header{display:flex;align-items:center;gap:6px;padding:6px 8px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:2}
+header b{flex:1} button{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:3px 8px;cursor:pointer;font:inherit}
+button:hover{border-color:var(--acc)}
+#list{padding:6px;display:flex;flex-direction:column;gap:6px}
+.pc{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 8px;cursor:pointer}
+.pc.sel{border-color:var(--acc)} .pc .top{display:flex;gap:6px;align-items:baseline}
+.pc .nm{font-weight:600;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pc .st{font-size:11.5px;color:var(--mute)} .pc .st.bad{color:var(--bad)} .pc .st.warn{color:var(--warn)} .pc .st.ok{color:var(--acc)}
+.pc .file{font-size:11.5px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px}
+.bar{height:5px;background:var(--line);border-radius:3px;margin-top:5px;overflow:hidden} .bar i{display:block;height:100%;background:var(--acc)}
+.pc .row{display:flex;gap:10px;font-size:11.5px;color:var(--mute);margin-top:4px;flex-wrap:wrap}
+#cam{margin:0 6px 6px;background:#000;border-radius:8px;overflow:hidden;position:relative;display:none;min-height:60px}
+#cam img{display:block;width:100%;height:auto;max-height:45vh;object-fit:contain} #cam .note{position:absolute;left:6px;bottom:4px;font-size:11px;color:#ddd;text-shadow:0 0 3px #000}
+.empty{color:var(--mute);padding:14px 10px;text-align:center}
+</style></head>
+<body>
+<header><b>🖨 Printers</b><button id="open" title="Open Workbench">↗</button></header>
+<div id="cam"><img id="camImg" alt=""><span class="note" id="camNote"></span></div>
+<div id="list"><div class="empty">Loading…</div></div>
+<script>
+/*RL_I18N_JS*/
+const $=id=>document.getElementById(id);
+const P={printers:[], sel:null, lan:{}, camWait:false, camT:0};
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const hm=s=>{ s=Math.max(0,+s||0); const h=Math.floor(s/3600), m=Math.round(s%3600/60); return h?`${h} h ${m} min`:`${m} min`; };
+function cls(p){ return !p.online?"":p.error?"bad":/pause/i.test(p.label||"")?"warn":/print/i.test(p.label||"")?"ok":""; }
+function render(){
+  const L=$("list");
+  if(!P.printers.length){ L.innerHTML=`<div class="empty">No printers yet. Sign in in Workbench first.</div>`; return; }
+  L.innerHTML=P.printers.map(p=>{ const pr=Math.max(0,Math.min(100,+p.progress||0)), printing=p.online&&/print|pause/i.test(p.label||"");
+    return `<div class="pc ${p.deviceName===P.sel?"sel":""}" data-dn="${esc(p.deviceName)}">
+      <div class="top"><span class="nm" translate="no">${esc(p.name)}</span><span class="st ${cls(p)}">${esc(p.online?p.label:"Offline")}</span></div>
+      ${printing?`<div class="file" translate="no">${esc(p.file||"")}</div><div class="bar"><i style="width:${pr}%"></i></div>`:""}
+      <div class="row">${printing?`<span>${pr}%</span>${p.timeLeft?`<span>${esc(hm(p.timeLeft))} left</span>`:""}`:""}
+        ${p.nozzle!=null?`<span>Nozzle ${Math.round(p.nozzle)}°</span>`:""}${p.bed!=null?`<span>Bed ${Math.round(p.bed)}°</span>`:""}
+        ${p.queue?`<span>📋 ${p.queue} queued</span>`:""}</div></div>`; }).join(""); }
+// Camera: pictures through the plugin, about one a second, for the printer picked in the list.
+function camTick(){ clearTimeout(P.camT); P.camT=setTimeout(camTick, 1200);
+  const box=$("cam"), L=P.lan[P.sel]; box.style.display=L&&L.camera?"block":"none";
+  if(!L||!L.camera||document.visibilityState!=="visible"||P.camWait) return;
+  if(L.webrtc){ $("camNote").textContent="K1 camera: watch it in Workbench (one viewer at a time)."; return; }
+  P.camWait=true; orca.postMessage({action:"cam_frame", dn:P.sel}); setTimeout(()=>{ P.camWait=false; }, 6000); }
+$("list").onclick=e=>{ const c=e.target.closest(".pc"); if(!c) return;
+  if(P.sel===c.dataset.dn){ orca.postMessage({action:"show_printer", dn:P.sel}); return; }
+  P.sel=c.dataset.dn; orca.postMessage({action:"panel_pick", dn:P.sel}); $("camImg").removeAttribute("src"); $("camNote").textContent=""; render(); camTick(); };
+$("open").onclick=()=>orca.postMessage({action:"show_printer", dn:P.sel||""});
+orca.onMessage(msg=>{
+  if(rlI18nMessage(msg)) return;
+  if(msg.type==="panel_state"){ P.printers=msg.printers||[]; P.lan=msg.lan||{};
+    if(!P.sel||!P.printers.some(p=>p.deviceName===P.sel)) P.sel=msg.pick||(P.printers.find(p=>P.lan[p.deviceName]&&P.lan[p.deviceName].camera)||P.printers[0]||{}).deviceName||null;
+    render(); camTick(); }
+  else if(msg.type==="cam_frame"&&msg.dn===P.sel){ P.camWait=false;
+    if(msg.error){ $("camImg").removeAttribute("src"); $("camNote").textContent="📷 Camera offline"; }
+    else { $("camImg").src=msg.data; $("camNote").textContent=""; } } });
+// Ask for the first data: a message sent before the page has loaded can be lost.
+orca.postMessage({action:"panel_ready"});
+document.addEventListener("visibilitychange", camTick);
+</script></body></html>
+"""
+
+
+def panel_page() -> str:
+    """PANEL_HTML with the main page's languages block in it, so it follows the same Language setting."""
+    a = PAGE_HTML.index("// ==== 3D RoyaL Lab languages: start")
+    b = PAGE_HTML.index("// ==== 3D RoyaL Lab languages: end ====")
+    return i18n_page(PANEL_HTML.replace("/*RL_I18N_JS*/", PAGE_HTML[a:b]))
+
+
+# ------------------------------------------------------------------
+# Print queue: files lined up per printer. Nothing starts by itself: the next one starts only when you press
+# "Bed is clear: start next". Saved beside the plugins (creality_workbench_data), so it survives an Orca restart
+# and a reinstall, and the Cloud Uploader can add to it.
+# ------------------------------------------------------------------
+
+# >>> shared: workbench_data  (edit _shared/workbench_data_block.py, then run: python _shared/build_shared.py)
+# ---------------------------------------------------------
+# WORKBENCH DATA: the print queue and the log of prints sent, shared by Workbench and the Uploader.
+# orca.host.plugin.storage() is the plugin's INSTALL folder, which an update or reinstall can replace, so these
+# files live in <OrcaSlicer data>/orca_plugins/creality_workbench_data instead (like JKS Orca Sync's data).
+# Both plugins can write the queue, so every change takes a small lock file first.
+# Needs: json, os, re, sys, time, uuid, Path. Uses orca.host.plugin.storage() when it's there.
+# ---------------------------------------------------------
+WB_DATA_FOLDER = "creality_workbench_data"
+WB_QUEUE_FILE = "queue.json"
+WB_PRINTS_LOG_FILE = "prints_log.json"
+WB_QUEUE_MAX = 50               # per printer
+WB_LOCK_WAIT_S = 3.0
+WB_LOCK_STALE_S = 15.0          # a lock older than this was left behind by a crash: take it over
+_WB_FOLDER_OK = re.compile(r"/[A-Za-z0-9_./-]{0,200}")
+_WB_ID_OK = re.compile(r"[A-Za-z0-9_-]{1,64}")
+
+
+def _wb_log(msg: str) -> None:
+    try:
+        log(msg)
+    except Exception:
+        print(msg, file=sys.stderr)
+
+
+def _wb_num(v, default=None):
+    try:
+        return default if v is None or v == "" else float(v)
+    except (TypeError, ValueError):
+        return default
+
+
+def _wb_int(v, default=0):
+    n = _wb_num(v)
+    return default if n is None else int(n)
+
+
+def wb_data_dir(storage: str | None = None) -> Path:
+    """<...>/orca_plugins/creality_workbench_data: the same folder for every plugin, installed or subscribed."""
+    if storage is None:
+        try:
+            storage = orca.host.plugin.storage()
+        except Exception:
+            storage = ""
+    here = Path(storage) if storage else None
+    if here is None:
+        try:
+            here = Path(__file__).resolve().parent
+        except NameError:
+            return Path.home() / ".creality_workbench"
+    for parent in (here, *here.parents):
+        if parent.name.lower() == "orca_plugins":
+            return parent / WB_DATA_FOLDER
+    return here.parent / WB_DATA_FOLDER
+
+
+def wb_read_json(path: Path, default):
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        return data if isinstance(data, type(default)) else default
+    except Exception:
+        return default
+
+
+def wb_write_json(path: Path, data) -> None:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + f".{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(data), encoding="utf-8")
+    os.replace(tmp, path)
+
+
+class WbFileLock:
+    """A lock file next to the data file. Works between plugins (each has its own copy of this code)."""
+
+    def __init__(self, path: Path, wait: float = WB_LOCK_WAIT_S, stale: float = WB_LOCK_STALE_S):
+        self.lock = Path(str(path) + ".lock")
+        self.wait, self.stale = wait, stale
+
+    def __enter__(self):
+        self.lock.parent.mkdir(parents=True, exist_ok=True)
+        end = time.time() + self.wait
+        while True:
+            try:
+                os.close(os.open(self.lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+                return self
+            except FileExistsError:
+                try:
+                    if time.time() - self.lock.stat().st_mtime > self.stale:
+                        self.lock.unlink()
+                        continue
+                except OSError:
+                    continue
+                if time.time() > end:
+                    raise TimeoutError("Another plugin is saving the print queue. Try again in a moment.")
+                time.sleep(0.05)
+
+    def __exit__(self, *exc):
+        try:
+            self.lock.unlink()
+        except OSError:
+            pass
+
+
+def wb_update_json(path: Path, default, change):
+    """Read, change and save a data file under the lock. change(data) returns the new data."""
+    with WbFileLock(path):
+        new = change(wb_read_json(path, default))
+        wb_write_json(path, new)
+        return new
+
+
+def wb_migrate(old_dir, new_dir, names=(WB_QUEUE_FILE, WB_PRINTS_LOG_FILE)) -> list[str]:
+    """Move files saved by older versions (in the install folder) to the data folder. A file already in the data
+    folder wins; the old one is renamed *.moved so it's never read again. Returns the names moved."""
+    moved = []
+    if not old_dir or not new_dir or Path(old_dir).resolve() == Path(new_dir).resolve():
+        return moved
+    for name in names:
+        old, new = Path(old_dir) / name, Path(new_dir) / name
+        try:
+            if not old.is_file():
+                continue
+            if not new.exists():
+                Path(new_dir).mkdir(parents=True, exist_ok=True)
+                with WbFileLock(new):
+                    if not new.exists():
+                        wb_write_json(new, json.loads(old.read_text(encoding="utf-8")))
+                        moved.append(name)
+            os.replace(old, old.with_name(name + ".moved"))
+        except Exception as exc:
+            _wb_log(f"[Workbench data] Couldn't move {name}: {exc}")
+    return moved
+
+
+def wb_clean_name(v) -> str:
     name = str(v or "").strip()[:255]
     return "" if not name or any(ord(c) < 32 for c in name) or "/" in name or "\\" in name else name
 
 
-def clean_filaments(raw) -> list[dict]:
+def wb_clean_filaments(raw) -> list[dict]:
     out = []
     for f in (raw if isinstance(raw, list) else [])[:16]:
         if not isinstance(f, dict):
             continue
         col = str(f.get("color") or "")
-        out.append({"index": max(0, min(63, _int(f.get("index"), 0))), "type": str(f.get("type") or "")[:20],
+        out.append({"index": max(0, min(63, _wb_int(f.get("index"), 0))), "type": str(f.get("type") or "")[:20],
                     "color": col.upper() if re.fullmatch(r"#[0-9A-Fa-f]{6}", col) else "#FFFFFF"})
     return out
 
 
-def clean_usage(raw) -> dict:
+def wb_clean_usage(raw) -> dict:
     """Filament the file uses, as the slicer worked it out: grams, names, types and price per kg per filament."""
     if not isinstance(raw, dict):
         return {}
-    nums = lambda k: [round(max(0.0, _num(x, 0.0)), 3) for x in (raw.get(k) if isinstance(raw.get(k), list) else [])[:16]]
-    strs = lambda k: [str(x)[:80] for x in (raw.get(k) if isinstance(raw.get(k), list) else [])[:16]]
-    out = {"grams": nums("grams"), "mm": nums("mm"), "names": strs("names"), "types": strs("types"), "costs": nums("costs")}
+    lst = lambda k: (raw.get(k) if isinstance(raw.get(k), list) else [])[:16]
+    out = {"grams": [round(max(0.0, _wb_num(x, 0.0)), 3) for x in lst("grams")],
+           "mm": [round(max(0.0, _wb_num(x, 0.0)), 3) for x in lst("mm")],
+           "names": [str(x)[:80] for x in lst("names")], "types": [str(x)[:80] for x in lst("types")],
+           "costs": [round(max(0.0, _wb_num(x, 0.0)), 3) for x in lst("costs")]}
     return out if any(out["grams"]) else {}
 
 
-def clean_queue_item(e) -> dict | None:
+def wb_clean_queue_item(e) -> dict | None:
     if not isinstance(e, dict):
         return None
-    kind, name = str(e.get("kind") or ""), _clean_name(e.get("name"))
+    kind, name = str(e.get("kind") or ""), wb_clean_name(e.get("name"))
     if not name:
         return None
     item = {"id": str(e.get("id") or "")[:16] or uuid.uuid4().hex[:10], "kind": kind, "name": name,
-            "added": _int(e.get("added"), 0) or int(time.time())}
+            "added": _wb_int(e.get("added"), 0) or int(time.time())}
+    src = str(e.get("from") or "")
+    if src in ("workbench", "uploader"):
+        item["from"] = src
     if kind == "printer_file":
         folder = str(e.get("folder") or "").strip()
-        if not _FOLDER_OK.fullmatch(folder) or ".." in folder or ".." in name or not re.search(r"\.(gcode|3mf)$", name, re.I):
+        if not _WB_FOLDER_OK.fullmatch(folder) or ".." in folder or ".." in name \
+                or not re.search(r"\.(gcode|3mf)$", name, re.I):
             return None
         item["folder"] = folder
     elif kind == "cloud":
         gid = str(e.get("gcodeId") or "")
-        if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", gid):
+        if not _WB_ID_OK.fullmatch(gid):
             return None
         item["gcodeId"] = gid
-        fils = clean_filaments(e.get("filaments"))
+        fils = wb_clean_filaments(e.get("filaments"))
         if fils:
             item["filaments"] = fils
-        use = clean_usage(e.get("usage"))
+        use = wb_clean_usage(e.get("usage"))
         if use:
             item["usage"] = use
     else:
@@ -2436,15 +3609,15 @@ def clean_queue_item(e) -> dict | None:
     return item
 
 
-def clean_queue(raw) -> dict:
+def wb_clean_queue(raw) -> dict:
     """deviceName -> [items], re-checked so a bad file can't make the plugin print something odd."""
     out = {}
     for dn, items in (raw.items() if isinstance(raw, dict) else []):
         if not isinstance(dn, str) or not 0 < len(dn) <= 64 or not isinstance(items, list):
             continue
         clean, seen = [], set()
-        for e in items[:QUEUE_MAX]:
-            e = clean_queue_item(e)
+        for e in items[:WB_QUEUE_MAX]:
+            e = wb_clean_queue_item(e)
             if e and e["id"] not in seen:
                 seen.add(e["id"])
                 clean.append(e)
@@ -2453,20 +3626,20 @@ def clean_queue(raw) -> dict:
     return out
 
 
-def queue_add(q: dict, dn: str, item: dict) -> dict:
+def wb_queue_add(q: dict, dn: str, item: dict) -> dict:
     """Add to the end of a printer's queue. Raises ValueError when the item isn't valid or the queue is full."""
-    q = clean_queue(q)
-    e = clean_queue_item({**item, "id": uuid.uuid4().hex[:10], "added": int(time.time())})
+    q = wb_clean_queue(q)
+    e = wb_clean_queue_item({**item, "id": uuid.uuid4().hex[:10], "added": int(time.time())})
     if not e or not isinstance(dn, str) or not 0 < len(dn) <= 64:
         raise ValueError("That can't go in the queue.")
-    if len(q.get(dn, [])) >= QUEUE_MAX:
-        raise ValueError(f"The queue is full ({QUEUE_MAX} prints).")
+    if len(q.get(dn, [])) >= WB_QUEUE_MAX:
+        raise ValueError(f"The queue is full ({WB_QUEUE_MAX} prints).")
     q.setdefault(dn, []).append(e)
     return q
 
 
-def queue_move(q: dict, dn: str, item_id: str, delta: int) -> dict:
-    q = clean_queue(q)
+def wb_queue_move(q: dict, dn: str, item_id: str, delta: int) -> dict:
+    q = wb_clean_queue(q)
     items = q.get(dn, [])
     i = next((i for i, e in enumerate(items) if e["id"] == item_id), None)
     if i is not None:
@@ -2475,8 +3648,8 @@ def queue_move(q: dict, dn: str, item_id: str, delta: int) -> dict:
     return q
 
 
-def queue_remove(q: dict, dn: str, item_id: str) -> dict:
-    q = clean_queue(q)
+def wb_queue_remove(q: dict, dn: str, item_id: str) -> dict:
+    q = wb_clean_queue(q)
     if dn in q:
         q[dn] = [e for e in q[dn] if e["id"] != item_id]
         if not q[dn]:
@@ -2484,8 +3657,29 @@ def queue_remove(q: dict, dn: str, item_id: str) -> dict:
     return q
 
 
-def queue_find(q: dict, dn: str, item_id: str) -> dict | None:
-    return next((e for e in clean_queue(q).get(dn, []) if e["id"] == item_id), None)
+def wb_queue_find(q: dict, dn: str, item_id: str) -> dict | None:
+    return next((e for e in wb_clean_queue(q).get(dn, []) if e["id"] == item_id), None)
+
+
+def wb_queue_add_saved(dn: str, item: dict, folder: Path | None = None) -> dict:
+    """Add one print to the saved queue (what the Uploader's "Add to queue" calls). Returns the new queue."""
+    path = (folder or wb_data_dir()) / WB_QUEUE_FILE
+    return wb_update_json(path, {}, lambda q: wb_queue_add(q, dn, item))
+# <<< shared: workbench_data
+
+
+QUEUE_FILE, QUEUE_MAX = WB_QUEUE_FILE, WB_QUEUE_MAX
+_clean_name, clean_filaments, clean_usage = wb_clean_name, wb_clean_filaments, wb_clean_usage
+clean_queue_item, clean_queue = wb_clean_queue_item, wb_clean_queue
+queue_add, queue_move, queue_remove, queue_find = wb_queue_add, wb_queue_move, wb_queue_remove, wb_queue_find
+
+
+def update_store(name: str, default, change):
+    """Read, change and save a data file under its lock (the queue is shared with the Cloud Uploader)."""
+    p = storage_path(name)
+    if p is None:
+        raise RuntimeError("No place to save to.")
+    return wb_update_json(p, default, change)
 
 
 READY_STATES = (0, 2, 4)    # idle, complete, cancelled: the printer can take a new print
@@ -2541,7 +3735,7 @@ def cloud_file_settings(link: str, opener=None) -> dict:
 # Filament used and what it cost.
 # ------------------------------------------------------------------
 
-PRINTS_LOG_FILE = "prints_log.json"     # prints started from Workbench: what the slicer said they use
+PRINTS_LOG_FILE = WB_PRINTS_LOG_FILE   # prints started from Workbench: what the slicer said they use
 PRINTS_LOG_MAX = 1000
 FILAMENT_MONTHS = 6
 LAN_JOBS_MAX = 400
@@ -2580,9 +3774,11 @@ def log_print(dn: str, printer: str, name: str, usage: dict, at: float | None = 
     usage = clean_usage(usage)
     if not usage:
         return
-    log_ = read_store(PRINTS_LOG_FILE, [])
-    log_.append({"dn": dn, "printer": printer, "name": name, "start": int(at or time.time()), **usage})
-    write_store(PRINTS_LOG_FILE, log_[-PRINTS_LOG_MAX:])
+    entry = {"dn": dn, "printer": printer, "name": name, "start": int(at or time.time()), **usage}
+    try:
+        update_store(PRINTS_LOG_FILE, [], lambda log_: (log_ + [entry])[-PRINTS_LOG_MAX:])
+    except Exception as exc:
+        log(f"[Workbench] Couldn't save the print log: {exc}")
 
 
 def lan_jobs(e: dict, since: float, getter=lan_get) -> list[dict]:
@@ -3086,7 +4282,11 @@ button{font:inherit;}
 .cardcam{font-size:12px;margin-left:6px;cursor:help;}
 .hbtns{display:flex;gap:6px;margin-left:auto;align-items:center;}
 .cam{position:relative;height:260px;background:#000;border-radius:10px;overflow:hidden;display:flex;align-items:center;justify-content:center;border:1px solid var(--border);}
-.cam img{display:block;flex-shrink:0;transition:none;}
+.cam img,.cam video.camvid{display:block;flex-shrink:0;transition:none;transform-origin:center;}
+.cam{touch-action:none;} .cam.panning{cursor:grabbing;}
+.pmenu{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:6px 8px;border:1px solid var(--border);border-radius:10px;}
+.pset{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:8px;} .pset select{width:auto;min-width:160px;flex:none;}
+.files td.fpic{width:34px;padding:2px 4px;} .files td.fpic img{width:30px;height:30px;object-fit:contain;border-radius:4px;background:var(--rl-panel2,#222);display:block;}
 .ccam{position:relative;height:150px;background:#000;border-radius:9px;overflow:hidden;display:flex;align-items:center;justify-content:center;margin:-2px 0 0;}
 .ccam > span{display:contents;}
 .ccam img{display:block;flex-shrink:0;}
@@ -3314,6 +4514,11 @@ button{font:inherit;}
         <h4>1 · Sliced plate</h4>
         <div class="sendbar"><select id="plateSel" style="flex:1"></select><button class="cb" id="platesBtn">⟳ Find plates</button></div>
         <div class="plateinfo" id="plateInfo"></div>
+        <div class="pset"><span class="small">Preset set</span><select id="psetSel"></select>
+          <button class="cb" id="psetUse" title="Switch Orca to this printer model's saved printer, process and filament presets">Use in Orca</button>
+          <button class="cb" id="psetSave" title="Remember the presets Orca uses now for this printer model">Save Orca's current presets</button>
+          <button class="cb" id="psetDel" title="Forget this set">✕</button></div>
+        <div class="small" id="psetNote"></div>
         <div class="small" style="margin-top:8px">Slice in OrcaSlicer first. Workbench sends the G-code Orca made. If you use post-processing plugins, send with Cloud Uploader instead.</div>
       </div>
       <div class="panel">
@@ -3591,7 +4796,7 @@ const S = {signedIn:false, tab:"printers", printers:[], filter:"All", hist:[], h
   plates:[], plateIdx:0, farmSel:{}, farmBusy:false, farmArmed:false, nameEdited:false,
   lan:{}, lanInfo:{}, lanMsg:{}, meshPick:{}, cam:null, objects:{}, objMsg:{}, filesMsg:{}, burstUntil:0, tuneSig:"",
   stats:null, statsWin:"30", statsBusy:false, hPrinter:"", hResult:"",
-  dTab:"ctl", bigCam:false, cc:{}, ccT:0, cardCams:true, filesMore:{}, filesNext:{}, fFind:{},
+  dTab:"ctl", bigCam:false, cc:{}, ccT:0, rtc:{}, camViews:{}, psets:{}, nozzles:{}, fthumb:{}, canPanel:false, panelAtStart:"", cardCams:true, filesMore:{}, filesNext:{}, fFind:{},
   queue:{}, job:{}, alerts:false, tl:{}, tlCover:{}, tlAsked:{}, tlPlay:null, fil:null, filBusy:false,
   againIdx:null, histRows:[], farmMode:"now", toastT:0};
 try{ S.cardCams=localStorage.getItem("wbCardCams")!=="0"; }catch(e){}
@@ -3873,7 +5078,8 @@ function renderPrinters(){
     + `<div class="chip ctl-toggle ${S.control?"active":""}" data-ctl="1" title="Show controls on every printer"><b>🎮</b>Control</div>`
     + (ps.some(p=>S.lan[p.deviceName]&&S.lan[p.deviceName].camera)?`<div class="chip ${S.cardCams?"active":""}" data-cams="1" title="Small camera pictures on the cards (printers with a camera on your network)"><b>📹</b>Cameras</div>`:"")
     + `<div class="chip ${S.alerts?"active":""}" data-alerts="1" title="${S.alerts?"On":"Off"}: pop-ups inside Orca's window when a print finishes, fails or pauses (a JKS prompt or a filament runout pauses too). Workbench checks once a minute while this is on, even with this tab closed."><b>${S.alerts?"🔔":"🔕"}</b>Alerts ${S.alerts?"on":"off"}</div>`
-    + `<div class="chip" data-send="1" title="Send one sliced plate to several printers at once, or line it up in their queues"><b>📤</b>Send to several</div>`;
+    + `<div class="chip" data-send="1" title="Send one sliced plate to several printers at once, or line it up in their queues"><b>📤</b>Send to several</div>`
+    + (S.canPanel?`<div class="chip" data-panel="1" title="A small printers list with a camera, docked on the right of Orca's window, so you can watch while you slice"><b>🗔</b>Panel</div>`:"");
   $("grid").classList.toggle("controls", S.control);
   const keep = p => S.filter==="All" || (S.filter==="Offline"&&p.label==="Offline") ||
     (S.filter==="Printing"&&["Printing","Paused"].includes(p.label)) || (S.filter==="Problem"&&p.label!=="Offline"&&(p.label==="Error"||p.error)) ||
@@ -3916,12 +5122,12 @@ function renderDetail(){
   const kmsgs=(info.messages||[]).map(m=>`<div class="kmsg">🖥 ${esc(m)}</div>`).join("");
   setHtml($("dStatus"),`<div class="section"><h4>Status</h4>${kmsgs}${p.online&&reads.length?`<div class="reads">${reads.map(([k,v])=>`<span class="read">${esc(k)}<b>${esc(v)}</b></span>`).join("")}</div>`:""}<div class="kv">${kv.map(([k,v])=>`<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("")}</div></div>`);
   // Camera: built once per printer so the picture never flickers.
-  const camKey=dn+"|"+(lan&&lan.camera?lan.snapshot+lan.stream+lan.rotate:"");
+  const camKey=dn+"|"+(lan&&lan.camera?lan.snapshot+lan.stream+lan.rotate+(lan.webrtc?"rtc":""):"");
   if($("dCam")._k!==camKey){ $("dCam")._k=camKey; stopCam();
     $("dCam").innerHTML = lan&&lan.camera ? `<div class="section"><h4>Camera${lan.cam&&lan.cam!=="Camera"?" · "+esc(lan.cam):""}</h4>
       <div class="cam" id="camBox"><img id="camImg" alt="Camera"><span class="camnote" id="camNote">Connecting…</span></div>
-      <div class="crow" style="margin-top:6px"><button class="cb" id="camBig">${S.bigCam?"Smaller":"⛶ Bigger"}</button><button class="cb" id="camPause">⏸ Pause</button>
-      <span class="small">From your network. Away from home, use 📹 Creality Cloud ↗ at the top.</span></div></div>` : "";
+      <div class="crow" style="margin-top:6px"><button class="cb" id="camBig">${S.bigCam?"Smaller":"⛶ Bigger"}</button><button class="cb" id="camPause">⏸ Pause</button><button class="cb" id="camSnap" title="Save a picture">📸 Snapshot</button>
+      <span class="small">Scroll to zoom, drag to move, double-click to go back. From your network.</span></div></div>` : "";
     if(lan&&lan.camera) startCam(dn); }
   setHtml($("dCtl"),`<div class="section"><h4>Controls</h4>${ctlBlock(p)}</div>`);
   setHtml($("dBar"),barBlock(p));
@@ -3958,9 +5164,9 @@ function renderDetail(){
     <div class="crow" style="margin-bottom:6px"><button class="cb" data-k="filesload" ${p.online?"":"disabled"}>⟳ Ask the printer</button>
       ${p.files.length>8?`<input class="ffind" id="fFind" placeholder="Find a file" value="${esc(S.fFind[dn]||"")}">`:""}
       <span class="small">${esc(S.filesMsg[dn]||"Reads 60 files at a time, 5 per trip through the cloud.")}</span></div>
-    ${p.files.length?`<table class="files">${p.files.map((f,i)=>`<tr data-n="${esc(f.name.toLowerCase())}" ${hit(f)?"":'style="display:none"'}><td>${esc(f.name)}</td><td>${size(f.size)}</td><td>${esc(when(f.mtime))}</td><td>${fbtn(f,i)}</td></tr>`).join("")}</table>`:`<div class="small">${p.online?"The printer hasn't reported any files.":"Offline."}</div>`}
+    ${p.files.length?`<table class="files">${p.files.map((f,i)=>`<tr data-n="${esc(f.name.toLowerCase())}" ${hit(f)?"":'style="display:none"'}>${S.lan[dn]?`<td class="fpic" data-fn="${esc(f.folder+"/"+f.name)}"></td>`:""}<td>${esc(f.name)}</td><td>${size(f.size)}</td><td>${esc(when(f.mtime))}</td><td>${fbtn(f,i)}</td></tr>`).join("")}</table>`:`<div class="small">${p.online?"The printer hasn't reported any files.":"Offline."}</div>`}
     ${S.filesMore[dn]&&p.online?`<div class="crow" style="margin-top:8px"><button class="cb" data-k="filesmore">Show 60 more</button><span class="small">Older files, 5 per trip: about a minute.</span></div>`:""}</div></div>`;
-  setHtml($("dRest"),html);
+  setHtml($("dRest"),html); fileThumbs(dn);
   setHtml($("dQueue"),queueBlock(p));
   setHtml($("tlPlayer"),tlPlayer(p)); setHtml($("tlList"),tlBlock(p)); askCovers(dn);
   renderTabs(p);
@@ -4029,19 +5235,107 @@ document.addEventListener("click", e=>{ const b=e.target.closest("[data-a]"); if
 });
 
 // Camera: the printer's own stream when Orca's page can show it, otherwise pictures fetched by the plugin.
-function stopCam(){ const c=S.cam; S.cam=null; if(!c) return; clearTimeout(c.t); const img=$("camImg"); if(img){ img.onload=null; img.removeAttribute("src"); } }
-// Fit a camera picture to its box: the box takes the picture's shape (portrait when the camera is turned
-// 90°/270°), up to maxH tall, so there are no big black bars.
+// ---------------------------------------------------------------- K1 camera over WebRTC
+// One connection per printer, kept in S.rtc[dn] and shared by the card and the printer window: the camera
+// serves one viewer. The page makes the offer; the plugin passes it to the printer and brings back the answer.
+// No STUN server: printer and PC are on the same network. All ICE candidates go in the offer (no trickle).
+const RTC_GIVE_UP_MS = 15000;
+function rtcFor(dn){ let r=S.rtc[dn]; if(r) return r;
+  const video=document.createElement("video"); video.muted=true; video.playsInline=true; video.autoplay=true;
+  r=S.rtc[dn]={dn, video, pc:null, state:"idle", t:0, since:0, msg:"", viewer:"v"+Math.random().toString(36).slice(2,8)};
+  return r; }
+function rtcStop(dn){ const r=S.rtc[dn]; if(!r) return; clearTimeout(r.t); clearInterval(r.alive);
+  if(r.pc){ try{ r.pc.close(); }catch(e){} r.pc=null; } r.video.srcObject=null;
+  if(r.state!=="idle") orca.postMessage({action:"webrtc_close", dn, viewer:r.viewer}); r.state="idle"; }
+function rtcStart(dn){ const r=rtcFor(dn); if(r.state==="live"||r.state==="connecting") return r;
+  if(!window.RTCPeerConnection){ r.state="failed"; r.msg="This Orca's page can't play WebRTC video."; rtcShow(dn); return r; }
+  rtcStop(dn); r.state="connecting"; r.since=r.since||Date.now(); r.msg="Connecting…"; rtcShow(dn);
+  const pc=r.pc=new RTCPeerConnection({iceServers:[]});
+  pc.addTransceiver("video", {direction:"recvonly"});
+  pc.ontrack=ev=>{ r.video.srcObject=ev.streams[0]||new MediaStream([ev.track]); r.video.play().catch(()=>{}); };
+  pc.onconnectionstatechange=()=>{ const s=pc.connectionState;
+    if(s==="connected"){ r.state="live"; r.since=0; r.msg="Live"; clearTimeout(r.t); rtcShow(dn);
+      clearInterval(r.alive); r.alive=setInterval(()=>orca.postMessage({action:"webrtc_alive", dn, viewer:r.viewer}), 5000); }
+    else if(s==="failed"||s==="disconnected"){ if(r.pc===pc) rtcRetry(dn, "The camera stopped sending."); } };
+  pc.createOffer().then(o=>pc.setLocalDescription(o)).then(()=>new Promise(res=>{
+      if(pc.iceGatheringState==="complete") return res();
+      const done=()=>{ if(pc.iceGatheringState==="complete"){ pc.removeEventListener("icegatheringstatechange",done); res(); } };
+      pc.addEventListener("icegatheringstatechange",done); setTimeout(res,2500); }))
+    .then(()=>{ if(r.pc===pc) orca.postMessage({action:"webrtc_offer", dn, viewer:r.viewer, sdp:pc.localDescription.sdp}); })
+    .catch(e=>rtcRetry(dn, `Couldn't start the video: ${e&&e.message||e}`));
+  clearTimeout(r.t); r.t=setTimeout(()=>{ if(r.pc===pc&&r.state!=="live") rtcRetry(dn, "The camera didn't answer."); }, 6000);
+  return r; }
+function rtcRetry(dn, why, wait){ const r=S.rtc[dn]; if(!r) return; const pc=r.pc; r.pc=null; if(pc) try{ pc.close(); }catch(e){}
+  clearInterval(r.alive); r.state="retry";
+  const long=r.since && Date.now()-r.since>RTC_GIVE_UP_MS;
+  r.msg = long ? "No picture from the K1 camera. Check it's on and that nothing else (Creality Print, the app) is watching it." : why;
+  rtcShow(dn); clearTimeout(r.t); r.t=setTimeout(()=>{ if(r.state==="retry"&&rtcWanted(dn)) rtcStart(dn); }, Math.max(4000, (wait||0)*1000)); }
+function gotRtcAnswer(msg){ const r=S.rtc[msg.dn]; if(!r||!r.pc) return;
+  if(msg.error) return rtcRetry(msg.dn, msg.error, msg.wait);
+  r.pc.setRemoteDescription({type:"answer", sdp:msg.sdp}).catch(e=>rtcRetry(msg.dn, `The camera's answer didn't fit: ${e&&e.message||e}`)); }
+// Wanted while the printer's window shows it, or while its card camera is on screen.
+function rtcWanted(dn){ return (S.cam&&S.cam.dn===dn&&!S.cam.paused) ||
+  (S.tab==="printers"&&!S.openDn&&S.cardCams&&!!document.querySelector(`#grid [data-cam="${CSS.escape(dn)}"]`)) ||
+  (S.panelCam===dn); }
+function rtcSweep(){ Object.keys(S.rtc).forEach(dn=>{ if(!rtcWanted(dn)&&S.rtc[dn].state!=="idle") rtcStop(dn); }); }
+function rtcShow(dn){ const r=S.rtc[dn]; if(!r) return;
+  if(S.cam&&S.cam.dn===dn&&S.cam.mode==="rtc"){ const note=$("camNote"); if(note) note.textContent=r.msg; }
+  const c=S.cc[dn]; if(c&&c.rtc){ c.note.textContent = r.state==="live" ? "" : (r.state==="retry"&&r.since&&Date.now()-r.since>RTC_GIVE_UP_MS ? "📷 No picture" : "Connecting…"); } }
+// A still from the live video, for the small card cameras (drawn on a canvas, so no second connection).
+function rtcStill(dn){ const r=S.rtc[dn]; if(!r||r.state!=="live"||!(r.video.videoWidth>0)) return "";
+  const cv=S.rtcCanvas||(S.rtcCanvas=document.createElement("canvas")), sc=Math.min(1, 480/r.video.videoWidth);
+  cv.width=Math.round(r.video.videoWidth*sc); cv.height=Math.round(r.video.videoHeight*sc);
+  cv.getContext("2d").drawImage(r.video,0,0,cv.width,cv.height); return cv.toDataURL("image/jpeg",0.8); }
+
+// ---------------------------------------------------------------- picture fitting, zoom and pan
+function mediaSize(el){ return el ? (el.videoWidth ? [el.videoWidth, el.videoHeight] : [el.naturalWidth||0, el.naturalHeight||0]) : [0,0]; }
+// Fit a camera picture to its box (portrait when the camera is turned 90°/270°), up to maxH tall.
 // fill: on the small card cameras, fill the width (trimming top and bottom) when that trims under 40%.
-function fitCam(box, img, L, maxH, fill){ if(!box||!img||!(img.naturalWidth>0)) return;
-  const r=(L&&L.rotate)||0, side=(r===90||r===270), ar=side?img.naturalHeight/img.naturalWidth:img.naturalWidth/img.naturalHeight;
+// view: {z, x, y} zoom and pan (the printer window only).
+function fitCam(box, el, L, maxH, fill, view){ const [nw, nh]=mediaSize(el); if(!box||!el||!(nw>0)) return;
+  const r=(L&&L.rotate)||0, side=(r===90||r===270), ar=side?nh/nw:nw/nh;
   const W=box.clientWidth||300, H=Math.max(120, Math.min(W/ar, maxH)); box.style.height=Math.round(H)+"px";
   let dw=Math.min(W, H*ar); if(fill && dw<W && dw/W>=0.6) dw=W; const dh=dw/ar;
-  img.style.width=Math.round(side?dh:dw)+"px"; img.style.height=Math.round(side?dw:dh)+"px";
-  img.style.transform=`rotate(${r}deg) scale(${L&&L.flipH?-1:1},${L&&L.flipV?-1:1})`; }
+  el.style.width=Math.round(side?dh:dw)+"px"; el.style.height=Math.round(side?dw:dh)+"px";
+  const v=view||{z:1,x:0,y:0}, px=v.x*(v.z-1)*dw/2, py=v.y*(v.z-1)*dh/2;
+  el.style.transform=`translate(${px.toFixed(1)}px,${py.toFixed(1)}px) scale(${v.z}) rotate(${r}deg) scale(${L&&L.flipH?-1:1},${L&&L.flipV?-1:1})`; }
+function camView(dn){ return (S.camViews&&S.camViews[dn])||{z:1,x:0,y:0}; }
+function setCamView(dn, v){ v={z:Math.min(6,Math.max(1,v.z)), x:Math.min(1,Math.max(-1,v.x)), y:Math.min(1,Math.max(-1,v.y))};
+  if(v.z<=1.001) v={z:1,x:0,y:0}; (S.camViews=S.camViews||{})[dn]=v; if(S.cam) camFit(S.cam);
+  clearTimeout(S.camViewT); S.camViewT=setTimeout(()=>orca.postMessage({action:"cam_view", dn, z:v.z, x:v.x, y:v.y}), 600); }
+function camEl(){ return (S.cam&&S.cam.mode==="rtc") ? S.rtc[S.cam.dn].video : $("camImg"); }
+// Wheel to zoom (towards the pointer), drag to move, double-click to go back. Remembered per printer.
+function camGestures(box, dn){
+  box.addEventListener("wheel", ev=>{ ev.preventDefault(); const v=camView(dn), k=ev.deltaY<0?1.2:1/1.2, z=Math.min(6,Math.max(1,v.z*k));
+    const b=box.getBoundingClientRect(), fx=((ev.clientX-b.left)/b.width-0.5)*2, fy=((ev.clientY-b.top)/b.height-0.5)*2;
+    const keep=z>1?(v.z-1)/(z-1):0;   // keep the point under the pointer roughly still
+    setCamView(dn, {z, x:z>1?v.x*keep-fx*(1-keep)*0.5:0, y:z>1?v.y*keep-fy*(1-keep)*0.5:0}); }, {passive:false});
+  let drag=null;
+  box.addEventListener("pointerdown", ev=>{ if(camView(dn).z<=1) return; drag={x:ev.clientX, y:ev.clientY, v:{...camView(dn)}}; box.setPointerCapture(ev.pointerId); box.classList.add("panning"); });
+  box.addEventListener("pointermove", ev=>{ if(!drag) return; const v=drag.v, b=box.getBoundingClientRect();
+    const sx=2/((v.z-1)*b.width||1), sy=2/((v.z-1)*b.height||1);
+    setCamView(dn, {z:v.z, x:v.x+(ev.clientX-drag.x)*sx, y:v.y+(ev.clientY-drag.y)*sy}); });
+  const end=()=>{ drag=null; box.classList.remove("panning"); };
+  box.addEventListener("pointerup", end); box.addEventListener("pointercancel", end);
+  box.addEventListener("dblclick", ()=>setCamView(dn, {z:1,x:0,y:0})); }
+
+// ---------------------------------------------------------------- snapshot
+// The whole picture (turned and flipped like on screen) as a PNG. A printer's own stream can't be read by the
+// page (the browser blocks it), so then the plugin fetches a fresh picture itself.
+function camSnapshot(dn){ const el=camEl(), L=S.lan[dn]||{}, [nw, nh]=mediaSize(el); let data="";
+  if(nw>0) try{ const r=L.rotate||0, side=(r===90||r===270), cv=document.createElement("canvas");
+    cv.width=side?nh:nw; cv.height=side?nw:nh; const g=cv.getContext("2d");
+    g.translate(cv.width/2, cv.height/2); g.rotate(r*Math.PI/180); g.scale(L.flipH?-1:1, L.flipV?-1:1);
+    g.drawImage(el, -nw/2, -nh/2); data=cv.toDataURL("image/png"); }catch(e){ data=""; }
+  $("camSnap").disabled=true; orca.postMessage({action:"save_snapshot", dn, data}); }
+function gotSnapshot(msg){ const b=$("camSnap"); if(b) b.disabled=false;
+  toast(msg.error ? `Snapshot not saved: ${msg.error}` : `Snapshot saved in ${msg.folder}: ${msg.name}`, !!msg.error); }
+
+function stopCam(){ const c=S.cam; S.cam=null; if(!c) return; clearTimeout(c.t); const img=$("camImg");
+  if(img){ img.onload=null; img.removeAttribute("src"); } rtcSweep(); }
 function camMaxH(){ const h=window.innerHeight, wide=window.innerWidth>=1000;   // two columns from 1000 px
   return Math.round(S.bigCam ? h*0.78 : wide ? h*0.52 : Math.min(h*0.4, 380)); }
-function camFit(c){ fitCam($("camBox"), $("camImg"), S.lan[c.dn]||{}, camMaxH()); }
+function camFit(c){ fitCam($("camBox"), camEl(), S.lan[c.dn]||{}, camMaxH(), false, camView(c.dn)); }
 // Small camera on each card: a picture every 1.5 s through the plugin, only while the Printers tab is
 // on screen and no printer window is open. The picture element is kept between redraws so it never flickers.
 function ccFor(dn){ let c=S.cc[dn]; if(c) return c;
@@ -4053,27 +5347,33 @@ function mountCardCams(){ document.querySelectorAll("#grid [data-cam]").forEach(
     if(c.wrap.parentNode!==ph){ ph.appendChild(c.wrap); ph.classList.toggle("off", !!c.off); fitCam(ph, c.img, S.lan[ph.dataset.cam]||{}, 200, true); } });
   if(!S.ccT) cardCamTick(); }
 function cardCamTick(){ clearTimeout(S.ccT); S.ccT=setTimeout(cardCamTick, 1500);
-  if(document.visibilityState!=="visible"||S.tab!=="printers"||S.openDn||!S.cardCams) return;
+  if(document.visibilityState!=="visible"||S.tab!=="printers"||S.openDn||!S.cardCams){ rtcSweep(); return; }
   const now=Date.now();
-  document.querySelectorAll("#grid [data-cam]").forEach(ph=>{ const dn=ph.dataset.cam, c=ccFor(dn);
+  document.querySelectorAll("#grid [data-cam]").forEach(ph=>{ const dn=ph.dataset.cam, c=ccFor(dn), L=S.lan[dn]||{};
+    if(L.webrtc){ c.rtc=true; rtcStart(dn); const still=rtcStill(dn); if(still) gotCardFrame({dn, data:still}); else rtcShow(dn); return; }
     if(c.wait && now-c.sent<8000) return; if(c.off && now-c.sent<6000) return;
-    c.wait=true; c.sent=now; orca.postMessage({action:"cam_frame", dn}); }); }
+    c.wait=true; c.sent=now; orca.postMessage({action:"cam_frame", dn}); });
+  rtcSweep(); }
 function gotCardFrame(msg){ const c=S.cc[msg.dn]; if(!c) return; c.wait=false; const ph=c.wrap.parentNode;
   if(msg.error){ c.off=true; c.img.removeAttribute("src"); c.img.style.display="none"; c.note.textContent="📷 Camera offline"; if(ph) ph.classList.add("off"); return; }
   c.off=false; c.img.style.display=""; c.img.src=msg.data; c.note.textContent=""; if(ph) ph.classList.remove("off"); }
 window.addEventListener("resize", ()=>{ if(S.cam) camFit(S.cam); Object.entries(S.cc).forEach(([dn,c])=>fitCam(c.wrap.parentNode, c.img, S.lan[dn]||{}, 200, true)); });
 function startCam(dn){
   stopCam(); const L=S.lan[dn]; if(!L||!L.camera) return;
-  const c=S.cam={dn, mode:L.stream?"stream":"pics", paused:false, t:0, frames:0};
-  const img=$("camImg"), note=$("camNote"); if(!img) return;
+  const c=S.cam={dn, mode:L.webrtc?"rtc":L.stream?"stream":"pics", paused:false, t:0, frames:0};
+  const box=$("camBox"), img=$("camImg"), note=$("camNote"); if(!img) return;
+  camGestures(box, dn);
   img.onload=()=>{ camFit(c); if(c.mode==="stream"&&note) note.textContent="Live"; };
-  if(c.mode==="stream"){ img.src=L.stream;
+  if(c.mode==="rtc"){ img.style.display="none"; const r=rtcFor(dn); r.video.className="camvid"; box.insertBefore(r.video, note);
+    r.video.onloadedmetadata=r.video.onresize=()=>camFit(c); rtcStart(dn); rtcShow(dn); camFit(c); }
+  else if(c.mode==="stream"){ img.src=L.stream;
     c.t=setTimeout(()=>{ if(S.cam===c && !(img.naturalWidth>0)){ c.mode="pics"; img.removeAttribute("src"); askFrame(c); } }, 4000); }
   else askFrame(c);
   $("camBig").onclick=()=>{ S.bigCam=!S.bigCam; $("dGrid").classList.toggle("bigcam", S.bigCam); $("camBig").textContent=S.bigCam?"Smaller":"⛶ Bigger"; camFit(c); };
+  $("camSnap").onclick=()=>camSnapshot(dn);
   $("camPause").onclick=()=>{ c.paused=!c.paused; $("camPause").textContent=c.paused?"▶ Resume":"⏸ Pause";
-    if(c.paused){ clearTimeout(c.t); if(c.mode==="stream") img.removeAttribute("src"); if(note) note.textContent="Paused"; }
-    else if(c.mode==="stream") img.src=L.stream; else askFrame(c); };
+    if(c.paused){ clearTimeout(c.t); if(c.mode==="stream") img.removeAttribute("src"); if(c.mode==="rtc") rtcStop(dn); if(note) note.textContent="Paused"; }
+    else if(c.mode==="rtc") rtcStart(dn); else if(c.mode==="stream") img.src=L.stream; else askFrame(c); };
 }
 function askFrame(c){ if(S.cam!==c||c.paused) return; if(document.visibilityState!=="visible"){ c.t=setTimeout(()=>askFrame(c),1000); return; }
   orca.postMessage({action:"cam_frame", dn:c.dn}); c.t=setTimeout(()=>askFrame(c),6000); /* watchdog if no answer */ }
@@ -4081,6 +5381,16 @@ function gotFrame(msg){ const c=S.cam; if(!c||c.dn!==msg.dn||c.mode!=="pics"||c.
   const note=$("camNote"), img=$("camImg");
   if(msg.error){ if(note) note.textContent="Camera: "+msg.error; c.t=setTimeout(()=>askFrame(c),3000); return; }
   if(img) img.src=msg.data; c.frames++; if(note) note.textContent="Pictures every second or so"; c.t=setTimeout(()=>askFrame(c),400); }
+
+// ---------------------------------------------------------------- pictures in "Files on the printer"
+function fileThumbs(dn){ if(!S.lan[dn]||!window.IntersectionObserver) return; S.fthumb=S.fthumb||{};
+  const want=[], io=S.fio||(S.fio=new IntersectionObserver(ents=>{ ents.forEach(en=>{ if(!en.isIntersecting) return; io.unobserve(en.target);
+      const k=S.openDn+"|"+en.target.dataset.fn; if(!(k in S.fthumb)){ S.fthumb[k]=null; want.push(en.target.dataset.fn); } });
+    if(want.length){ orca.postMessage({action:"file_thumbs", dn:S.openDn, names:want.splice(0,12)}); } }, {root:$("dBody")}));
+  document.querySelectorAll("#dRest td.fpic").forEach(td=>{ const k=dn+"|"+td.dataset.fn;
+    if(S.fthumb[k]) td.innerHTML=`<img src="${S.fthumb[k]}" alt="">`; else if(!(k in S.fthumb)) io.observe(td); }); }
+function gotFileThumb(msg){ S.fthumb[msg.dn+"|"+msg.name]=msg.data||"";
+  if(msg.data&&S.openDn===msg.dn) document.querySelectorAll("#dRest td.fpic").forEach(td=>{ if(td.dataset.fn===msg.name) td.innerHTML=`<img src="${msg.data}" alt="">`; }); }
 
 function renderHistory(){
   const names=[...new Set(S.hist.map(h=>h.printer||h.model).filter(Boolean))].sort();
@@ -4176,40 +5486,66 @@ function renderSend(){
   sel.innerHTML = S.plates.length ? S.plates.map((pl,i)=>`<option value="${i}" ${i===S.plateIdx?"selected":""}>${esc([pl.plate?"Plate "+pl.plate:"",plateName(pl),pl.time,"sliced "+new Date(pl.sliced*1000).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})].filter(Boolean).join(" · "))}</option>`).join("")
     : `<option>No sliced plates found. Slice in OrcaSlicer, then press Find plates.</option>`;
   const pl=curPlate();
-  $("plateInfo").innerHTML = pl ? [["Sliced for",pl.model||pl.preset||"unknown printer"],["Time",pl.time||"–"],["Filament",pl.weight||"–"],["Objects",pl.objects.length?pl.objects.slice(0,4).join(", ")+(pl.objects.length>4?"…":""):"–"]]
+  $("plateInfo").innerHTML = pl ? [["Sliced for",pl.model||pl.preset||"unknown printer"],["Time",pl.time||"–"],["Filament",pl.weight||"–"],["Nozzle",pl.nozzle?pl.nozzle+" mm":"–"],["Objects",pl.objects.length?pl.objects.slice(0,4).join(", ")+(pl.objects.length>4?"…":""):"–"]]
     .map(([k,v])=>`<span class="read">${esc(k)}<b>${esc(v)}</b></span>`).join("") : "";
   const ps=S.printers.filter(p=>p.online).concat(S.printers.filter(p=>!p.online));
   for(const dn in S.farmSel){ const p=S.printers.find(x=>x.deviceName===dn); if(!p||farmWhy(p,pl)) delete S.farmSel[dn]; }
-  $("farmList").innerHTML = ps.length ? ps.map(p=>{ const why=farmWhy(p,pl), mm=!why&&farmMismatch(p,pl);
+  $("farmList").innerHTML = ps.length ? ps.map(p=>{ const why=farmWhy(p,pl), mm=!why&&farmMismatch(p,pl), nz=!why&&nozzleMismatch(p,pl);
     return `<label class="prow ${why?"dis":""}"><input type="checkbox" data-fdn="${esc(p.deviceName)}" ${S.farmSel[p.deviceName]?"checked":""} ${why||S.farmBusy?"disabled":""}>
       <img src="${esc(p.thumbnail)}" alt="" onerror="this.style.visibility='hidden'"><div><b>${esc(p.name)}</b><div class="small">${esc(p.model)}</div></div>
-      ${mm?`<span class="mm">Plate says “${esc(pl.model)}”. Only tick it if this plate was sliced for this printer.</span>`:`<span class="${why?"why":"badge b-"+p.label}">${esc(why||(S.farmMode==="queue"?(p.online?p.label:"Offline"):"Ready"))}</span>`}</label>`; }).join("")
+      ${mm||nz?`<span class="mm">${mm?`<span>Plate says “${esc(pl.model)}”. Only tick it if this plate was sliced for this printer.</span>`:""}${mm&&nz?"<br>":""}${nz?`<span>⚠ Sliced for a ${pl.nozzle} mm nozzle; this printer has ${printerNozzle(p)} mm.</span>`:""}</span>`:`<span class="${why?"why":"badge b-"+p.label}">${esc(why||(S.farmMode==="queue"?(p.online?p.label:"Offline"):"Ready"))}</span>`}</label>`; }).join("")
     : `<div class="small">No printers yet.</div>`;
   if(pl && !S.nameEdited) $("farmName").value=autoName(pl, S.printers.filter(p=>S.farmSel[p.deviceName]));
   const n=Object.keys(S.farmSel).length;
-  const nmm=Object.keys(S.farmSel).filter(dn=>{ const p=S.printers.find(x=>x.deviceName===dn); return p&&farmMismatch(p,pl); }).length;
+  const nmm=Object.keys(S.farmSel).filter(dn=>{ const p=S.printers.find(x=>x.deviceName===dn); return p&&(farmMismatch(p,pl)||nozzleMismatch(p,pl)); }).length;
   const go=$("farmGo"); go.disabled = S.farmBusy || !pl || !n;
   go.textContent = S.farmMode==="queue" ? `Add to ${n||""} queue${n===1?"":"s"}`.replace("  "," ")
-    : S.farmArmed ? `Really start ${n} print${n>1?"s":""}?${nmm?` (${nmm} not the sliced-for model)`:""}` : `Print on ${n||""} printer${n===1?"":"s"}`.replace("  "," ");
+    : S.farmArmed ? `Really start ${n} print${n>1?"s":""}?${nmm?` (${nmm} not what it was sliced for)`:""}` : `Print on ${n||""} printer${n===1?"":"s"}`.replace("  "," ");
   $("farmAll").textContent = S.farmMode==="queue" ? "Tick every match" : "Tick every ready match";
   $("farmHelp").textContent = S.farmMode==="queue" ? "Any printer can be ticked, busy or offline: the print waits in its queue until you say the bed is clear." : "Only online, ready printers can be ticked. \"Tick every ready match\" picks the ones whose model matches the plate.";
   go.classList.toggle("danger", S.farmArmed);
   $("farmCancel").style.display = S.farmBusy ? "inline-block" : "none";
+  renderPsets();
 }
 function loadPlates(){ orca.postMessage({action:"plates"}); $("plateSel").innerHTML="<option>Looking…</option>"; }
 $("platesBtn").onclick=loadPlates;
 $("plateSel").onchange=e=>{ S.plateIdx=+e.target.value||0; S.nameEdited=false; S.farmArmed=false; renderSend(); };
 $("farmName").oninput=()=>{ S.nameEdited=true; };
 $("farmList").onchange=e=>{ const c=e.target.closest("[data-fdn]"); if(!c) return; if(c.checked) S.farmSel[c.dataset.fdn]=true; else delete S.farmSel[c.dataset.fdn]; S.farmArmed=false; renderSend(); };
-$("farmAll").onclick=()=>{ const pl=curPlate(); S.printers.forEach(p=>{ if(!farmWhy(p,pl)&&!farmMismatch(p,pl)) S.farmSel[p.deviceName]=true; }); S.farmArmed=false; renderSend(); };
+$("farmAll").onclick=()=>{ const pl=curPlate(); S.printers.forEach(p=>{ if(!farmWhy(p,pl)&&!farmMismatch(p,pl)&&!nozzleMismatch(p,pl)) S.farmSel[p.deviceName]=true; }); S.farmArmed=false; renderSend(); };
 $("farmNone").onclick=()=>{ S.farmSel={}; S.farmArmed=false; renderSend(); };
 $("farmMode").onchange=e=>{ S.farmMode=e.target.value; S.farmArmed=false; renderSend(); };
 $("farmGo").onclick=()=>{ const pl=curPlate(), dns=Object.keys(S.farmSel); if(!pl||!dns.length) return;
   if(!S.farmArmed && S.farmMode!=="queue"){ S.farmArmed=true; renderSend(); setTimeout(()=>{ if(S.farmArmed){ S.farmArmed=false; renderSend(); } },6000); return; }
   S.farmArmed=false; S.farmBusy=true; $("farmLog").innerHTML=""; $("farmStatus").textContent="Starting…"; renderSend();
-  const anyway=dns.filter(dn=>{ const p=S.printers.find(x=>x.deviceName===dn); return p&&farmMismatch(p,pl); });
+  const anyway=dns.filter(dn=>{ const p=S.printers.find(x=>x.deviceName===dn); return p&&(farmMismatch(p,pl)||nozzleMismatch(p,pl)); });
   orca.postMessage({action:"farm_print", path:pl.path, dns, anyway, name:$("farmName").value, queue:S.farmMode==="queue"}); };
 $("farmCancel").onclick=()=>orca.postMessage({action:"farm_cancel"});
+// ---------------------------------------------------------------- Send to several: preset sets and nozzle check
+function psetModels(){ const seen={}; S.printers.forEach(p=>{ if(p.model) seen[mkey(p.model)]=p.model; });
+  Object.values(S.psets||{}).forEach(s=>{ seen[mkey(s.model)]=seen[mkey(s.model)]||s.model; }); return seen; }
+function renderPsets(){ const sel=$("psetSel"); if(!sel) return; const models=psetModels(), keys=Object.keys(models).sort();
+  const pl=curPlate(), want=(keys.includes(S.psetPick)&&S.psetPick)||(pl&&pl.model&&keys.find(k=>k===mkey(pl.model)))||keys[0]||"";
+  S.psetCur=want;   // what the buttons act on; S.psetPick is only set when you choose in the list
+  setHtml(sel, keys.length?keys.map(k=>`<option value="${esc(k)}" ${k===want?"selected":""}>${esc(models[k])}${S.psets&&S.psets[k]?" ✓":""}</option>`).join(""):`<option value="">No printers yet</option>`);
+  const s=S.psets&&S.psets[want];
+  $("psetUse").disabled=!s; $("psetDel").style.display=s?"":"none";
+  $("psetNote").textContent = s ? [s.printer, s.process, ...(s.filaments||[])].filter(Boolean).join(" · ")
+    : "No set saved for this model yet. Pick its presets in Orca, then press Save."; }
+$("psetSel").onchange=e=>{ S.psetPick=e.target.value; renderPsets(); };
+$("psetUse").onclick=()=>{ const s=S.psets[S.psetCur]; if(!s) return; $("psetUse").disabled=true; $("psetNote").textContent="Switching Orca's presets…";
+  orca.postMessage({action:"apply_preset_set", model:s.model}); };
+$("psetSave").onclick=()=>{ const m=psetModels()[S.psetCur]; if(!m) return;
+  const p=S.printers.find(x=>mkey(x.model)===S.psetCur), nz=p&&S.nozzles[p.deviceName];
+  orca.postMessage({action:"save_preset_set", model:m, nozzle:nz||null}); };
+$("psetDel").onclick=()=>{ const s=S.psets[S.psetCur]; if(s) orca.postMessage({action:"save_preset_set", model:s.model, remove:true}); };
+function gotPresetApplied(msg){ $("psetUse").disabled=false;
+  if(msg.error){ $("psetNote").textContent=msg.error; return; }
+  $("psetNote").textContent=`Orca now uses: ${msg.done.join(" · ")}. Slice, then press ⟳ Find plates.`;
+  toast(`Presets switched for ${msg.model}`); }
+// The printer's nozzle: what Klipper says, else what its preset set says.
+function printerNozzle(p){ const s=S.psets&&S.psets[mkey(p.model)]; return S.nozzles[p.deviceName]||(s&&s.nozzle)||null; }
+function nozzleMismatch(p, pl){ const n=printerNozzle(p); return !!(pl&&pl.nozzle&&n&&Math.abs(pl.nozzle-n)>=0.01); }
 function farmLine(text, cls){ const d=document.createElement("div"); d.className=cls||""; d.textContent=text; $("farmLog").appendChild(d); }
 
 function loadPrinters(fresh){ if(S.signedIn) orca.postMessage({action:"printers", fresh:!!fresh}); }
@@ -4225,6 +5561,7 @@ function lanTick(){ const dn=S.openDn; if(dn&&S.lan[dn]&&S.lan[dn].klipper&&docu
 setInterval(lanTick, 10000);
 
 function setTab(t){
+  if(t==="send"&&!S.nozzlesAsked){ S.nozzlesAsked=true; orca.postMessage({action:"nozzles"}); }
   S.tab=t; document.querySelectorAll(".pill[data-tab]").forEach(b=>b.classList.toggle("active", b.dataset.tab===t));
   $("printersView").style.display = t==="printers"?"block":"none";
   $("historyView").style.display = t==="history"?"block":"none";
@@ -4241,16 +5578,30 @@ document.querySelectorAll(".pill[data-tab]").forEach(b=>b.onclick=()=>setTab(b.d
 $("refreshBtn").onclick=()=>{ if(!S.signedIn) return openLogin(); if(S.tab==="history") loadHistory(1); else if(S.tab==="stats") loadStats(true); else { loadPrinters(true); if(S.tab==="send") loadPlates(); } };
 $("dCloud").onclick=()=>orca.postMessage({action:"open_cloud"});
 $("authBtn").onclick=openLogin;
+// 🗔 Panel: open it now (docked or as its own window) and choose whether it opens when Orca starts.
+function openPanelMenu(chip){ let m=$("panelMenu"); if(m){ m.remove(); return; }
+  m=document.createElement("div"); m.id="panelMenu"; m.className="pmenu";
+  m.innerHTML=`<button class="cb" data-pk="dock">Dock on the right</button><button class="cb" data-pk="window">Own window</button>
+    <label class="small">Open when Orca starts <select id="panelStart"><option value="">No</option><option value="dock">Docked</option><option value="window">As a window</option></select></label>`;
+  chip.after(m); $("panelStart").value=S.panelAtStart||"";
+  m.onclick=e=>{ const b=e.target.closest("[data-pk]"); if(!b) return; orca.postMessage({action:"open_panel", kind:b.dataset.pk}); m.remove(); };
+  $("panelStart").onchange=e=>{ S.panelAtStart=e.target.value; orca.postMessage({action:"panel_option", kind:S.panelAtStart});
+    toast(S.panelAtStart?"The panel will open when Orca starts.":"The panel won't open by itself."); }; }
 $("summary").onclick=e=>{const c=e.target.closest(".chip"); if(!c) return;
   if(c.dataset.send){ setTab("send"); return; }
+  if(c.dataset.panel){ openPanelMenu(c); return; }
   if(c.dataset.alerts){ S.alerts=!S.alerts; orca.postMessage({action:"pref_alerts", on:S.alerts}); toast(S.alerts?"Alerts on: Orca pops up a note when a print finishes, fails or pauses.":"Alerts off."); }
   else if(c.dataset.cams){ S.cardCams=!S.cardCams; try{ localStorage.setItem("wbCardCams", S.cardCams?"1":"0"); }catch(err){} if(S.cardCams) cardCamTick(); }
   else if(c.dataset.ctl){ S.control=!S.control; orca.postMessage({action:"pref", control:S.control}); }
   else S.filter=c.dataset.f;
   renderPrinters();};
-$("grid").onclick=e=>{if(e.target.closest(".ctl")) return; const c=e.target.closest(".card"); if(c){S.openDn=c.dataset.dn; S.tuneSig=""; S.macroFor=null; $("dCam")._k=null;
+function openDetail(dn){ S.openDn=dn; S.tuneSig=""; S.macroFor=null; $("dCam")._k=null;
   $("dGrid").classList.toggle("bigcam", S.bigCam); $("dBody").scrollTop=0;
-  renderDetail(); $("detailBackdrop").classList.add("open"); lanTick(); }};
+  renderDetail(); $("detailBackdrop").classList.add("open"); lanTick(); }
+$("grid").onclick=e=>{if(e.target.closest(".ctl")) return; const c=e.target.closest(".card"); if(c) openDetail(c.dataset.dn); };
+// ---------------------------------------------------------------- "Show printer" from an Orca pop-up
+// The plugin posts {type:"show_printer", dn}: open the Printers tab and that printer's window.
+function showPrinter(dn){ if(!S.printers.some(p=>p.deviceName===dn)) return; setTab("printers"); openDetail(dn); }
 function closeModal(bd){ bd.classList.remove("open"); if(bd.id==="detailBackdrop"){ S.openDn=null; S.tlPlay=null; $("tlPlayer").innerHTML=""; $("tlPlayer")._h=""; stopCam(); $("dCam")._k=null; $("dCam").innerHTML=""; cardCamTick(); } }
 $("moreBtn").onclick=()=>loadHistory(S.histPage+1);
 document.querySelectorAll("[data-close]").forEach(x=>x.onclick=()=>closeModal(x.closest(".backdrop")));
@@ -4269,6 +5620,7 @@ orca.onMessage(msg=>{
   if(rlI18nMessage(msg)) return;
   if(msg.type==="init"){ $("ver").textContent=msg.version?"v"+msg.version:"";
     S.macros=msg.macros||[]; S.control=!!msg.control; S.lan=msg.lan||{}; S.alerts=!!msg.alerts; S.queue=msg.queue||{};
+    S.camViews=msg.camViews||{}; S.psets=msg.psets||{}; S.panelAtStart=msg.panelAtStart||""; S.canPanel=!!msg.canPanel;
     renderAuth(msg.signedIn, msg.nickname, msg.avatar);
     if(msg.signedIn){ $("grid").innerHTML='<div class="small">Loading your printers…</div>'; startPolling(); } else showSignedOut();
   } else if(msg.type==="printers"){
@@ -4345,6 +5697,14 @@ orca.onMessage(msg=>{
     S.filBusy=false; S.fil=msg; if(S.tab==="stats") renderFil();
   } else if(msg.type==="cam_frame"){
     gotFrame(msg); gotCardFrame(msg);
+  } else if(msg.type==="webrtc_answer"){ gotRtcAnswer(msg);
+  } else if(msg.type==="snapshot_saved"){ gotSnapshot(msg);
+  } else if(msg.type==="show_printer"){ showPrinter(msg.dn);
+  } else if(msg.type==="panel_result"){ if(msg.error) toast(`Panel: ${msg.error}`, true);
+  } else if(msg.type==="preset_sets"){ S.psets=msg.sets||{}; renderPsets();
+  } else if(msg.type==="preset_applied"){ gotPresetApplied(msg);
+  } else if(msg.type==="nozzles"){ Object.assign(S.nozzles, msg.nozzles||{}); if(S.tab==="send") renderSend();
+  } else if(msg.type==="file_thumb"){ gotFileThumb(msg);
   } else if(msg.type==="need_login"){
     renderAuth(false); showSignedOut();
   } else if(msg.type==="browser_login_started"){
@@ -4377,9 +5737,15 @@ orca.postMessage({action:"ready"});
 _STORE_LOCK = threading.Lock()
 
 
+SHARED_DATA_FILES = (WB_QUEUE_FILE, WB_PRINTS_LOG_FILE)   # beside the plugins: kept on reinstall
+
+
 def storage_path(name: str) -> Path | None:
     try:
-        return Path(orca.host.plugin.storage()) / name
+        own = str(orca.host.plugin.storage())   # no storage (not inside Orca): nowhere to save
+        if name in SHARED_DATA_FILES:
+            return wb_data_dir(own) / name
+        return Path(own) / name
     except Exception:
         return None
 
@@ -4433,7 +5799,7 @@ FILES_CACHE_S = 600
 # ------------------------------------------------------------------
 
 if orca is not None:
-    class WorkbenchPage(orca.pages.PagesPluginCapabilityBase):
+    class WorkbenchPage(Wb170Mixin, orca.pages.PagesPluginCapabilityBase):
         def get_name(self):
             return "Creality Cloud Workbench"
 
@@ -4464,7 +5830,23 @@ if orca is not None:
 
         # ---- printer state pop-ups ----
         def on_load(self):
+            try:   # queue and print log from 1.6/1.7 (in the install folder) move beside the plugins
+                moved = wb_migrate(Path(orca.host.plugin.storage()), wb_data_dir())
+                if moved:
+                    log(f"[Workbench] Moved {', '.join(moved)} to {wb_data_dir()}")
+            except Exception as exc:
+                log(f"[Workbench] Couldn't move the saved queue: {exc}")
             self._start_watch()
+            self._startup_panel()
+
+        def on_lifecycle_event(self, event, context):
+            try:
+                super().on_lifecycle_event(event, context)
+            except Exception:
+                pass
+            if not getattr(self, "_startup_done", True) and not getattr(self, "_startup_retried", False):
+                self._startup_retried = True
+                self._startup_panel()   # opening the panel failed while Orca was starting: try once more
 
         def on_unload(self):
             stop = getattr(self, "_watch_stop", None)
@@ -4473,7 +5855,7 @@ if orca is not None:
 
         def _watcher(self) -> StateWatcher:
             if getattr(self, "_watch", None) is None:
-                self._watch = StateWatcher(enabled=lambda: bool(self._read_cfg().get("ALERTS")),
+                self._watch = StateWatcher(enabled=lambda: bool(self._read_cfg().get("ALERTS")), show=self._notify,
                                            extra=self._queue_hint)
             return self._watch
 
@@ -4543,7 +5925,8 @@ if orca is not None:
                 done.update(todo)
 
         def _lan_page(self) -> dict:
-            return {dn: {"addr": e["addr"], "camera": bool(e["snapshot"]), "stream": e["stream"],
+            return {dn: {"addr": e["addr"], "camera": bool(e["snapshot"] or e.get("webrtc")), "stream": e["stream"],
+                         "webrtc": bool(e.get("webrtc")),
                          "klipper": bool(e["moonraker"]), "rotate": e["rotate"], "flipH": e["flipH"],
                          "flipV": e["flipV"], "cam": e["cam"]} for dn, e in read_lan().items()}
 
@@ -4634,12 +6017,13 @@ if orca is not None:
                 usage = plate_usage(cfg)
                 link = f"{bundle['cdn']}/{bundle['key']}" if bundle["cdn"] else ""
                 if queue_mode:
-                    with self._queue_lock():
-                        q = read_store(QUEUE_FILE, {})
+                    def _add_all(q):
                         for p in targets:
                             q = queue_add(q, p["deviceName"], {"kind": "cloud", "gcodeId": gcode_id, "name": file_name,
-                                                               "filaments": fils, "usage": usage})
-                        write_store(QUEUE_FILE, q)
+                                                               "filaments": fils, "usage": usage, "from": "workbench"})
+                        return q
+                    with self._queue_lock():
+                        update_store(QUEUE_FILE, {}, _add_all)
                     self._post_queue()
                     self.post_message({"type": "farm_done", "ok": True, "queued": True,
                                        "text": f"Added to the queue on {', '.join(names.values())}. Each one starts when "
@@ -4778,7 +6162,7 @@ if orca is not None:
                         sent = True
                     if from_queue:
                         with self._queue_lock():
-                            write_store(QUEUE_FILE, queue_remove(read_store(QUEUE_FILE, {}), dn, item["id"]))
+                            update_store(QUEUE_FILE, {}, lambda q: queue_remove(q, dn, item["id"]))
                         self._post_queue()
                     log_print(dn, p["name"], name, item.get("usage") or {})
                     cfs = (" · CFS " + ", ".join(m["_text"] for m in mapping)) if mapping else ""
@@ -4840,6 +6224,8 @@ if orca is not None:
             if i18n_on_message(self, data):
                 return
             action = data.get("action")
+            if self._on_170(action, data):
+                return
             cfg = self._read_cfg()
             if not cfg.get("CXY_DUID"):
                 cfg["CXY_DUID"] = str(uuid.uuid4())
@@ -4853,6 +6239,10 @@ if orca is not None:
                 self.post_message({"type": "init", "signedIn": bool(uid and token), "version": VERSION,
                                    "macros": clean_macros(cfg.get("MACROS")), "control": bool(cfg.get("CONTROL")),
                                    "alerts": bool(cfg.get("ALERTS")), "queue": clean_queue(read_store(QUEUE_FILE, {})),
+                                   "camViews": clean_cam_views(cfg.get("CAM_VIEW")),
+                                   "psets": clean_preset_sets(cfg.get("PRESET_SETS")),
+                                   "panelAtStart": str(cfg.get("PANEL_AT_START") or ""),
+                                   "canPanel": hasattr(getattr(orca.host, "ui", None), "create_dock_panel"),
                                    "nickname": cfg.get("CXY_NICKNAME") or "", "avatar": cfg.get("CXY_AVATAR") or "",
                                    "lan": self._lan_page()})
                 # Paint straight away with what we knew last (this session, or the last time Orca ran).
@@ -5087,8 +6477,12 @@ if orca is not None:
 
             elif action == "lan_save":
                 dn, addr = str(data.get("dn") or "")[:64], str(data.get("addr") or "")
+                model = next((str(p.get("model") or "") for p in getattr(self, "_last_printers", None) or []
+                              if p.get("deviceName") == dn), "")
                 try:
                     origins = lan_origins_for(addr)
+                    if is_k1_model(model):
+                        origins.append(webrtc_base(addr))
                     self._approve(origins)
                 except (ValueError, PermissionError) as exc:
                     self.post_message({"type": "lan_result", "dn": dn, "ok": False,
@@ -5098,14 +6492,15 @@ if orca is not None:
 
                 def _resolve():
                     try:
-                        entry = clean_lan_entry(resolve_lan(addr))
+                        entry = clean_lan_entry(resolve_lan(addr, model=model))
                         if not entry:
                             raise RuntimeError("Nothing useful answered at that address.")
                         lan = read_store(LAN_HOSTS_FILE, {})
                         lan[dn] = entry
                         write_store(LAN_HOSTS_FILE, lan)
                         found = [w for w, ok in (("Klipper (Moonraker)", entry["moonraker"]),
-                                                 ("a camera", entry["snapshot"])) if ok]
+                                                 ("a camera", entry["snapshot"]),
+                                                 ("the K1 camera", entry["webrtc"])) if ok]
                         self.post_message({"type": "lan_result", "dn": dn, "ok": True, "lan": self._lan_page(),
                                            "message": "Found " + " and ".join(found) + "."})
                     except Exception as exc:
@@ -5160,18 +6555,17 @@ if orca is not None:
             elif action in ("queue_add", "queue_move", "queue_remove"):
                 dn = str(data.get("dn") or "")[:64]
                 try:
-                    with self._queue_lock():
-                        q = read_store(QUEUE_FILE, {})
+                    def _change(q):
                         if action == "queue_add":
-                            q = queue_add(q, dn, data.get("item") or {})
-                        elif action == "queue_move":
-                            q = queue_move(q, dn, str(data.get("id") or ""), _int(data.get("delta"), 1))
-                        else:
-                            q = queue_remove(q, dn, str(data.get("id") or ""))
-                        write_store(QUEUE_FILE, q)
+                            return queue_add(q, dn, {**(data.get("item") or {}), "from": "workbench"})
+                        if action == "queue_move":
+                            return queue_move(q, dn, str(data.get("id") or ""), _int(data.get("delta"), 1))
+                        return queue_remove(q, dn, str(data.get("id") or ""))
+                    with self._queue_lock():
+                        update_store(QUEUE_FILE, {}, _change)
                     if action == "queue_add":
                         self._job(dn, "Added to the queue.", True, True)
-                except ValueError as exc:
+                except (ValueError, TimeoutError) as exc:
                     self._job(dn, str(exc), False, True)
                 self._post_queue()
 
@@ -5331,8 +6725,17 @@ if orca is not None:
                 "network_socket": ["127.0.0.1", "localhost"],
                 "threading": True,
             }
+            rw = []
             try:
-                perms["fs_readwrite"] = [str(orca.host.plugin.storage())]
+                rw.append(str(orca.host.plugin.storage()))
+            except Exception:
+                pass
+            for folder in (wb_data_dir(), snapshot_folder()):   # queue/print log kept on reinstall; 📸 snapshots
+                rw += [str(folder), os.path.join(str(folder), "*")]
+            perms["fs_readwrite"] = rw
+            try:
+                k1 = sorted({urllib.parse.urlsplit(e["webrtc"]).hostname for e in read_lan().values() if e.get("webrtc")})
+                perms["network_socket"] += k1   # the K1 camera: which of this PC's addresses reaches the printer
             except Exception:
                 pass
             orca.request_permissions(**perms)

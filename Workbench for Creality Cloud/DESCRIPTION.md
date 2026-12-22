@@ -8,7 +8,7 @@
 ## ✨ Features
 
 * **All your printers at a glance:** each card shows its state (Printing, Paused, Idle, Error, Offline), nozzle, bed and chamber temps, progress, layer and time left. Finish time and a 📹 mark when a camera is set up. It refreshes every 3 seconds while printing (faster right after you press a control) and shows the printers you saw last time the moment you open the tab.
-* **🔔 Optional Orca pop-ups when a printer needs you:** turn on 🔔 Alerts above the cards and OrcaSlicer shows a pop-up like "Chris: print finished (Benchy.gcode)" when a print finishes, pauses or a printer reports an error, even when you're on the Prepare tab. Off until you turn it on.
+* **🔔 Optional Orca pop-ups when a printer needs you:** turn on 🔔 Alerts above the cards and OrcaSlicer shows a pop-up like "Chris: print finished (Benchy.gcode)" when a print finishes, pauses or a printer reports an error, even when you're on the Prepare tab. Its Show printer link opens that printer. Off until you turn it on.
 * **📋 Print queue:** line up prints for each printer. When one finishes, press "✓ Bed is clear: start next" on the card. Nothing starts by itself, and the queue survives an OrcaSlicer restart.
 * **Filters for big print farms:** All, Printing, Ready, Problem and Offline, with a count on each.
 * **🎮 Control mode:** puts controls on every online printer's card:
@@ -21,9 +21,10 @@
   Moving and homing are switched off while a print is running.
 * **Printer details:** click a printer: camera and status on the left, tabs for controls, temps, files, macros and network on the right, and a bar with temps, progress, Pause and Cancel always on top. Full status, the same controls, nozzle and bed temps with one-click presets, part, case and side fan sliders, print speed, flow, chamber heater (if your printer has one), ❄ Cool down, every CFS slot (material, colour, % left, humidity) and the files stored on the printer.
 * **Skip an object mid-print:** the details list the objects in the running print; skip one that failed and the rest carry on.
-* **📹 Camera, Klipper messages and bed mesh (optional):** type a printer's address on your home network and its card shows a small live camera, while the details window shows the camera full size, Klipper's messages and your bed mesh profiles as a colour grid. This goes straight to the printer, not through the cloud.
+* **📹 Camera, Klipper messages and bed mesh (optional):** type a printer's address on your home network and its card shows a small live camera, while the details window shows the camera full size, Klipper's messages and your bed mesh profiles as a colour grid. K1, K1C and K1 Max cameras work too. Scroll to zoom, drag to move, and 📸 Snapshot saves a picture. This goes straight to the printer, not through the cloud.
+* **🗔 Printers panel:** a small printers list with one camera, docked beside the slicer or in its own window, so you can watch while you slice.
 * **Print what's already on a printer:** every file stored on the printer has a ▶ Print button (it asks first).
-* **📤 Send a sliced plate to one or many printers:** pick a plate you sliced in OrcaSlicer, tick one or several printers and press Print, or add it to each one's queue. It's uploaded to Creality Cloud once and started on every printer you ticked. Printers with a CFS get slots picked automatically (same material, closest colour). Printers that don't match the model the plate was sliced for are flagged before you send.
+* **📤 Send a sliced plate to one or many printers:** pick a plate you sliced in OrcaSlicer, tick one or several printers and press Print, or add it to each one's queue. It's uploaded to Creality Cloud once and started on every printer you ticked. Printers with a CFS get slots picked automatically (same material, closest colour). Printers that don't match the model or nozzle size the plate was sliced for are flagged before you send. Save a preset set for each printer model and switch OrcaSlicer to it in one click.
 * **Macros & G-code:**
   * Save your own buttons (`CLEAN_NOZZLE`, `G28`, anything) for one printer or for all of them.
   * Send any G-code from the details window.
@@ -56,7 +57,8 @@ One approval when OrcaSlicer loads the plugin, then no prompt per plate:
 * **Creality Cloud's web addresses**: to show your printers and send the controls you click.
 * **Your printer's address on your home network (only if you type one)**: for the camera, Klipper messages and bed mesh. OrcaSlicer asks once.
 * **A local-only address (127.0.0.1)**: for the browser sign-in. Only this PC can reach it.
-* **Its own storage folder**: to remember your printers and camera addresses.
+* **Its own storage folder, and a `creality_workbench_data` folder next to the plugins**: to remember your printers and camera addresses, and to keep your queue when you reinstall.
+* **Your Pictures\Workbench snapshots folder**: only for 📸 snapshots you save.
 * **Background threads**: so the printer cards refresh without freezing OrcaSlicer.
 
 ---

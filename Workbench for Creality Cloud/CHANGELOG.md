@@ -3,6 +3,19 @@
 Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
 Paste the top entry into the Orca Cloud **Changelog** box when you publish.
 
+## 1.8.0 (test build, not published yet)
+
+K1 cameras, a printers panel beside the slicer, camera zoom and snapshots, and preset sets.
+
+- **📹 K1, K1C and K1 Max cameras.** These cameras only send WebRTC video, so earlier versions couldn't show them. Type the printer's address in Network & mesh and its camera now plays in the printer window and on its card. The camera serves one viewer at a time: if Creality Print or the app is watching it, Workbench tries again every few seconds and says so after 15 seconds.
+- **🗔 Printers panel.** A small list of your printers with progress, time left, temps, queue count and one camera, docked on the right of OrcaSlicer's window or in its own window, so you can watch while you slice. Click a printer to pick it, click again to open it in Workbench. It can open by itself when OrcaSlicer starts. If OrcaSlicer ever closes while opening it, it won't try again by itself.
+- **Pop-ups with a "Show printer" link.** With 🔔 Alerts on, the finished/failed/paused pop-ups now have a Show printer link that opens that printer. A paused print gets an orange pop-up. Older OrcaSlicer versions show the plain pop-up as before.
+- **Camera zoom, pan and 📸 Snapshot.** In the printer window, scroll to zoom, drag to move, double-click to go back. Each printer remembers its zoom. 📸 Snapshot saves the picture in Pictures\Workbench snapshots.
+- **Preset sets in 📤 Send to printers.** Save OrcaSlicer's printer, process and filament presets for each printer model, then switch to them in one click with Use in Orca. Workbench also warns when a plate was sliced for a different nozzle size than the printer has. The nozzle size comes from Klipper, or from the preset set.
+- **Pictures of the files on Klipper printers.** In 📁 Files, printers on your network show each file's picture. These come from Moonraker or from CrealityBridge's picture server.
+- **Your queue and print log survive a reinstall.** They now live in `orca_plugins\creality_workbench_data` next to the plugins, instead of inside the plugin's own folder. They're moved there the first time 1.8.0 starts. Creality Cloud Uploader can add prints to the same queue.
+- Every new text has Portuguese too.
+
 ## 1.7.0 (test build, not published yet)
 
 - **Em português.** The tab, its messages and the plugin's OrcaSlicer pop-ups are now in Portuguese (Brazil) as well as English. The plugin picks the language by itself from OrcaSlicer's or your computer's language. To choose it yourself, use the new language box in the top bar (Auto, English or Português). Technical names like G-code stay as they are. Thanks @lenonmoreschi for asking.

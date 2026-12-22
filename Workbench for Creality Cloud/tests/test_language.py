@@ -38,7 +38,7 @@ REAL = [
     "1 file on the printer",
     "12 files on the printer",
     "Really start 1 print?",
-    "Really start 3 prints? (1 not the sliced-for model)",
+    "Really start 3 prints? (1 not what it was sliced for)",
     "Add to queue",
     "Add to 1 queue",
     "Add to 3 queues",
