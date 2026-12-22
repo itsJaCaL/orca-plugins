@@ -14,6 +14,7 @@
 - Reads print time, layer height, filament and temperatures from the G-code to build the file name.
 - Uploads the final G-code (after other post-processing plugins) and starts the print on the chosen printer.
 - If the printer is offline or busy, the file stays in your Creality Cloud library.
+- In English or Portuguese (Brazil), picked from OrcaSlicer's or the computer's language, or chosen in the language box (since 1.9.0).
 
 ## Install
 - **From Orca Cloud:** subscribe, then OrcaSlicer → Plugins → **Refresh** → tick **Activate**.

@@ -6,9 +6,9 @@
 # name = "Cloud Uploader for Creality"
 # description = "Upload sliced G-code to Creality Cloud and start prints on your Creality printers without leaving OrcaSlicer. Unofficial, not affiliated with Creality."
 # author = "JaCaL"
-# version = "1.8.5"
+# version = "1.9.0"
 # ///
-"""Cloud Uploader for Creality for OrcaSlicer (v1.8.5).
+"""Cloud Uploader for Creality for OrcaSlicer (v1.9.0).
 
 Signs in to Creality Cloud, finds your bound printers, names files from slicer
 metadata, uploads the finished (post-processed) G-code and starts the print.
@@ -57,6 +57,7 @@ def orca_notify(level: str, text: str) -> None:
     Older Orca builds without push_notification just get a line in the log, never an error."""
     name = {"error": "ErrorNotificationLevel", "warning": "WarningNotificationLevel"}.get(
         level, "RegularNotificationLevel")
+    text = tr(text)
     try:
         ui = orca.host.ui
         lv = getattr(getattr(ui, "NotificationLevel", None), name, None) or getattr(ui, name, None)
@@ -76,6 +77,283 @@ def _printer_label(presets_json: str, device_id: str, default: str = "Printer") 
     except Exception:
         pass
     return default
+
+
+# ---------------------------------------------------------
+# LANGUAGES (1.9.0)
+# English is written in the code. Portuguese (Brazil) is the table below: every message for the tab
+# goes through tr_message() on its way out (see CrealityCloudUploaderPage.on_message), and Orca
+# pop-ups through tr(). The upload code and the log stay in English, so nothing else changes.
+# "{name}" in a line stands for a part that changes (a file name, a number, an error from the cloud).
+# ---------------------------------------------------------
+LANGUAGES = ("auto", "en", "pt")
+UI_LANG = "en"  # the language in use now: "en" or "pt"
+
+PT_BR = [
+    # Signing in
+    ("Signed in as {who}!", "Conectado como {who}!"),
+    (" + synced {n} printer(s)", " + {n} impressora(s) sincronizada(s)"),
+    ("Session verified for {who}!", "Sessão verificada para {who}!"),
+    ("Signed out of Creality Cloud.", "Você saiu da Creality Cloud."),
+    ("Enter both email and password.", "Digite o e-mail e a senha."),
+    ("Network permission declined: {x}", "Permissão de rede negada: {x}"),
+    ("Permission declined: {x}", "Permissão negada: {x}"),
+    ("Browser sign-in failed: {x}", "Falha ao entrar pelo navegador: {x}"),
+    ("Sign in failed: {x}", "Falha ao entrar: {x}"),
+    ("{x} Use the email & password boxes instead.", "{x} Use os campos de e-mail e senha."),
+    ("Browser sign-in cancelled.", "Login pelo navegador cancelado."),
+    ("Browser sign-in timed out. Click the button to try again.",
+     "O login pelo navegador demorou demais. Clique no botão para tentar de novo."),
+    ("Couldn't open a local sign-in port ({x}).", "Não foi possível abrir uma porta local para o login ({x})."),
+    ("Login succeeded but no UID/token was returned.", "O login deu certo, mas nenhum UID/token foi devolvido."),
+    ("Login rejected (code {c})", "Login recusado (código {c})"),
+    ("Creality rejected the sign-in (code {c})", "A Creality recusou o login (código {c})"),
+    ("Creality didn't return a login token.", "A Creality não devolveu um token de login."),
+    ("Could not verify Creality Cloud session after OAuth.",
+     "Não foi possível verificar a sessão da Creality Cloud depois do login."),
+    ("Missing UID or Token — sign in above first.", "Falta o UID ou o token — entre na conta acima primeiro."),
+    ("Not signed in — sign in to Creality Cloud above first.",
+     "Você não está conectado — entre na Creality Cloud acima primeiro."),
+    # Printers and CFS
+    ("Sign in to Creality Cloud first to auto-fetch printers.",
+     "Entre na Creality Cloud primeiro para buscar as impressoras."),
+    ("The printer didn't report any CFS filaments (is the CFS connected and loaded?).",
+     "A impressora não informou nenhum filamento no CFS (o CFS está conectado e carregado?)."),
+    ("Couldn't read the CFS: {x}", "Não foi possível ler o CFS: {x}"),
+    ("Printer not found in your Creality Cloud account.", "Impressora não encontrada na sua conta da Creality Cloud."),
+    # Settings
+    ("Configuration saved!", "Configurações salvas!"),
+    # Plate list
+    ("Plate {n} · ", "Placa {n} · "),
+    (" more · ", " outros · "),
+    ("· sliced ", "· fatiado às "),
+    (" · post-processed", " · pós-processado"),
+    (" · exported", " · exportado"),
+    # Uploading
+    ("An upload is already running. Wait for it to finish, or cancel it.",
+     "Já há um envio em andamento. Espere terminar ou cancele."),
+    ("The chosen plate's G-code is gone (it may have been re-sliced). Press Refresh and pick it again.",
+     "O G-code da placa escolhida não existe mais (talvez tenha sido fatiado de novo). "
+     "Clique em Atualizar G-code e escolha de novo."),
+    ("No active temp G-code found. Please slice a model first.",
+     "Nenhum G-code fatiado encontrado. Fatie um modelo primeiro."),
+    ("Running active post-processing plugins...", "Executando os plugins de pós-processamento ativos..."),
+    ("Compressing & Uploading '{f}' to Creality Cloud...", "Compactando e enviando '{f}' para a Creality Cloud..."),
+    ("Creality Cloud wants a short break between uploads. Trying again...",
+     "A Creality Cloud pede uma pausa curta entre envios. Tentando de novo..."),
+    ("Creality Cloud is limiting how often files can be saved, and still said no after 2 minutes.",
+     "A Creality Cloud está limitando a frequência de envios e continuou recusando depois de 2 minutos."),
+    ("The file wasn't saved and nothing was sent to the printer.",
+     "O arquivo não foi salvo e nada foi enviado para a impressora."),
+    ("Wait a few minutes, then press the button once.", "Espere alguns minutos e clique no botão uma vez só."),
+    ("Cloud library commit succeeded, but did not return a gcodeId.",
+     "O arquivo foi salvo na nuvem, mas a Creality Cloud não devolveu um gcodeId."),
+    ("Alibaba OSS PUT failed (HTTP {c}): {x}", "O envio para o Alibaba OSS falhou (HTTP {c}): {x}"),
+    ("Incomplete OSS bucket info returned: {x}", "A Creality Cloud devolveu dados incompletos do OSS: {x}"),
+    ("Incomplete STS token response: {x}", "A Creality Cloud devolveu um token STS incompleto: {x}"),
+    # Creality Cloud's file check
+    ("Creality Cloud is checking the file...", "A Creality Cloud está verificando o arquivo..."),
+    (" (state {s})", " (estado {s})"),
+    (" This can take a few minutes when Creality Cloud is busy.",
+     " Isso pode levar alguns minutos quando a Creality Cloud está ocupada."),
+    ("Nothing was sent to the printer. ", "Nada foi enviado para a impressora. "),
+    ("Creality Cloud still hadn't finished checking the file after 10 minutes.",
+     "A Creality Cloud ainda não tinha terminado de verificar o arquivo depois de 10 minutos."),
+    ("The file is saved in your Creality Cloud account, so you can start it later from the Creality app or "
+     "website, or press the button again to retry.",
+     "O arquivo está salvo na sua conta da Creality Cloud, então você pode iniciá-lo depois pelo app ou pelo "
+     "site da Creality, ou clicar no botão de novo para tentar outra vez."),
+    ("Creality Cloud says it checked the file (state {s}) but didn't give a download link for the printer.",
+     "A Creality Cloud diz que verificou o arquivo (estado {s}), mas não deu um link de download para a impressora."),
+    ("The file is saved in your Creality Cloud account.", "O arquivo está salvo na sua conta da Creality Cloud."),
+    ("Creality Cloud didn't accept the file (check state {s}).",
+     "A Creality Cloud não aceitou o arquivo (estado da verificação {s})."),
+    ("Please send this message to the plugin author, along with the printer profile you sliced with.",
+     "Envie esta mensagem para o autor do plugin, junto com o perfil de impressora que você usou para fatiar."),
+    # Printing
+    ("Dispatching print command to target printer...", "Enviando o comando de impressão para a impressora..."),
+    ("Asking the printer to calibrate before printing...", "Pedindo para a impressora calibrar antes de imprimir..."),
+    ("Getting the printer ready...", "Preparando a impressora..."),
+    ("Printer is downloading the file (no print)... {p}%",
+     "A impressora está baixando o arquivo (sem imprimir)... {p}%"),
+    ("Printer is downloading the file... {p}%", "A impressora está baixando o arquivo... {p}%"),
+    ("Printer is reading the file...", "A impressora está lendo o arquivo..."),
+    ("Sending the print again...", "Enviando a impressão de novo..."),
+    ("Sending the print...", "Enviando a impressão..."),
+    ("Print sent. Waiting for the printer to start...", "Impressão enviada. Esperando a impressora começar..."),
+    ("The printer hasn't started. Waiting for Creality Cloud to finish checking the file, then sending again...",
+     "A impressora não começou. Esperando a Creality Cloud terminar de verificar o arquivo para enviar de novo..."),
+    ("(Calibrate was not sent: printer not found in your account.)",
+     "(A calibração não foi enviada: impressora não encontrada na sua conta.)"),
+    ("(Calibrate was not sent: {x})", "(A calibração não foi enviada: {x})"),
+    ("(Timelapse not set: printer not found.)", "(Timelapse não ativado: impressora não encontrada.)"),
+    ("(This printer has no timelapse option.)", "(Esta impressora não tem a opção de timelapse.)"),
+    ("(Timelapse not set: {x})", "(Timelapse não ativado: {x})"),
+    ("Uploaded to Cloud Library (Printer is currently offline or busy — start from Creality Cloud when ready).",
+     "Enviado para a biblioteca da nuvem (a impressora está offline ou ocupada — inicie pela Creality Cloud "
+     "quando ela estiver pronta)."),
+    ("Success! The printer has started.", "Pronto! A impressora começou."),
+    ("Creality Cloud didn't confirm it got the print, and the printer hasn't started. ",
+     "A Creality Cloud não confirmou que recebeu a impressão, e a impressora não começou. "),
+    ("The print was sent twice, but the printer hasn't reported starting. ",
+     "A impressão foi enviada duas vezes, mas a impressora não informou que começou. "),
+    ("Check the printer screen. '{f}' is in your Creality Cloud files, so you can start it from the Creality "
+     "app if needed.",
+     "Confira a tela da impressora. '{f}' está nos seus arquivos da Creality Cloud, então você pode iniciá-lo "
+     "pelo app da Creality se precisar."),
+    ("The print was sent, but the plugin couldn't confirm it started (the printer was busy or its status "
+     "couldn't be read). Check the printer before sending it again.",
+     "A impressão foi enviada, mas o plugin não conseguiu confirmar que ela começou (a impressora estava "
+     "ocupada ou não foi possível ler o status). Confira a impressora antes de enviar de novo."),
+    ("The print was already sent, so check the printer's screen: it may still start. It won't be sent again.",
+     "A impressão já foi enviada, então confira a tela da impressora: ela ainda pode começar. "
+     "Ela não será enviada de novo."),
+    # Send to Printer (don't print) and Save to Cloud
+    ("Sending the file to the printer (no print)...", "Enviando o arquivo para a impressora (sem imprimir)..."),
+    ("Sent! '{f}' is in the printer's files. Nothing was started.",
+     "Enviado! '{f}' está nos arquivos da impressora. Nada foi iniciado."),
+    ("The printer didn't confirm it got '{f}'. It's saved in your Creality Cloud files, so you can print it "
+     "from there. Check the printer is online (CrealityBridge printers need the latest bridge).",
+     "A impressora não confirmou que recebeu '{f}'. Ele está salvo nos seus arquivos da Creality Cloud, então "
+     "você pode imprimi-lo de lá. Confira se a impressora está online (impressoras com CrealityBridge precisam "
+     "da versão mais recente do bridge)."),
+    ("Upload Complete! '{f}' saved to Cloud Library.", "Envio concluído! '{f}' foi salvo na biblioteca da nuvem."),
+    # Cancel
+    ("Cancelling...", "Cancelando..."),
+    ("Stopped waiting. ", "Parou de esperar. "),
+    ("Cancelled. Nothing will print. The printer may still finish downloading '{f}' into its files, and it's in "
+     "your Creality Cloud files.",
+     "Cancelado. Nada será impresso. A impressora ainda pode terminar de baixar '{f}' para os arquivos dela, "
+     "e ele está nos seus arquivos da Creality Cloud."),
+    ("Cancelled before anything reached the printer. '{f}' is in your Creality Cloud files; delete it there if "
+     "you don't want it.",
+     "Cancelado antes de chegar qualquer coisa na impressora. '{f}' está nos seus arquivos da Creality Cloud; "
+     "apague lá se não quiser."),
+    ("Cancelled. Nothing was uploaded.", "Cancelado. Nada foi enviado."),
+    # Orca pop-ups
+    ("{p}: print sent twice, but it hasn't started. Check the printer ({f})",
+     "{p}: impressão enviada duas vezes, mas não começou. Confira a impressora ({f})"),
+    ("{p}: print sent, but it hasn't started. Check the printer ({f})",
+     "{p}: impressão enviada, mas não começou. Confira a impressora ({f})"),
+    ("{p}: print sent, but the plugin couldn't confirm it started. Check the printer ({f})",
+     "{p}: impressão enviada, mas o plugin não conseguiu confirmar que começou. Confira a impressora ({f})"),
+    ("{p}: print started ({f})", "{p}: impressão iniciada ({f})"),
+    ("{p}: file sent, not started ({f})", "{p}: arquivo enviado, não iniciado ({f})"),
+    ("{p}: didn't confirm it got the file. It's in your Creality Cloud files ({f})",
+     "{p}: não confirmou que recebeu o arquivo. Ele está nos seus arquivos da Creality Cloud ({f})"),
+    ("Cloud Uploader: {p} didn't take the print. {w}", "Cloud Uploader: {p} não aceitou a impressão. {w}"),
+    ("Cloud Uploader: sending to {p} failed. {e}", "Cloud Uploader: o envio para {p} falhou. {e}"),
+    # The page the browser shows after signing in
+    ("Signed in to Creality Cloud", "Conectado à Creality Cloud"),
+    ("You can close this tab and go back to OrcaSlicer.", "Você pode fechar esta aba e voltar para o OrcaSlicer."),
+    ("Sign-in didn't finish", "O login não terminou"),
+    ("Go back to OrcaSlicer and try again.", "Volte para o OrcaSlicer e tente de novo."),
+]
+
+_TR_FIELD = re.compile(r"\{(\w+)\}")
+_TR_RULES: dict[str, list] = {}
+
+
+def _tr_rules(lang: str) -> list:
+    """The table as regex rules, longest English first, so a whole sentence wins over a piece of it."""
+    if lang not in _TR_RULES:
+        rules = []
+        for en, out in (PT_BR if lang == "pt" else []):
+            parts, pos = [], 0
+            for m in _TR_FIELD.finditer(en):
+                parts.append(re.escape(en[pos:m.start()]))
+                # A part at the very end takes the rest of the text; anywhere else, as little as it can.
+                parts.append(f"(?P<{m.group(1)}>.+)" if m.end() == len(en) else f"(?P<{m.group(1)}>.+?)")
+                pos = m.end()
+            parts.append(re.escape(en[pos:]))
+            repl = _TR_FIELD.sub(lambda m: f"\\g<{m.group(1)}>", out.replace("\\", "\\\\"))
+            rules.append((len(_TR_FIELD.sub("", en)), re.compile("".join(parts), re.S), repl))
+        rules.sort(key=lambda r: -r[0])
+        _TR_RULES[lang] = [(rx, repl) for _, rx, repl in rules]
+    return _TR_RULES[lang]
+
+
+def tr(text, lang: str | None = None):
+    """Text in the chosen language. English (and anything not in the table) comes back unchanged."""
+    lang = lang or UI_LANG
+    if lang == "en" or not isinstance(text, str) or not text:
+        return text
+    try:
+        for rx, repl in _tr_rules(lang):
+            text = rx.sub(repl, text)
+    except Exception:
+        pass
+    return text
+
+
+_TR_KEYS = ("headline", "error", "text", "timer", "suffix", "reason")
+
+
+def tr_message(msg, lang: str | None = None):
+    """A message for the tab, with its words translated. Data (names, paths, slots) is left alone."""
+    lang = lang or UI_LANG
+    if lang == "en" or not isinstance(msg, dict):
+        return msg
+    out = dict(msg)
+    for k in _TR_KEYS:
+        if isinstance(out.get(k), str):
+            out[k] = tr(out[k], lang)
+    if isinstance(out.get("plates"), list):
+        out["plates"] = [dict(p, label=tr(p.get("label"), lang)) if isinstance(p, dict) else p
+                         for p in out["plates"]]
+    return out
+
+
+def _lang_of(name: str) -> str:
+    """'pt_BR', 'pt-PT', 'Portuguese_Brazil' -> 'pt'; any other language -> 'en'; nothing usable -> ''."""
+    name = str(name or "").strip().lower()
+    if not name or name in ("c", "posix") or name.startswith("c."):
+        return ""
+    return "pt" if name.startswith(("pt", "portuguese", "portugu")) else "en"
+
+
+_DETECTED: dict[str, str] = {}
+
+
+def detect_language(hint: str = "") -> str:
+    """OrcaSlicer's own language if the host tells us, else the tab's (the system's) language, else the
+    system locale. Only Portuguese has a translation, so everything else is English."""
+    if hint in _DETECTED:
+        return _DETECTED[hint]
+    found = ""
+    try:
+        info = orca.host.app_info()
+        for key in ("language", "lang", "locale", "ui_language"):
+            val = info.get(key) if isinstance(info, dict) else getattr(info, key, None)
+            if val:
+                found = _lang_of(val)
+                break
+    except Exception:
+        pass
+    if not found:
+        found = _lang_of(hint)
+    if not found:
+        try:
+            import locale
+            found = _lang_of(locale.getlocale()[0] or "")
+        except Exception:
+            pass
+    for var in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        if not found:
+            found = _lang_of(os.environ.get(var, ""))
+    _DETECTED[hint] = found or "en"
+    return _DETECTED[hint]
+
+
+def _set_ui_lang(lang: str) -> None:
+    global UI_LANG
+    UI_LANG = "pt" if lang == "pt" else "en"
+
+
+def resolve_language(setting: str, hint: str = "") -> str:
+    """The Language setting (Auto / English / Português) -> "en" or "pt"."""
+    setting = str(setting or "auto")
+    return setting if setting in ("en", "pt") else detect_language(hint)
 
 
 # ---------------------------------------------------------
@@ -634,9 +912,9 @@ class BrowserLogin:
                 code = (urllib.parse.parse_qs(parsed.query).get("code") or [""])[0]
                 ok = bool(code) and not outer._finished.is_set()
                 page = _BL_DONE_PAGE % (
-                    ("#00e676", "Signed in to Creality Cloud", "You can close this tab and go back to OrcaSlicer.")
+                    ("#00e676", tr("Signed in to Creality Cloud"), tr("You can close this tab and go back to OrcaSlicer."))
                     if ok else
-                    ("#e74c3c", "Sign-in didn't finish", "Go back to OrcaSlicer and try again.")
+                    ("#e74c3c", tr("Sign-in didn't finish"), tr("Go back to OrcaSlicer and try again."))
                 )
                 data = page.encode("utf-8")
                 self.send_response(200)
@@ -1654,7 +1932,7 @@ def run_active_pipeline_post_processing(raw_gcode_path):
 
 
 # ---------------------------------------------------------
-# 3. NATIVE UI TAB (v1.8.5)
+# 3. NATIVE UI TAB (v1.9.0)
 # ---------------------------------------------------------
 PAGE_HTML = r"""<!doctype html><html lang="en"><meta charset="utf-8">
 <style>
@@ -1873,8 +2151,15 @@ nav button.on,nav button.active,.cat-tab.on,.cat-tab.active,.tab.on,.tab.active{
 </style>
 <div class="wrap">
   <div class="head-row">
-    <h3 class="head-title">🚀 Cloud Uploader for Creality <span class="ver-pill">v1.8.5</span></h3>
-    <div id="userBadge" class="user-badge"><span class="user-avatar">?</span><span>Not Signed In</span></div>
+    <h3 class="head-title">🚀 Cloud Uploader for Creality <span class="ver-pill">v1.9.0</span></h3>
+    <div style="display:flex;align-items:center;gap:8px;">
+      <select id="LANG_SELECT" title="Language / Idioma" style="width:auto;flex:none;padding:3px 6px;font-size:12px;margin:0;">
+        <option value="auto">🌐 Auto</option>
+        <option value="en">English</option>
+        <option value="pt">Português</option>
+      </select>
+      <div id="userBadge" class="user-badge"><span class="user-avatar">?</span><span>Not Signed In</span></div>
+    </div>
   </div>
 
   <!-- 1-Click Creality Cloud Login -->
@@ -1953,7 +2238,7 @@ nav button.on,nav button.active,.cat-tab.on,.cat-tab.active,.tab.on,.tab.active{
     </div>
     <details class="up-muted" style="margin-top:9px;font-size:11.5px;">
       <summary style="cursor:pointer;">💡 How to find your Device ID manually</summary>
-      <div style="margin-top:6px;line-height:1.5;">
+      <div data-i18n="deviceHelp" style="margin-top:6px;line-height:1.5;">
         Open <a href="https://www.crealitycloud.com/flowslicer/device" target="_blank" class="up-link">crealitycloud.com/flowslicer/device</a>, select your printer from the top dropdown, open <strong>Device Information</strong> on the right, and copy the <strong>ID</strong> string.
       </div>
     </details>
@@ -1986,7 +2271,7 @@ nav button.on,nav button.active,.cat-tab.on,.cat-tab.active,.tab.on,.tab.active{
   <div id="cfsMsg" class="up-muted" style="display:none;font-size:11.5px;margin:4px 0;"></div>
   <div id="lowFilWarn" class="up-warn" style="display:none;font-size:11.5px;margin:4px 0;"></div>
 
-  <div id="thumbWarn" class="up-warn" style="display:none;font-size:11.5px;margin:4px 0;">⚠️ This G-code has no preview picture, so the printer screen will show a blank icon. In Orca: Printer settings → Basic information → G-code thumbnails, e.g. <code>300x300/PNG, 96x96/PNG</code>, then slice again.</div>
+  <div id="thumbWarn" data-i18n="thumbWarn" class="up-warn" style="display:none;font-size:11.5px;margin:4px 0;">⚠️ This G-code has no preview picture, so the printer screen will show a blank icon. In Orca: Printer settings → Basic information → G-code thumbnails, e.g. <code>300x300/PNG, 96x96/PNG</code>, then slice again.</div>
 
   <div class="file-card" id="fileInfo">Active Sliced File:<br><em>Checking temp cache...</em></div>
 
@@ -2016,7 +2301,7 @@ nav button.on,nav button.active,.cat-tab.on,.cat-tab.active,.tab.on,.tab.active{
   <div class="field" style="margin-top:10px;">
     <input id="FILENAME_FORMAT" type="text" placeholder="{input_filename_base}_{print_time}_{layer_height}mm_{filament_type}_{printer_model}.gcode">
   </div>
-  <div class="guide-box">
+  <div class="guide-box" data-i18n="placeholders">
     <strong>Placeholders:</strong><br>
     <code>{input_filename_base}</code>, <code>{print_time}</code>, <code>{layer_height}</code>, <code>{filament_type}</code>, <code>{filament_name}</code>, <code>{filament_weight}</code>, <code>{filament_length}</code>, <code>{total_layers}</code>, <code>{nozzle_diameter}</code>, <code>{infill_density}</code>, <code>{bed_temperature}</code>, <code>{nozzle_temperature}</code>, <code>{printer_model}</code> (the printer you sliced for), <code>{printer_name}</code> (your own name for the printer picked above), <code>{timestamp}</code>.
   </div>
@@ -2028,6 +2313,168 @@ window.onerror = function(msg, url, line) {
     document.getElementById('status').textContent = "JS Error: " + msg + " (Line " + line + ")";
     document.getElementById('status').style.color = "var(--up-err)";
     return true;
+};
+
+// ---- Languages (1.9.0) ----
+// English is written in the page. PT holds Portuguese (Brazil); "{n}" marks a part that changes.
+// Messages from the plugin arrive already translated. The plugin decides the language (the Language
+// setting, or Auto: Orca's or the system's language); until it answers, the browser's language is used.
+let LANG = /^pt/i.test(navigator.language || "") ? "pt" : "en";
+const PT = {
+  "Not Signed In": "Não conectado",
+  "Signed In ✓": "Conectado ✓",
+  "Creality Cloud Sign In": "Entrar na Creality Cloud",
+  "Creality Cloud account": "Conta da Creality Cloud",
+  "☁️ Save to Cloud": "☁️ Salvar na nuvem",
+  "Saves the chosen plate's G-code to your Creality Cloud files only. It does not go onto the printer: print it later from Cloud Files in the Creality app, the website or the printer screen.":
+    "Salva o G-code da placa escolhida só nos seus arquivos da Creality Cloud. Ele não vai para a impressora: imprima depois pelos arquivos da nuvem no app da Creality, no site ou na tela da impressora.",
+  "Sign Out": "Sair",
+  "🌐 Sign in with Google, Apple, Facebook, X or email": "🌐 Entrar com Google, Apple, Facebook, X ou e-mail",
+  "Opens Creality's login page in your web browser. Sign in there and come back.":
+    "Abre a página de login da Creality no seu navegador. Entre lá e volte aqui.",
+  "Waiting for you to sign in in your browser…": "Esperando você entrar pelo navegador…",
+  "Cancel": "Cancelar",
+  "Browser didn't open? Copy this link into it:": "O navegador não abriu? Copie este link nele:",
+  "or sign in here": "ou entre aqui",
+  "Creality Cloud Email": "E-mail da Creality Cloud",
+  "Password": "Senha",
+  "Your password": "Sua senha",
+  "you@example.com": "voce@exemplo.com",
+  "I agree to": "Concordo com os",
+  "Creality Cloud's Terms of Service & Privacy Policy": "Termos de Serviço e a Política de Privacidade da Creality Cloud",
+  "Sign In & Sync Account": "Entrar e sincronizar a conta",
+  "Verify Session": "Verificar sessão",
+  "Advanced: Manual UID & Token Override": "Avançado: UID e token manuais",
+  "e.g., 1234567890": "ex.: 1234567890",
+  "Paste model_token": "Cole o model_token",
+  "Printer": "Impressora",
+  "🔄 Auto-Fetch Cloud Printers": "🔄 Buscar impressoras da nuvem",
+  "-- No printer (Save to Cloud only) --": "-- Sem impressora (só salvar na nuvem) --",
+  "Add or remove a printer by hand": "Adicionar ou remover uma impressora manualmente",
+  "Friendly Name (e.g. My Workshop Printer)": "Nome (ex.: Impressora da oficina)",
+  "Device ID (or click Auto-Fetch above)": "ID do dispositivo (ou clique em Buscar impressoras acima)",
+  "+ Save Printer Preset": "+ Salvar impressora",
+  "Delete Selected": "Excluir selecionada",
+  "💡 How to find your Device ID manually": "💡 Como achar o ID do dispositivo manualmente",
+  "Plate & send": "Placa e envio",
+  "Plate to upload": "Placa para enviar",
+  "Preview of the chosen plate": "Prévia da placa escolhida",
+  "The list updates by itself when you slice. Check the picture before you send.":
+    "A lista se atualiza sozinha quando você fatia. Confira a imagem antes de enviar.",
+  "🎨 Use CFS (colour mapping)": "🎨 Usar CFS (mapeamento de cores)",
+  "Loaded in your CFS": "Carregado no seu CFS",
+  "Matched by material type and closest colour. To change one, click its filament row, then click a colour above (or use the drop-down).":
+    "Combinado pelo tipo de material e pela cor mais parecida. Para trocar, clique na linha do filamento e depois numa cor acima (ou use a lista).",
+  "Active Sliced File:": "Arquivo fatiado:",
+  "Checking temp cache...": "Procurando arquivos fatiados...",
+  "Upload Name Preview:": "Nome no envio:",
+  "None detected. Slice a model on the Prepare/Preview tab first.": "Nenhum encontrado. Fatie um modelo na aba Preparar/Pré-visualizar primeiro.",
+  "Same as the calibrate option in Creality Cloud. On Creality printers this runs the printer's own pre-print checks (levelling and more). On CrealityBridge printers it runs the bridge's self_test_gcode.":
+    "Igual à opção de calibrar da Creality Cloud. Nas impressoras Creality, roda as verificações da própria impressora antes de imprimir (nivelamento e outras). Nas impressoras com CrealityBridge, roda o self_test_gcode do bridge.",
+  "🛠️ Calibrate before printing": "🛠️ Calibrar antes de imprimir",
+  "Records a timelapse of this print, like the Timelapse option in Creality Print. Only on printers that support it (with a camera).":
+    "Grava um timelapse desta impressão, como a opção Timelapse do Creality Print. Só em impressoras compatíveis (com câmera).",
+  "🎞️ Timelapse": "🎞️ Timelapse",
+  "🔄 Refresh G-Code": "🔄 Atualizar G-code",
+  "💾 Save Config": "💾 Salvar configurações",
+  "🚀 Upload & Print": "🚀 Enviar e imprimir",
+  "Puts the file in the printer's own file list without starting it, so it's safe while another print is running. Same as the Send button in Creality Print. Works on Creality printers and printers running CrealityBridge.":
+    "Coloca o arquivo na lista de arquivos da impressora sem iniciar, então é seguro mesmo com outra impressão em andamento. Igual ao botão Enviar do Creality Print. Funciona em impressoras Creality e em impressoras com CrealityBridge.",
+  "📥 Send to Printer (don't print)": "📥 Enviar para a impressora (sem imprimir)",
+  "✖ Cancel": "✖ Cancelar",
+  "Stops before anything is sent to the printer. Once the print has been sent it can't be called back from here.":
+    "Para antes de qualquer coisa ir para a impressora. Depois que a impressão foi enviada, não dá para cancelar daqui.",
+  "✖ Stop waiting": "✖ Parar de esperar",
+  "Stops the plugin waiting and sending the print again. The print already sent can't be called back from here.":
+    "O plugin para de esperar e não envia a impressão de novo. A impressão já enviada não pode ser cancelada daqui.",
+  "⚙️ File name template": "⚙️ Modelo de nome do arquivo",
+  "Unofficial, not affiliated with Creality.": "Não oficial, sem vínculo com a Creality.",
+  "Language / Idioma": "Idioma / Language",
+  "Your browser opened Creality's login page. Sign in there, then come back here.":
+    "Seu navegador abriu a página de login da Creality. Entre lá e depois volte aqui.",
+  "Couldn't open your browser automatically. Copy the link below into it.":
+    "Não foi possível abrir o navegador automaticamente. Copie o link abaixo nele.",
+  "Auto-discovered {n} printer(s) from Creality Cloud!": "{n} impressora(s) encontrada(s) na Creality Cloud!",
+  "No bound printers returned by Creality Cloud API — you can still add a Device ID manually below.":
+    "A Creality Cloud não devolveu nenhuma impressora vinculada — você ainda pode adicionar um ID do dispositivo manualmente abaixo.",
+  "{name} has started printing.": "{name} começou a imprimir.",
+  "Error: ": "Erro: ",
+  "Success!": "Pronto!",
+  "Target printer: ": "Impressora escolhida: ",
+  "Error: Provide both a friendly name and a device ID.": "Erro: informe um nome e um ID do dispositivo.",
+  "Checking the printer's CFS...": "Verificando o CFS da impressora...",
+  "External": "Externo",
+  "External spool": "Carretel externo",
+  "Filament {n}": "Filamento {n}",
+  "{slot} ({type}): {left} m left, this print needs {need} m": "{slot} ({type}): restam {left} m, esta impressão precisa de {need} m",
+  "⚠️ Not enough filament: {list}. Swap the spool or pick another slot.": "⚠️ Filamento insuficiente: {list}. Troque o carretel ou escolha outro slot.",
+  "Recent slices": "Fatiados recentes",
+  "Older slices": "Fatiados antigos",
+  "Please tick the Creality Cloud Terms & Privacy agreement first.": "Marque primeiro a concordância com os Termos e a Privacidade da Creality Cloud.",
+  "Enter both your Creality Cloud email and password.": "Digite o e-mail e a senha da Creality Cloud.",
+  "Signing in to Creality Cloud & syncing printers...": "Entrando na Creality Cloud e sincronizando as impressoras...",
+  "Opening Creality's login page in your browser...": "Abrindo a página de login da Creality no seu navegador...",
+  "Querying bound printers from Creality Cloud...": "Buscando as impressoras vinculadas na Creality Cloud...",
+  "Saving Configuration...": "Salvando configurações...",
+  "Verifying Creality Cloud session...": "Verificando a sessão da Creality Cloud...",
+  "Pick a printer first, or use Save to Cloud.": "Escolha uma impressora primeiro, ou use Salvar na nuvem.",
+  "Preparing G-code & uploading to Creality Cloud...": "Preparando o G-code e enviando para a Creality Cloud...",
+  "Uploading to your Creality Cloud library (no print)...": "Enviando para a sua biblioteca da Creality Cloud (sem imprimir)...",
+  "Pick a printer first.": "Escolha uma impressora primeiro.",
+  "Uploading, then sending to the printer without printing...": "Enviando e depois mandando para a impressora sem imprimir...",
+  " This can take a few minutes when Creality Cloud is busy.": " Isso pode levar alguns minutos quando a Creality Cloud está ocupada."
+};
+// Paragraphs with links or code inside, translated whole.
+const PT_HTML = {
+  deviceHelp: 'Abra <a href="https://www.crealitycloud.com/flowslicer/device" target="_blank" class="up-link">crealitycloud.com/flowslicer/device</a>, escolha sua impressora no menu do topo, abra <strong>Device Information</strong> (Informações do dispositivo) à direita e copie o texto do <strong>ID</strong>.',
+  thumbWarn: '⚠️ Este G-code não tem imagem de prévia, então a tela da impressora vai mostrar um ícone em branco. No Orca: configurações da impressora → Informações básicas → Miniaturas do G-code (G-code thumbnails), por exemplo <code>300x300/PNG, 96x96/PNG</code>, e depois fatie de novo.',
+  placeholders: '<strong>Campos:</strong><br><code>{input_filename_base}</code>, <code>{print_time}</code>, <code>{layer_height}</code>, <code>{filament_type}</code>, <code>{filament_name}</code>, <code>{filament_weight}</code>, <code>{filament_length}</code>, <code>{total_layers}</code>, <code>{nozzle_diameter}</code>, <code>{infill_density}</code>, <code>{bed_temperature}</code>, <code>{nozzle_temperature}</code>, <code>{printer_model}</code> (a impressora para a qual você fatiou), <code>{printer_name}</code> (o nome que você deu à impressora escolhida acima), <code>{timestamp}</code>.'
+};
+
+function L(s, vars) {
+    let t = (LANG === "pt" && PT[s]) || s;
+    if (vars) for (const k in vars) t = t.split("{" + k + "}").join(String(vars[k]));
+    return t;
+}
+
+let i18nItems = null;
+function collectI18n() {
+    // Remember the English of every translatable bit of the page, once, before anything changes it.
+    i18nItems = [];
+    const walker = document.createTreeWalker(document.querySelector('.wrap'), NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        if (n.parentElement && n.parentElement.closest('[data-i18n]')) continue;
+        const key = n.nodeValue.replace(/\s+/g, ' ').trim();
+        if (PT[key]) i18nItems.push({node: n, en: n.nodeValue, key});
+    }
+    document.querySelectorAll('.wrap [title], .wrap [placeholder], .wrap [alt], .wrap optgroup[label]').forEach(el => {
+        ['title', 'placeholder', 'alt'].forEach(a => {
+            const v = el.getAttribute(a);
+            if (v && PT[v]) i18nItems.push({el, attr: a, en: v});
+        });
+    });
+    document.querySelectorAll('.wrap [data-i18n]').forEach(el => i18nItems.push({el, html: el.dataset.i18n, en: el.innerHTML}));
+}
+
+function applyLang(lang) {
+    LANG = lang === "pt" ? "pt" : "en";
+    document.documentElement.lang = LANG === "pt" ? "pt-BR" : "en";
+    if (!i18nItems) collectI18n();
+    i18nItems.forEach(it => {
+        if (it.node) {
+            const lead = it.en.match(/^\s*/)[0], trail = it.en.match(/\s*$/)[0];
+            it.node.nodeValue = LANG === "pt" ? lead + PT[it.key] + trail : it.en;
+        } else if (it.attr) {
+            it.el.setAttribute(it.attr, L(it.en));
+        } else {
+            it.el.innerHTML = LANG === "pt" ? PT_HTML[it.html] : it.en;
+        }
+    });
+}
+applyLang(LANG);
+
+document.getElementById('LANG_SELECT').onchange = (e) => {
+    orca.postMessage({action: 'set_language', language: e.target.value, lang_hint: navigator.language || ""});
 };
 
 let printerPresets = {};
@@ -2043,13 +2490,13 @@ function renderUserBadge(signedIn, nickname, avatar) {
     document.getElementById('loginForm').style.display = signedIn ? 'none' : '';
     document.getElementById('logoutBtn').style.display = signedIn ? '' : 'none';
     document.getElementById('uploadOnlyBtn').style.display = signedIn ? '' : 'none';
-    document.getElementById('signInTitle').textContent = signedIn ? 'Creality Cloud account' : 'Creality Cloud Sign In';
+    document.getElementById('signInTitle').textContent = L(signedIn ? 'Creality Cloud account' : 'Creality Cloud Sign In');
     document.getElementById('signInTitle').insertAdjacentHTML('afterbegin', '<b class="step">1</b>');
     if (!signedIn) {
-        badge.innerHTML = '<span class="user-avatar">?</span><span>Not Signed In</span>';
+        badge.innerHTML = '<span class="user-avatar">?</span><span>' + L('Not Signed In') + '</span>';
         return;
     }
-    const label = escapeHtml(nickname || 'Signed In ✓');
+    const label = escapeHtml(nickname || L('Signed In ✓'));
     if (avatar) {
         badge.innerHTML = `<img class="user-avatar" src="${escapeHtml(avatar)}" alt=""><span>${label}</span>`;
     } else {
@@ -2060,7 +2507,7 @@ function renderUserBadge(signedIn, nickname, avatar) {
 
 function renderPrinterDropdown(selectedId = "") {
     let sel = document.getElementById('SAVED_PRINTER_SELECT');
-    sel.innerHTML = '<option value="">-- No printer (Save to Cloud only) --</option>';
+    sel.innerHTML = '<option value="">' + L('-- No printer (Save to Cloud only) --') + '</option>';
     let matchedName = "";
     for (let name in printerPresets) {
         let opt = document.createElement('option');
@@ -2077,9 +2524,11 @@ function renderPrinterDropdown(selectedId = "") {
 
 orca.onMessage(msg => {
     if (msg.type === 'init_data') {
+        if (msg.lang && msg.lang !== LANG) applyLang(msg.lang);
+        document.getElementById('LANG_SELECT').value = (msg.config || {}).LANGUAGE || 'auto';
         let cardHtml = msg.filename
-            ? `Active Sliced File:<br><strong style="color:var(--up-ok);">${escapeHtml(msg.filename)}</strong><br><span style="font-size:11.5px;color:var(--up-info);">Upload Name Preview: <strong>${escapeHtml(msg.preview_name)}</strong></span><br><span style="font-size:10.5px;color:var(--rl-muted);">${escapeHtml(msg.filepath)}</span>`
-            : "Active Sliced File:<br><em style='color:var(--up-err);'>None detected. Slice a model on the Prepare/Preview tab first.</em>";
+            ? `${L('Active Sliced File:')}<br><strong style="color:var(--up-ok);">${escapeHtml(msg.filename)}</strong><br><span style="font-size:11.5px;color:var(--up-info);">${L('Upload Name Preview:')} <strong>${escapeHtml(msg.preview_name)}</strong></span><br><span style="font-size:10.5px;color:var(--rl-muted);">${escapeHtml(msg.filepath)}</span>`
+            : L("Active Sliced File:") + "<br><em style='color:var(--up-err);'>" + L("None detected. Slice a model on the Prepare/Preview tab first.") + "</em>";
         document.getElementById('fileInfo').innerHTML = cardHtml;
 
         renderPlates(msg.plates || [], msg.filepath);
@@ -2109,12 +2558,19 @@ orca.onMessage(msg => {
     } else if (msg.type === 'cfs_info') {
         renderCfs(msg);
 
+    } else if (msg.type === 'language') {
+        // Switched in the Language box: redraw the page, then let the plugin refill it in the new language.
+        applyLang(msg.lang);
+        document.getElementById('LANG_SELECT').value = msg.setting || 'auto';
+        lastCfsKey = "";
+        orca.postMessage(getPayload('ready'));
+
     } else if (msg.type === 'browser_login_started') {
         document.getElementById('browserLoginUrl').value = msg.url || "";
         document.getElementById('browserLoginWait').style.display = "block";
         document.getElementById('status').textContent = msg.opened
-            ? "Your browser opened Creality's login page. Sign in there, then come back here."
-            : "Couldn't open your browser automatically. Copy the link below into it.";
+            ? L("Your browser opened Creality's login page. Sign in there, then come back here.")
+            : L("Couldn't open your browser automatically. Copy the link below into it.");
         document.getElementById('status').style.color = "var(--up-warn)";
     } else if (msg.type === 'auth_update') {
         document.getElementById('emailLoginBtn').disabled = false;
@@ -2152,10 +2608,10 @@ orca.onMessage(msg => {
                 document.getElementById('CXY_DEVICE_ID').value = curId;
             }
             renderPrinterDropdown(curId);
-            st.textContent = `Auto-discovered ${count} printer(s) from Creality Cloud!`;
+            st.textContent = L("Auto-discovered {n} printer(s) from Creality Cloud!", {n: count});
             st.style.color = "var(--up-ok)";
         } else {
-            st.textContent = msg.error || "No bound printers returned by Creality Cloud API — you can still add a Device ID manually below.";
+            st.textContent = msg.error || L("No bound printers returned by Creality Cloud API — you can still add a Device ID manually below.");
             st.style.color = "var(--up-warn)";
         }
 
@@ -2199,8 +2655,10 @@ orca.onMessage(msg => {
             headline = headline.replace("Print dispatched.", "Print dispatched to " + nickname + ".");
         } else if (nickname && headline.startsWith("Success! The printer has started.")) {
             headline = headline.replace("The printer has started.", nickname + " has started printing.");
+        } else if (nickname && headline.startsWith(PT["Success!"] + " A impressora começou.")) {
+            headline = headline.replace("A impressora começou.", L("{name} has started printing.", {name: nickname}));
         }
-        status.textContent = msg.error ? ("Error: " + msg.error) : (headline || "Success!");
+        status.textContent = msg.error ? (L("Error: ") + msg.error) : (headline || L("Success!"));
         status.style.color = msg.error ? "var(--up-err)" : (msg.warning ? "var(--up-warn)" : "var(--up-ok)");
     }
 });
@@ -2210,7 +2668,7 @@ document.getElementById('SAVED_PRINTER_SELECT').onchange = (e) => {
     document.getElementById('CXY_PRINTER_NICKNAME').value = name;
     if (name && printerPresets[name]) {
         document.getElementById('CXY_DEVICE_ID').value = printerPresets[name];
-        document.getElementById('status').textContent = "Target printer: " + name;
+        document.getElementById('status').textContent = L("Target printer: ") + name;
         document.getElementById('status').style.color = "var(--up-ok)";
     } else {
         document.getElementById('CXY_DEVICE_ID').value = "";
@@ -2224,7 +2682,7 @@ document.getElementById('addPrinterBtn').onclick = () => {
     let name = document.getElementById('NEW_PRINTER_NAME').value.trim();
     let id = document.getElementById('NEW_PRINTER_ID').value.trim();
     if (!name || !id) {
-        document.getElementById('status').textContent = "Error: Provide both a friendly name and a device ID.";
+        document.getElementById('status').textContent = L("Error: Provide both a friendly name and a device ID.");
         document.getElementById('status').style.color = "var(--up-err)";
         return;
     }
@@ -2261,6 +2719,7 @@ function getPayload(actionName) {
         gcode_path: document.getElementById('PLATE_SELECT').value || "",
         use_cfs: cfsState.available && document.getElementById('USE_CFS').checked,
         cfs_map: cfsMapping(),
+        lang_hint: navigator.language || "",
         calibrate: document.getElementById('CALIBRATE').checked,
         timelapse: document.getElementById('TIMELAPSE').checked
     };
@@ -2279,7 +2738,7 @@ function requestCfs(force) {
     if (!force && key === lastCfsKey) return;
     lastCfsKey = key;
     const m = document.getElementById('cfsMsg');
-    m.style.display = ''; m.textContent = "Checking the printer's CFS...";
+    m.style.display = ''; m.textContent = L("Checking the printer's CFS...");
     orca.postMessage({action: 'cfs_info', device_id: dev, gcode_path: plate});
 }
 
@@ -2304,8 +2763,8 @@ function renderCfs(msg) {
         chip.className = 'cfs-chip';
         chip.dataset.slot = s.slot;
         const left = (typeof s.remaining_m === 'number') ? ` · ${s.remaining_m.toFixed(0)} m` : '';
-        const label = s.name === 'External spool' ? 'External' : s.slot;
-        chip.title = `${s.slot} · ${s.type}${s.name ? ' · ' + s.name : ''}${left}`;
+        const label = s.name === 'External spool' ? L('External') : s.slot;
+        chip.title = `${s.slot} · ${s.type}${s.name ? ' · ' + L(s.name) : ''}${left}`;
         chip.innerHTML = `<span class="sw" style="background:${escapeHtml(s.color || '#888')}"></span>`
             + `<span>${escapeHtml(label)}<small>${escapeHtml(s.type)}${escapeHtml(left)}</small></span>`;
         chip.onclick = () => {
@@ -2328,7 +2787,7 @@ function renderCfs(msg) {
         };
         const pick = (msg.picks || {})[String(f.index)] || '';
         row.innerHTML = `<span class="sw" style="background:${escapeHtml(f.color || '#888')}"></span>`
-            + `<span style="flex:0 0 92px;font-size:12px;">Filament ${f.index + 1} <span style="color:var(--rl-muted)">${escapeHtml(f.type)}</span></span>`
+            + `<span style="flex:0 0 92px;font-size:12px;">${L('Filament {n}', {n: f.index + 1})} <span style="color:var(--rl-muted)">${escapeHtml(f.type)}</span></span>`
             + `<span style="color:var(--rl-muted)">→</span><span class="sw" data-slotsw></span>`;
         const sel = document.createElement('select');
         sel.dataset.index = f.index;
@@ -2336,7 +2795,7 @@ function renderCfs(msg) {
         cfsState.slots.forEach(s => {
             const o = document.createElement('option');
             o.value = s.slot;
-            o.textContent = s.name === 'External spool' ? `External spool · ${s.type}` : `${s.slot} · ${s.type} · ${s.name || s.color}`;
+            o.textContent = s.name === 'External spool' ? `${L('External spool')} · ${s.type}` : `${s.slot} · ${s.type} · ${s.name || s.color}`;
             if (s.slot === pick) o.selected = true;
             sel.appendChild(o);
         });
@@ -2372,10 +2831,11 @@ function updateLowFilament() {
     const short = Object.keys(need).map(slot => {
         const s = cfsState.slots.find(x => x.slot === slot) || {};
         return (typeof s.remaining_m === 'number' && need[slot] > s.remaining_m)
-            ? `${slot} (${s.type}): ${s.remaining_m.toFixed(1)} m left, this print needs ${need[slot].toFixed(1)} m` : null;
+            ? L("{slot} ({type}): {left} m left, this print needs {need} m",
+                {slot, type: s.type, left: s.remaining_m.toFixed(1), need: need[slot].toFixed(1)}) : null;
     }).filter(Boolean);
     w.style.display = short.length ? '' : 'none';
-    w.textContent = short.length ? '⚠️ Not enough filament: ' + short.join('; ') + '. Swap the spool or pick another slot.' : '';
+    w.textContent = short.length ? L('⚠️ Not enough filament: {list}. Swap the spool or pick another slot.', {list: short.join('; ')}) : '';
 }
 
 function cfsMapping() {
@@ -2393,8 +2853,8 @@ function renderPlates(plates, selectedPath) {
     // Orca keeps old slices in its temp folder; anything over an hour older than the newest goes in "Older".
     const newest = plates.reduce((m, p) => Math.max(m, p.sliced), 0);
     window._plates = plates;
-    const recentGrp = document.createElement('optgroup'); recentGrp.label = 'Recent slices';
-    const olderGrp = document.createElement('optgroup'); olderGrp.label = 'Older slices';
+    const recentGrp = document.createElement('optgroup'); recentGrp.label = L('Recent slices');
+    const olderGrp = document.createElement('optgroup'); olderGrp.label = L('Older slices');
     plates.forEach(p => {
         const opt = document.createElement('option');
         opt.value = p.path;
@@ -2433,31 +2893,31 @@ document.getElementById('PLATE_SELECT').onchange = () => {
 
 document.getElementById('emailLoginBtn').onclick = () => {
     if (!document.getElementById('AGREE_CHK').checked) {
-        document.getElementById('status').textContent = "Please tick the Creality Cloud Terms & Privacy agreement first.";
+        document.getElementById('status').textContent = L("Please tick the Creality Cloud Terms & Privacy agreement first.");
         document.getElementById('status').style.color = "var(--up-err)";
         return;
     }
     const email = document.getElementById('EMAIL_INPUT').value.trim();
     const password = document.getElementById('PASSWORD_INPUT').value;
     if (!email || !password) {
-        document.getElementById('status').textContent = "Enter both your Creality Cloud email and password.";
+        document.getElementById('status').textContent = L("Enter both your Creality Cloud email and password.");
         document.getElementById('status').style.color = "var(--up-err)";
         return;
     }
     document.getElementById('emailLoginBtn').disabled = true;
-    document.getElementById('status').textContent = "Signing in to Creality Cloud & syncing printers...";
+    document.getElementById('status').textContent = L("Signing in to Creality Cloud & syncing printers...");
     document.getElementById('status').style.color = "var(--up-warn)";
     orca.postMessage({...getPayload('email_login'), password});
 };
 
 document.getElementById('browserLoginBtn').onclick = () => {
     if (!document.getElementById('AGREE_CHK').checked) {
-        document.getElementById('status').textContent = "Please tick the Creality Cloud Terms & Privacy agreement first.";
+        document.getElementById('status').textContent = L("Please tick the Creality Cloud Terms & Privacy agreement first.");
         document.getElementById('status').style.color = "var(--up-err)";
         return;
     }
     document.getElementById('browserLoginBtn').disabled = true;
-    document.getElementById('status').textContent = "Opening Creality's login page in your browser...";
+    document.getElementById('status').textContent = L("Opening Creality's login page in your browser...");
     document.getElementById('status').style.color = "var(--up-warn)";
     orca.postMessage({action: 'browser_login'});
 };
@@ -2477,7 +2937,7 @@ document.getElementById('logoutBtn').onclick = () => {
 
 document.getElementById('syncPrintersBtn').onclick = () => {
     document.getElementById('syncPrintersBtn').disabled = true;
-    document.getElementById('status').textContent = "Querying bound printers from Creality Cloud...";
+    document.getElementById('status').textContent = L("Querying bound printers from Creality Cloud...");
     document.getElementById('status').style.color = "var(--up-warn)";
     orca.postMessage(getPayload('discover_printers'));
 };
@@ -2488,41 +2948,41 @@ document.getElementById('refreshSliceBtn').onclick = () => {
 };
 
 document.getElementById('saveBtn').onclick = () => {
-    document.getElementById('status').textContent = "Saving Configuration...";
+    document.getElementById('status').textContent = L("Saving Configuration...");
     document.getElementById('status').style.color = "var(--up-warn)";
     orca.postMessage(getPayload('save_template'));
 };
 
 document.getElementById('tokenBtn').onclick = () => {
-    document.getElementById('status').textContent = "Verifying Creality Cloud session...";
+    document.getElementById('status').textContent = L("Verifying Creality Cloud session...");
     document.getElementById('status').style.color = "var(--up-warn)";
     orca.postMessage(getPayload('get_token'));
 };
 
 document.getElementById('uploadBtn').onclick = () => {
     if (!document.getElementById('CXY_DEVICE_ID').value) {
-        document.getElementById('status').textContent = "Pick a printer first, or use Save to Cloud.";
+        document.getElementById('status').textContent = L("Pick a printer first, or use Save to Cloud.");
         document.getElementById('status').style.color = "var(--up-err)";
         return;
     }
-    document.getElementById('status').textContent = "Preparing G-code & uploading to Creality Cloud...";
+    document.getElementById('status').textContent = L("Preparing G-code & uploading to Creality Cloud...");
     document.getElementById('status').style.color = "var(--up-warn)";
     orca.postMessage(getPayload('upload'));
 };
 
 document.getElementById('uploadOnlyBtn').onclick = () => {
-    document.getElementById('status').textContent = "Uploading to your Creality Cloud library (no print)...";
+    document.getElementById('status').textContent = L("Uploading to your Creality Cloud library (no print)...");
     document.getElementById('status').style.color = "var(--up-warn)";
     orca.postMessage({...getPayload('upload'), upload_only: true});
 };
 
 document.getElementById('sendOnlyBtn').onclick = () => {
     if (!document.getElementById('CXY_DEVICE_ID').value) {
-        document.getElementById('status').textContent = "Pick a printer first.";
+        document.getElementById('status').textContent = L("Pick a printer first.");
         document.getElementById('status').style.color = "var(--up-err)";
         return;
     }
-    document.getElementById('status').textContent = "Uploading, then sending to the printer without printing...";
+    document.getElementById('status').textContent = L("Uploading, then sending to the printer without printing...");
     document.getElementById('status').style.color = "var(--up-warn)";
     orca.postMessage({...getPayload('upload'), send_only: true});
 };
@@ -2532,7 +2992,7 @@ document.getElementById('sendOnlyBtn').onclick = () => {
 let waitTimer = null, waitStart = 0, waitLabel = "", waitSuffix = "";
 function waitTimerText() {
     const s = Math.max(0, Math.floor((Date.now() - waitStart) / 1000));
-    const note = s >= 30 ? " This can take a few minutes when Creality Cloud is busy." : "";
+    const note = s >= 30 ? L(" This can take a few minutes when Creality Cloud is busy.") : "";
     return `${waitLabel} ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}${waitSuffix}.${note}`;
 }
 function startWaitTimer(label, elapsed, suffix) {
@@ -2550,14 +3010,12 @@ function stopWaitTimer() {
     waitTimer = null;
 }
 
-const CANCEL_TEXT = document.getElementById('cancelUploadBtn').textContent;
-const CANCEL_TITLE = document.getElementById('cancelUploadBtn').title;
 
 // The print has been sent, so it can't be cancelled from here, but the wait for the printer can be stopped.
 function showStopWaiting() {
     const c = document.getElementById('cancelUploadBtn');
-    c.textContent = "✖ Stop waiting";
-    c.title = "Stops the plugin waiting and sending the print again. The print already sent can't be called back from here.";
+    c.textContent = L("✖ Stop waiting");
+    c.title = L("Stops the plugin waiting and sending the print again. The print already sent can't be called back from here.");
     document.getElementById('cancelRow').style.display = '';
 }
 
@@ -2566,8 +3024,8 @@ function setUploading(on) {
     document.getElementById('cancelRow').style.display = on ? '' : 'none';
     const c = document.getElementById('cancelUploadBtn');
     c.disabled = false;
-    c.textContent = CANCEL_TEXT;
-    c.title = CANCEL_TITLE;
+    c.textContent = L("✖ Cancel");
+    c.title = L("Stops before anything is sent to the printer. Once the print has been sent it can't be called back from here.");
     ['uploadBtn', 'sendOnlyBtn', 'uploadOnlyBtn'].forEach(id => {
         const b = document.getElementById(id);
         if (b) b.disabled = on;
@@ -2579,7 +3037,7 @@ document.getElementById('cancelUploadBtn').onclick = () => {
     orca.postMessage({action: 'cancel_upload'});
 };
 
-orca.postMessage({action: 'ready'});
+orca.postMessage({action: 'ready', lang_hint: navigator.language || ""});
 </script></html>"""
 
 
@@ -2833,6 +3291,21 @@ class CrealityCloudUploaderPage(orca.pages.PagesPluginCapabilityBase):
             "headline": f"Signed in as {nick or new_uid}{p_msg}!",
         })
 
+    def _translate_messages(self):
+        """Send every message for the tab through tr_message(). Done on the instance, so it works however
+        OrcaSlicer provides post_message. If that can't be done, the tab simply stays in English."""
+        try:
+            pm = self.post_message
+            if getattr(pm, "_translates", False):
+                return
+
+            def post(msg, _pm=pm):
+                return _pm(tr_message(msg))
+            post._translates = True
+            self.post_message = post
+        except Exception as exc:
+            log(f"[Cloud Uploader] Messages stay in English: {exc}")
+
     def on_message(self, data):
         if not isinstance(data, dict):
             return
@@ -2847,6 +3320,21 @@ class CrealityCloudUploaderPage(orca.pages.PagesPluginCapabilityBase):
             cfg["CXY_DUID"] = str(uuid.uuid4())
             self.save_config(json.dumps(cfg))
         duid = cfg["CXY_DUID"]
+
+        # Language (1.9.0): the Language setting, where Auto goes by Orca's or the system's language.
+        hint = str(data.get("lang_hint") or "")
+        if hint:
+            self._lang_hint = hint
+        _set_ui_lang(resolve_language(cfg.get("LANGUAGE", "auto"), getattr(self, "_lang_hint", "")))
+        self._translate_messages()
+
+        if action == "set_language":
+            setting = str(data.get("language") or "auto")
+            cfg["LANGUAGE"] = setting if setting in LANGUAGES else "auto"
+            self.save_config(json.dumps(cfg))
+            _set_ui_lang(resolve_language(cfg["LANGUAGE"], getattr(self, "_lang_hint", "")))
+            self.post_message({"type": "language", "lang": UI_LANG, "setting": cfg["LANGUAGE"]})
+            return
 
         if action in ("ready", "save_template"):
             uid = data.get("uid", "").strip()
@@ -2909,6 +3397,7 @@ class CrealityCloudUploaderPage(orca.pages.PagesPluginCapabilityBase):
                 "preview_name": preview_name,
                 "plates": plates_for_page(plates),
                 "config": cfg,
+                "lang": UI_LANG,
             })
 
             # If a saved token exists from v1.1.1 without nickname/avatar, verify & fetch profile in background

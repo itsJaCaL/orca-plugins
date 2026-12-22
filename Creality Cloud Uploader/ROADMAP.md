@@ -2,6 +2,10 @@
 
 Live: **1.8.4** (published 2026-12-20 via GitHub release).
 
+## 1.9.0: in the repo, not published
+
+Portuguese (Brazil) for @lenonmoreschi, who offered to correct the wording. English stays in the code; Portuguese is two tables: `PT_BR` in the Python (messages from the plugin, translated on the way to the tab, so the upload code is untouched) and `PT` in the page's script. Language: the setting (Auto / English / Português, saved as `LANGUAGE`); Auto takes OrcaSlicer's language if `orca.host.app_info()` gives one, else the tab's (browser/system) language, else the system locale. `tests/test_language.py` fails if a text on the page has no Portuguese line. Spanish would be one more table.
+
 ## 1.8.5: published 2026-12-20
 
 CFS slot mapping (@lenonmoreschi, Hi with CFS): `filamentId` in `filamentsList` is the G-code tool (T0 = T1A, T1 = T1B), not the slot. `cId` is the slot. Read from Creality Print 7.2's send page (`resources/web/sendToPrinterPage`). Tested against the fake cloud, and needs Lenon to confirm on the Hi.
@@ -53,7 +57,7 @@ Found while testing: Creality Cloud's file check took ~3 minutes on a busy day, 
 | # | Item | Asked by | Effort | Notes |
 |---|---|---|---|---|
 | 4 | ✅ Done in **Creality Cloud Workbench 1.1.0** (2026-12-03). **Browse the printer's own files** and print one that's already on it | @orca_c2c2b45f4c | Large | Needs the printer's file-list and print-local-file commands. We haven't captured those yet: capture Creality Print's printer file page first. Fits the "Workbench for Creality Cloud" idea better than the uploader. |
-| 5 | Translations (Spanish + Portuguese first, English fallback, browser language) | (planned) | Medium | Was the 1.5.0 plan, moved to 1.6.0. |
+| 5 | Translations (Spanish + Portuguese first, English fallback, browser language) | (planned) | Medium | Portuguese done in 1.9.0. Spanish: add a table like `PT_BR`/`PT`. |
 | 6 | ✅ Done in **Creality Cloud Workbench 1.1.0** (Send tab, 2026-12-03). Print farm: send to several printers | (planned), @lenonmoreschi offered to help | Large | Lenon runs a farm (Creality Hi with CFS, Anycubic). |
 
 Items 1–3 need only plugin changes: no new cloud calls.

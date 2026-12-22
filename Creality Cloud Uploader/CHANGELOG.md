@@ -3,6 +3,11 @@
 Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
 Paste the top entry into the Orca Cloud **Changelog** box when you publish.
 
+## 1.9.0 (not published yet)
+
+- **Em português.** The tab, its messages and the plugin's OrcaSlicer pop-ups are now in Portuguese (Brazil) as well as English. The plugin picks the language by itself from OrcaSlicer's or your computer's language. To choose it yourself, use the new language box next to your account name (Auto, English or Português). Technical names like CFS and G-code stay as they are. Thanks @lenonmoreschi, who offered to check the wording.
+- Nothing else changes: uploads, prints and the log work exactly as in 1.8.5, and the log stays in English.
+
 ## 1.8.5 (published 2026-12-20 via GitHub)
 
 - **Fixed: multi-colour (CFS) prints could pull filament from the wrong slot.** With pink in slot 1, red in slot 3 and slot 2 empty, the plugin showed the right slots, but at the colour change the printer went to slot 2 and stopped with "no filament". The plugin sent the slot you picked without saying which filament in the file it was for, so the printer used the slots in order. It now sends both, the same way Creality Print does. Thanks @lenonmoreschi.
