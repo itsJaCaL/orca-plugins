@@ -6,9 +6,9 @@
 # name = "Creality Cloud Workbench"
 # description = "All your Creality Cloud printers in one OrcaSlicer tab: live status, CFS colours, printer files, history, controls, macro buttons and G-code. Unofficial, not affiliated with Creality."
 # author = "JaCaL"
-# version = "1.5.0"
+# version = "1.6.0"
 # ///
-"""Creality Cloud Workbench for OrcaSlicer (v1.5.0).
+"""Creality Cloud Workbench for OrcaSlicer (v1.6.0).
 
 One tab for every printer on your Creality Cloud account: live status, temperatures,
 progress and time left, CFS slot colours, the files stored on each printer, your print
@@ -29,6 +29,7 @@ import http.cookiejar
 import http.server
 import ipaddress
 import json
+import math
 import os
 import platform
 import re
@@ -49,7 +50,7 @@ try:
 except ImportError:
     orca = None
 
-VERSION = "1.5.0"
+VERSION = "1.6.0"
 BASE_URL = "https://www.crealitycloud.com"
 
 DEFAULT_ALLOWED_HOSTS = [
@@ -484,10 +485,12 @@ class StateWatcher:
     Complete, Error or Paused. The first state seen for a printer (e.g. at startup) is only remembered.
     Going offline isn't a change, so Complete -> offline -> Complete stays quiet."""
 
-    def __init__(self, notify=orca_notify):
+    def __init__(self, notify=orca_notify, enabled=lambda: True, extra=lambda dn, label: ""):
         self._lock = threading.Lock()
         self._last = {}  # deviceName -> (label, file name)
         self._notify = notify
+        self._enabled = enabled   # the 🔔 Alerts switch: states are still remembered while it's off
+        self._extra = extra       # more text for a note, e.g. what's next in the printer's queue
 
     def feed(self, printers) -> list:
         notes = []
@@ -506,7 +509,9 @@ class StateWatcher:
                 if label == "Error" and p.get("error"):
                     what += f" {p['error']}"
                 notes.append((level, f"{p.get('name') or 'Printer'}: {what}"
-                                     + (f" ({file_name})" if file_name else "")))
+                                     + (f" ({file_name})" if file_name else "") + (self._extra(dn, label) or "")))
+        if not self._enabled():
+            return []
         for level, text in notes:
             self._notify(level, text)
         return notes
@@ -723,6 +728,31 @@ def history_printer_name(dn: str, model: str, names: dict) -> str:
     return "Raspberry Pi (CrealityBridge)" if model.lower().replace(" ", "") == "raspberrypi" else model
 
 
+def record_gcode_id(r: dict) -> str:
+    """The Creality Cloud file a history record was printed from ("" when it came from the printer's own files)."""
+    gi = r.get("gcodeInfo") if isinstance(r.get("gcodeInfo"), dict) else {}
+    for v in (r.get("gcodeId"), gi.get("id"), gi.get("gcodeId")):
+        if v not in (None, "", 0, "0") and re.fullmatch(r"[A-Za-z0-9_-]{1,64}", str(v)):
+            return str(v)
+    return ""
+
+
+_WEIGHT_KEYS = ("filamentweight", "totalweight", "materialweight", "consumablesweight", "usedweight", "weight")
+
+
+def record_grams(r: dict):
+    """Filament weight in grams if the record has one (not every printer reports it). None = not known."""
+    gi = r.get("gcodeInfo") if isinstance(r.get("gcodeInfo"), dict) else {}
+    for src in (r, gi):
+        for key in _WEIGHT_KEYS:
+            for k, v in src.items():
+                if str(k).lower() == key:
+                    n = _num(v)
+                    if n is not None and 0 < n < 100_000:
+                        return round(n, 2)
+    return None
+
+
 def fetch_history(uid: str, token: str, duid: str, page: int, names: dict) -> dict:
     res = cxy_post_json("/api/cxy/v3/print/record/list",
                         {"page": page, "pageSize": 20, "printState": 0}, uid, token, duid)
@@ -750,6 +780,8 @@ def fetch_history(uid: str, token: str, duid: str, page: int, names: dict) -> di
             "printer": history_printer_name(dn, str(printer.get("name") or ""), names),
             "model": str(printer.get("name") or ""),
             "dn": dn,
+            "gcodeId": record_gcode_id(r),
+            "grams": record_grams(r),
         })
     total = _int(result.get("count") or result.get("totalCount") or result.get("total"), 0)
     return {"items": items, "page": page, "total": total, "more": len(items) >= 20}
@@ -816,7 +848,7 @@ def fetch_stats(uid: str, token: str, duid: str, names: dict, now: float | None 
         complete = False
     oldest = min((_secs(h.get("start")) for h in items if _secs(h.get("start"))), default=0)
     return {"windows": history_stats(items, now), "read": len(items), "complete": complete,
-            "oldest": oldest, "at": int(now)}
+            "oldest": oldest, "at": int(now), "_items": items}   # _items stays in Python (filament use)
 
 
 # ------------------------------------------------------------------
@@ -1049,22 +1081,26 @@ def find_session_gcodes() -> list[str]:
     return []
 
 
+def parse_settings_text(tail: str) -> dict:
+    """"; key = value" lines (Orca writes its settings at the end of the G-code). The first one of a key wins."""
+    out = {}
+    for line in tail.splitlines():
+        line = line.strip()
+        if line.startswith(";") and "=" in line:
+            k, v = line.lstrip(";").split("=", 1)
+            out.setdefault(k.strip(), v.strip())
+    return out
+
+
 def gcode_settings(path: str) -> dict:
     """key = value lines from the end of the G-code (Orca writes its settings there)."""
-    out = {}
     try:
         size = os.path.getsize(path)
         with open(path, "r", encoding="utf-8", errors="ignore") as f:
             f.seek(max(0, size - 400_000))
-            tail = f.read()
-        for line in tail.splitlines():
-            line = line.strip()
-            if line.startswith(";") and "=" in line:
-                k, v = line.lstrip(";").split("=", 1)
-                out.setdefault(k.strip(), v.strip())
+            return parse_settings_text(f.read())
     except OSError:
-        pass
-    return out
+        return {}
 
 
 _OBJ_LINE = re.compile(r"^; printing object (.+?) id:\d+ copy \d+\s*$", re.M)
@@ -1396,6 +1432,16 @@ def send_print(payload: dict, uid: str, token: str, duid: str) -> bool:
         return False
 
 
+def print_payload(file_name: str, dn: str, gcode_id: str, link: str, mapping: list[dict]) -> dict:
+    """What addSingleTask gets: the same for Send, the queue and Print again."""
+    payload = {"taskName": file_name, "deviceName": dn, "printCount": 1, "gcodeId": gcode_id,
+               "modelName": file_name, "gcodeFilePath": link}
+    if mapping:
+        payload["filamentsList"] = [{k: v for k, v in m.items() if not k.startswith("_")} for m in mapping]
+        payload["enableCfs"] = 1
+    return payload
+
+
 def watch_starts(uid: str, token: str, duid: str, sent: dict, file_name: str, cancel, on_wait, on_start) -> dict:
     """Watch the printers we sent to. sent: deviceName -> (state, file name) just before its print was sent.
     Returns the ones that weren't seen starting: deviceName -> last state read (None = can't tell)."""
@@ -1696,6 +1742,497 @@ def snapshot_data_url(e: dict, getter=lan_get) -> str:
         raise RuntimeError("The camera didn't send a picture.")
     mime = "image/png" if data[:8] == b"\x89PNG\r\n\x1a\n" else "image/jpeg"
     return f"data:{mime};base64," + base64.b64encode(data).decode("ascii")
+
+
+# ------------------------------------------------------------------
+# Print queue: files lined up per printer. Nothing starts by itself: the next one starts only when you press
+# "Bed is clear: start next". Saved in the plugin's storage, so it survives an Orca restart.
+# ------------------------------------------------------------------
+
+QUEUE_FILE = "queue.json"
+QUEUE_MAX = 50              # per printer
+_FOLDER_OK = re.compile(r"/[A-Za-z0-9_./-]{0,200}")
+
+
+def _clean_name(v) -> str:
+    name = str(v or "").strip()[:255]
+    return "" if not name or any(ord(c) < 32 for c in name) or "/" in name or "\\" in name else name
+
+
+def clean_filaments(raw) -> list[dict]:
+    out = []
+    for f in (raw if isinstance(raw, list) else [])[:16]:
+        if not isinstance(f, dict):
+            continue
+        col = str(f.get("color") or "")
+        out.append({"index": max(0, min(63, _int(f.get("index"), 0))), "type": str(f.get("type") or "")[:20],
+                    "color": col.upper() if re.fullmatch(r"#[0-9A-Fa-f]{6}", col) else "#FFFFFF"})
+    return out
+
+
+def clean_usage(raw) -> dict:
+    """Filament the file uses, as the slicer worked it out: grams, names, types and price per kg per filament."""
+    if not isinstance(raw, dict):
+        return {}
+    nums = lambda k: [round(max(0.0, _num(x, 0.0)), 3) for x in (raw.get(k) if isinstance(raw.get(k), list) else [])[:16]]
+    strs = lambda k: [str(x)[:80] for x in (raw.get(k) if isinstance(raw.get(k), list) else [])[:16]]
+    out = {"grams": nums("grams"), "mm": nums("mm"), "names": strs("names"), "types": strs("types"), "costs": nums("costs")}
+    return out if any(out["grams"]) else {}
+
+
+def clean_queue_item(e) -> dict | None:
+    if not isinstance(e, dict):
+        return None
+    kind, name = str(e.get("kind") or ""), _clean_name(e.get("name"))
+    if not name:
+        return None
+    item = {"id": str(e.get("id") or "")[:16] or uuid.uuid4().hex[:10], "kind": kind, "name": name,
+            "added": _int(e.get("added"), 0) or int(time.time())}
+    if kind == "printer_file":
+        folder = str(e.get("folder") or "").strip()
+        if not _FOLDER_OK.fullmatch(folder) or ".." in folder or ".." in name or not re.search(r"\.(gcode|3mf)$", name, re.I):
+            return None
+        item["folder"] = folder
+    elif kind == "cloud":
+        gid = str(e.get("gcodeId") or "")
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", gid):
+            return None
+        item["gcodeId"] = gid
+        fils = clean_filaments(e.get("filaments"))
+        if fils:
+            item["filaments"] = fils
+        use = clean_usage(e.get("usage"))
+        if use:
+            item["usage"] = use
+    else:
+        return None
+    return item
+
+
+def clean_queue(raw) -> dict:
+    """deviceName -> [items], re-checked so a bad file can't make the plugin print something odd."""
+    out = {}
+    for dn, items in (raw.items() if isinstance(raw, dict) else []):
+        if not isinstance(dn, str) or not 0 < len(dn) <= 64 or not isinstance(items, list):
+            continue
+        clean, seen = [], set()
+        for e in items[:QUEUE_MAX]:
+            e = clean_queue_item(e)
+            if e and e["id"] not in seen:
+                seen.add(e["id"])
+                clean.append(e)
+        if clean:
+            out[dn] = clean
+    return out
+
+
+def queue_add(q: dict, dn: str, item: dict) -> dict:
+    """Add to the end of a printer's queue. Raises ValueError when the item isn't valid or the queue is full."""
+    q = clean_queue(q)
+    e = clean_queue_item({**item, "id": uuid.uuid4().hex[:10], "added": int(time.time())})
+    if not e or not isinstance(dn, str) or not 0 < len(dn) <= 64:
+        raise ValueError("That can't go in the queue.")
+    if len(q.get(dn, [])) >= QUEUE_MAX:
+        raise ValueError(f"The queue is full ({QUEUE_MAX} prints).")
+    q.setdefault(dn, []).append(e)
+    return q
+
+
+def queue_move(q: dict, dn: str, item_id: str, delta: int) -> dict:
+    q = clean_queue(q)
+    items = q.get(dn, [])
+    i = next((i for i, e in enumerate(items) if e["id"] == item_id), None)
+    if i is not None:
+        j = max(0, min(len(items) - 1, i + (1 if delta > 0 else -1)))
+        items.insert(j, items.pop(i))
+    return q
+
+
+def queue_remove(q: dict, dn: str, item_id: str) -> dict:
+    q = clean_queue(q)
+    if dn in q:
+        q[dn] = [e for e in q[dn] if e["id"] != item_id]
+        if not q[dn]:
+            del q[dn]
+    return q
+
+
+def queue_find(q: dict, dn: str, item_id: str) -> dict | None:
+    return next((e for e in clean_queue(q).get(dn, []) if e["id"] == item_id), None)
+
+
+READY_STATES = (0, 2, 4)    # idle, complete, cancelled: the printer can take a new print
+
+
+# ------------------------------------------------------------------
+# Printing a file that's already in your Creality Cloud files (queue and Print again).
+# ------------------------------------------------------------------
+
+CLOUD_FILE_MAX = 200_000_000        # bigger than any sliced plate; stops a runaway download
+_FILE_HOSTS = tuple(urllib.parse.urlsplit(h).hostname for h in DEFAULT_ALLOWED_HOSTS)
+
+
+def cloud_file_link(uid: str, token: str, duid: str, gcode_id: str) -> str:
+    res = cxy_post_json("/api/cxy/v2/gcodev2/detail", {"id": gcode_id}, uid, token, duid)
+    link = str((res.get("result") or {}).get("downloadLink") or "")
+    if not link.startswith("https://"):
+        raise RuntimeError("Creality Cloud doesn't have this file any more (it may have been deleted from your "
+                           "cloud files), so it can't be printed again.")
+    return link
+
+
+def gcode_tail_text(stream, limit: int = CLOUD_FILE_MAX, keep: int = 400_000) -> str:
+    """The last `keep` bytes of a G-code file (plain or gzipped, as Creality Cloud stores uploads), read in pieces."""
+    import zlib
+    first = stream.read(65536)
+    gz = first[:2] == b"\x1f\x8b"
+    dec = zlib.decompressobj(16 + zlib.MAX_WBITS) if gz else None
+    tail, total, chunk = b"", 0, first
+    while chunk:
+        total += len(chunk)
+        if total > limit:
+            raise RuntimeError("The file is too big to read.")
+        tail = (tail + (dec.decompress(chunk, keep) if gz else chunk))[-keep:]
+        if gz:
+            while dec.unconsumed_tail:     # keep memory small however well it compresses
+                tail = (tail + dec.decompress(dec.unconsumed_tail, keep))[-keep:]
+        chunk = stream.read(65536)
+    return tail.decode("utf-8", "ignore")
+
+
+def cloud_file_settings(link: str, opener=None) -> dict:
+    """Read a cloud file's settings (filament colours and types for the CFS). Only Creality's own file hosts."""
+    u = urllib.parse.urlsplit(link)
+    if u.scheme != "https" or u.hostname not in _FILE_HOSTS:
+        raise RuntimeError("The file's link isn't on Creality Cloud.")
+    opener = opener or urllib.request.build_opener()
+    with opener.open(urllib.request.Request(link, headers={"User-Agent": "Mozilla/5.0"}), timeout=30) as r:
+        return parse_settings_text(gcode_tail_text(r))
+
+
+# ------------------------------------------------------------------
+# Filament used and what it cost.
+# ------------------------------------------------------------------
+
+PRINTS_LOG_FILE = "prints_log.json"     # prints started from Workbench: what the slicer said they use
+PRINTS_LOG_MAX = 1000
+FILAMENT_MONTHS = 6
+LAN_JOBS_MAX = 400
+DENSITY = {"PLA": 1.24, "PETG": 1.27, "ABS": 1.04, "ASA": 1.07, "TPU": 1.21, "PC": 1.20, "PA": 1.14, "NYLON": 1.14}
+
+
+def _split_list(v) -> list[str]:
+    """Orca's list settings: "a;b" or "a,b", each maybe in quotes."""
+    v = str(v or "").strip()
+    if not v:
+        return []
+    parts = re.findall(r'"((?:[^"\\]|\\.)*)"', v) if v.startswith('"') else re.split(r"\s*[;,]\s*", v)
+    return [p.strip() for p in parts]
+
+
+def _nums(v) -> list[float]:
+    return [float(x) for x in re.findall(r"-?[0-9]+(?:\.[0-9]+)?", str(v or ""))]
+
+
+def plate_usage(cfg: dict) -> dict:
+    """What the slicer says a plate uses, per filament: grams, mm, preset names, types and price per kg."""
+    grams, mm = _nums(cfg.get("filament used [g]")), _nums(cfg.get("filament used [mm]"))
+    if not grams and cfg.get("total filament used [g]"):
+        grams = _nums(cfg.get("total filament used [g]"))[:1]
+    names = _split_list(cfg.get("filament_settings_id"))
+    types, costs = _split_list(cfg.get("filament_type")), _nums(cfg.get("filament_cost"))
+    keep = [i for i, g in enumerate(grams) if g > 0]
+    pick = lambda xs, i, d: xs[i] if i < len(xs) else d
+    return clean_usage({"grams": [grams[i] for i in keep], "mm": [pick(mm, i, 0.0) for i in keep],
+                        "names": [pick(names, i, "") for i in keep], "types": [pick(types, i, "") for i in keep],
+                        "costs": [pick(costs, i, 0.0) for i in keep]})
+
+
+def log_print(dn: str, printer: str, name: str, usage: dict, at: float | None = None) -> None:
+    """Remember a print Workbench started, with what its file uses (for 📊 Stats)."""
+    usage = clean_usage(usage)
+    if not usage:
+        return
+    log_ = read_store(PRINTS_LOG_FILE, [])
+    log_.append({"dn": dn, "printer": printer, "name": name, "start": int(at or time.time()), **usage})
+    write_store(PRINTS_LOG_FILE, log_[-PRINTS_LOG_MAX:])
+
+
+def lan_jobs(e: dict, since: float, getter=lan_get) -> list[dict]:
+    """Moonraker's print history (newest first) back to `since`: the filament really used, cancelled prints too."""
+    moon, jobs, start = e.get("moonraker"), [], 0
+    if not moon:
+        return []
+    while len(jobs) < LAN_JOBS_MAX:
+        r = lan_json(f"{moon}/server/history/list?limit=100&start={start}&since={int(since)}&order=desc", getter)
+        got = [j for j in r.get("jobs") or [] if isinstance(j, dict)]
+        jobs += got
+        if len(got) < 100:
+            break
+        start += 100
+    return jobs[:LAN_JOBS_MAX]
+
+
+def lan_job_usage(job: dict) -> dict | None:
+    """One Moonraker job -> grams per filament. Uses the file's own weight when the slicer wrote one; otherwise
+    works it out from the length (1.75 mm filament and the material's usual density) and says it's an estimate."""
+    used = max(0.0, _num(job.get("filament_used"), 0.0))
+    if used <= 0:
+        return None
+    md = job.get("metadata") if isinstance(job.get("metadata"), dict) else {}
+    names, types = _split_list(md.get("filament_name")), _split_list(md.get("filament_type"))
+    total_mm, total_g = _num(md.get("filament_total"), 0.0), _num(md.get("filament_weight_total"), 0.0)
+    weights = [w for w in (md.get("filament_weights") or []) if isinstance(w, (int, float))] \
+        if isinstance(md.get("filament_weights"), list) else []
+    est = not (total_mm and total_g)
+    if not est:
+        grams = min(total_g * used / total_mm, total_g * 1.05)
+    else:
+        dens = DENSITY.get((types[0] if types else "PLA").upper(), 1.24)
+        grams = used * math.pi * (1.75 / 2) ** 2 / 1000 * dens
+    split = [w / sum(weights) for w in weights] if len(weights) > 1 and sum(weights) > 0 else [1.0]
+    pick = lambda xs, i: xs[i] if i < len(xs) else (xs[0] if len(xs) == 1 and len(split) == 1 else "")
+    status = str(job.get("status") or "")
+    return {"name": os.path.basename(str(job.get("filename") or "Print")), "start": _int(job.get("start_time"), 0),
+            "grams": [round(grams * f, 2) for f in split], "names": [pick(names, i) for i in range(len(split))],
+            "types": [pick(types, i) for i in range(len(split))], "costs": [], "mm": round(used, 1),
+            "est": est, "status": {"completed": "Done", "cancelled": "Cancelled", "in_progress": "Printing"}.get(
+                status, "Failed" if status else "")}
+
+
+def collect_usage(printers: list[dict], lan: dict, cloud_items: list[dict], logged: list[dict], since: float,
+                  getter=lan_get) -> tuple[list[dict], list[str]]:
+    """Filament use per print, from the best source each printer has:
+    1. Klipper on your network (Moonraker history): what was really used, cancelled and failed prints too.
+    2. Creality Cloud's history, when a record carries a weight.
+    3. Prints Workbench started: what the slicer said the file uses.
+    Returns (records, notes about printers that couldn't be read)."""
+    names = {p["deviceName"]: p["name"] for p in printers}
+    out, notes, klipper = [], [], set()
+    for dn, e in lan.items():
+        if dn not in names or not e.get("moonraker"):
+            continue
+        try:
+            for j in lan_jobs(e, since, getter):
+                u = lan_job_usage(j)
+                if u and u["start"] >= since:
+                    out.append({**u, "dn": dn, "printer": names[dn], "source": "klipper"})
+            klipper.add(dn)
+        except Exception as exc:
+            notes.append(f"{names[dn]}: couldn't read Klipper's history ({str(exc)[:80]}).")
+    cloud = []
+    for h in cloud_items:
+        if h.get("grams") and h.get("dn") not in klipper and _secs(h.get("start")) >= since:
+            cloud.append({"dn": h.get("dn") or "", "printer": h.get("printer") or h.get("model") or "Printer",
+                          "name": h.get("name") or "Print", "start": _secs(h.get("start")), "grams": [h["grams"]],
+                          "names": [""], "types": [""], "costs": [], "mm": 0.0, "est": False,
+                          "status": h.get("label") or "", "source": "cloud"})
+    out += cloud
+    for r in logged:
+        dn, start = str(r.get("dn") or ""), _int(r.get("start"), 0)
+        if dn in klipper or start < since:
+            continue
+        if any(c["dn"] == dn and abs(c["start"] - start) < 1800 for c in cloud):
+            continue    # the cloud already has this one
+        u = clean_usage(r)
+        if u:
+            out.append({"dn": dn, "printer": names.get(dn) or str(r.get("printer") or "Printer"),
+                        "name": str(r.get("name") or "Print"), "start": start, "grams": u["grams"],
+                        "names": u["names"], "types": u["types"], "costs": u["costs"], "mm": round(sum(u["mm"]), 1),
+                        "est": False, "status": "", "source": "workbench"})
+    out.sort(key=lambda r: -r["start"])
+    return out, notes
+
+
+def first_number(v):
+    n = _nums(v[0] if isinstance(v, (list, tuple)) and v else v)
+    return n[0] if n else None
+
+
+def filament_summary(usage: list[dict], price_for, now: float, months: int = FILAMENT_MONTHS) -> dict:
+    """Grams, metres and cost per 7/30/90-day window, per printer and per month, plus the newest prints.
+    price_for(name, type, file_price) -> price per kg, or None when nobody said."""
+    def cost_of(r):
+        total, unpriced = 0.0, 0.0
+        for i, g in enumerate(r["grams"]):
+            name = r["names"][i] if i < len(r["names"]) else ""
+            typ = r["types"][i] if i < len(r["types"]) else ""
+            fp = r["costs"][i] if i < len(r.get("costs") or []) else 0.0
+            price = price_for(name, typ, fp or None)
+            if price is None:
+                unpriced += g
+            else:
+                total += g / 1000 * price
+        return total, unpriced
+
+    rows = []
+    for r in usage:
+        c, un = cost_of(r)
+        rows.append({**r, "g": round(sum(r["grams"]), 2), "m": round(r.get("mm", 0.0) / 1000, 2),
+                     "cost": round(c, 2), "unpriced": round(un, 2)})
+    wins = {}
+    for days in STATS_WINDOWS:
+        since = now - days * 86400
+        sel = [r for r in rows if r["start"] >= since]
+        per = {}
+        for r in sel:
+            p = per.setdefault(r["printer"], {"printer": r["printer"], "prints": 0, "g": 0.0, "m": 0.0, "cost": 0.0})
+            p["prints"] += 1
+            p["g"] += r["g"]
+            p["m"] += r["m"]
+            p["cost"] += r["cost"]
+        wins[str(days)] = {"prints": len(sel), "g": round(sum(r["g"] for r in sel), 1),
+                           "m": round(sum(r["m"] for r in sel), 1), "cost": round(sum(r["cost"] for r in sel), 2),
+                           "unpriced": round(sum(r["unpriced"] for r in sel), 1),
+                           "est": sum(1 for r in sel if r.get("est")),
+                           "printers": sorted(({**p, "g": round(p["g"], 1), "m": round(p["m"], 1),
+                                                "cost": round(p["cost"], 2)} for p in per.values()),
+                                              key=lambda p: (-p["g"], p["printer"].lower()))}
+    lt = time.localtime(now)
+    keys = []
+    y, mth = lt.tm_year, lt.tm_mon
+    for _ in range(months):
+        keys.append(f"{y}-{mth:02d}")
+        y, mth = (y - 1, 12) if mth == 1 else (y, mth - 1)
+    month = {k: {"month": k, "prints": 0, "g": 0.0, "cost": 0.0} for k in keys}
+    for r in rows:
+        k = time.strftime("%Y-%m", time.localtime(r["start"]))
+        if k in month:
+            month[k]["prints"] += 1
+            month[k]["g"] += r["g"]
+            month[k]["cost"] += r["cost"]
+    fil = {}
+    for r in rows:
+        if r["start"] < now - 90 * 86400:
+            continue
+        for i, g in enumerate(r["grams"]):
+            name = r["names"][i] if i < len(r["names"]) else ""
+            typ = r["types"][i] if i < len(r["types"]) else ""
+            key = name or (f"type:{typ}" if typ else "")
+            if not key:
+                continue
+            f = fil.setdefault(key, {"key": key, "name": name, "type": typ, "g": 0.0,
+                                     "filePrice": (r.get("costs") or [0])[i] if i < len(r.get("costs") or []) else 0})
+            f["g"] += g
+    return {"windows": wins,
+            "months": [{**m, "g": round(m["g"], 1), "cost": round(m["cost"], 2)} for m in month.values()],
+            "recent": [{k: r[k] for k in ("name", "printer", "start", "g", "m", "cost", "unpriced", "status", "est",
+                                           "source")} for r in rows[:30]],
+            "filaments": sorted(({**f, "g": round(f["g"], 1)} for f in fil.values()), key=lambda f: -f["g"]),
+            "at": int(now)}
+
+
+def make_price_for(overrides: dict, orca_prices: dict):
+    """Price per kg: your own price for that filament, then its Orca preset, then the price in the file,
+    then your price for that material type."""
+    def price_for(name, typ, file_price):
+        for v in (overrides.get(name) if name else None, orca_prices.get(name) if name else None, file_price,
+                  overrides.get("type:" + typ.upper()) if typ else None):
+            n = _num(v)
+            if n is not None and n > 0:
+                return n
+        return None
+    return price_for
+
+
+def clean_prices(raw) -> dict:
+    out = {}
+    for k, v in (raw.items() if isinstance(raw, dict) else []):
+        n = _num(v)
+        if isinstance(k, str) and 0 < len(k) <= 80 and n is not None and 0 < n < 100_000:
+            out[k] = round(n, 2)
+    return dict(list(out.items())[:300])
+
+
+# ------------------------------------------------------------------
+# Time-lapses: Klipper's moonraker-timelapse files on your network, and Creality Cloud's list.
+# ------------------------------------------------------------------
+
+VIDEO_EXT = (".mp4", ".webm", ".mkv", ".mov", ".avi")
+COVER_MAX_BYTES = 1_500_000
+
+
+def lan_timelapses(e: dict, getter=lan_get) -> list[dict]:
+    moon = e.get("moonraker")
+    if not moon:
+        return []
+    files = lan_json(f"{moon}/server/files/list?root=timelapse", getter)
+    files = files if isinstance(files, list) else []
+    by = {str(f.get("path") or f.get("filename") or ""): f for f in files if isinstance(f, dict)}
+    out = []
+    for path, f in by.items():
+        if not path.lower().endswith(VIDEO_EXT) or ".." in path:
+            continue
+        stem = os.path.splitext(path)[0]
+        cover = next((stem + x for x in (".jpg", ".png") if stem + x in by), "")
+        out.append({"name": os.path.basename(path), "path": path, "size": _int(f.get("size"), 0),
+                    "time": _int(f.get("modified"), 0), "cover": cover,
+                    "url": f"{moon}/server/files/timelapse/" + urllib.parse.quote(path)})
+    return sorted(out, key=lambda t: -t["time"])
+
+
+def lan_cover(e: dict, path: str, getter=lan_get) -> str:
+    if not e.get("moonraker") or ".." in path or not path.lower().endswith((".jpg", ".png")):
+        raise ValueError("Not a time-lapse picture.")
+    ctype, data = getter(f"{e['moonraker']}/server/files/timelapse/" + urllib.parse.quote(path), COVER_MAX_BYTES)
+    if not _is_image(ctype, data):
+        raise RuntimeError("Not a picture.")
+    mime = "image/png" if data[:8] == b"\x89PNG\r\n\x1a\n" else "image/jpeg"
+    return f"data:{mime};base64," + base64.b64encode(data).decode("ascii")
+
+
+def _first(d: dict, keys) -> str:
+    for k in keys:
+        if d.get(k) not in (None, ""):
+            return str(d[k])
+    return ""
+
+
+def parse_cloud_videos(res: dict) -> list[dict]:
+    """Creality Cloud's time-lapse list. The reply's field names aren't confirmed yet, so look for likely ones."""
+    r = res.get("result") if isinstance(res, dict) else None
+    lst = r if isinstance(r, list) else next((r.get(k) for k in ("list", "videoList", "records", "rows", "data")
+                                              if isinstance(r, dict) and isinstance(r.get(k), list)), [])
+    out = []
+    for v in lst or []:
+        if not isinstance(v, dict):
+            continue
+        url = _first(v, ("videoUrl", "url", "fileUrl", "videoPath", "playUrl", "downloadUrl"))
+        if not url.startswith("https://"):
+            continue
+        cover = _first(v, ("coverUrl", "cover", "thumbnail", "thumbnailUrl", "imgUrl", "picUrl", "imageUrl"))
+        out.append({"name": _first(v, ("name", "fileName", "videoName", "title")) or os.path.basename(
+                        urllib.parse.urlsplit(url).path) or "Time-lapse",
+                    "time": _secs(_first(v, ("createTime", "ctime", "startTime", "recordTime", "time", "updateTime"))),
+                    "size": _int(_first(v, ("size", "fileSize")), 0), "url": url,
+                    "cover": cover if cover.startswith("https://") else ""})
+    return sorted(out, key=lambda t: -t["time"])
+
+
+def cloud_timelapses(uid: str, token: str, duid: str, dn: str) -> list[dict]:
+    """Not confirmed against a real reply yet: tries the likely request shapes, read-only, and logs the first reply
+    (without account details) so the format can be checked."""
+    last = None
+    for body in ({"deviceName": dn, "page": 1, "pageSize": 50}, {"dn": dn, "page": 1, "pageSize": 50}):
+        try:
+            res = cxy_post_json("/api/cxy/v2/device/localRecordVideoList", body, uid, token, duid)
+        except Exception as exc:
+            last = exc
+            continue
+        log(f"[Workbench] Time-lapse list reply ({list(body)[0]}): {_cloud_reply_for_log(res)[:1500]}")
+        return parse_cloud_videos(res)
+    raise RuntimeError(str(last)[:200] if last else "no reply")
+
+
+def video_url_ok(url: str, lan: dict) -> bool:
+    """Only open time-lapses: Klipper's timelapse folder on a printer you set up, or Creality's own file hosts."""
+    url = str(url or "")
+    if any(e.get("moonraker") and url.startswith(e["moonraker"] + "/server/files/timelapse/") and ".." not in url
+           for e in lan.values()):
+        return True
+    u = urllib.parse.urlsplit(url)
+    host = (u.hostname or "").lower()
+    return u.scheme == "https" and host.endswith((".creality.com", ".crealitycloud.com", ".aliyuncs.com"))
 
 
 CLOUD_WEB_WORKBENCH = "https://www.crealitycloud.com/flowslicer/device"
@@ -2094,6 +2631,32 @@ button{font:inherit;}
   ::-webkit-scrollbar-thumb{background:CanvasText}
 }
 /* ==== 3D RoyaL Lab theme: end ==== */
+/* 1.6.0: queue, Print again, time-lapses, filament, toast */
+.qline{margin-top:8px;padding:8px 10px;border:1px dashed var(--border);border-radius:10px;display:flex;flex-direction:column;gap:6px;}
+.qhead{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.qhead b{color:var(--fg);}
+.cb.qgo{background:color-mix(in srgb,var(--wb-ok) 20%,transparent);border-color:var(--ok);color:var(--wb-ok-text);}
+.qjob.ok{color:var(--wb-ok-text);} .qjob.bad{color:var(--wb-bad-text);}
+.files.qtbl td:nth-child(2){text-align:left;color:var(--fg);white-space:normal;}
+.qtbl td.qn{width:1%;color:var(--muted);text-align:right;}
+.qtbl td.qb{white-space:nowrap;text-align:right;width:1%;}
+.qtbl td.qb .cb{padding:3px 8px;}
+.files td .cb+.cb{margin-left:4px;}
+.hact{display:flex;gap:6px;align-items:center;margin-left:8px;}
+.again{background:var(--card);border:1px solid var(--accent);border-top:0;border-radius:0 0 10px 10px;margin:-8px 0 8px;padding:10px 12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:12.5px;}
+.again select{max-width:260px;}
+.tlgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px;}
+.tl{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:5px;min-width:0;}
+.tlimg{aspect-ratio:16/9;background:var(--rl-well);border-radius:7px;overflow:hidden;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:22px;}
+.tlimg img{width:100%;height:100%;object-fit:cover;}
+.tln{font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.tlplayer{background:var(--rl-well);border:1px solid var(--border);border-radius:10px;padding:8px;margin-bottom:12px;}
+.tlplayer video{width:100%;max-height:56vh;border-radius:7px;background:#000;display:block;margin-bottom:6px;}
+.sech{margin:22px 0 10px;font-size:15px;}
+.pin{width:78px;}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(20px);opacity:0;pointer-events:none;transition:.25s;background:var(--card);border:1px solid var(--accent);border-radius:10px;padding:10px 16px;font-size:13px;max-width:80vw;z-index:99;box-shadow:0 8px 30px rgba(0,0,0,.4);}
+.toast.show{opacity:1;transform:translateX(-50%);}
+.toast.bad{border-color:var(--danger);}
 </style>
 </head>
 <body>
@@ -2102,7 +2665,7 @@ button{font:inherit;}
     <div class="brand"><span class="brand-dot"></span>Creality Cloud Workbench</div><span class="unoff" title="Made by JaCaL. Not made by, or affiliated with, Creality.">Unofficial</span><span class="small" id="ver"></span>
     <div class="tabs">
       <button class="pill active" data-tab="printers">🖨 Printers</button>
-      <button class="pill" data-tab="send">📤 Send</button>
+      <button class="pill" data-tab="send" title="Send one sliced plate to one printer or several at once, or add it to their queues">📤 Send to printers</button>
       <button class="pill" data-tab="history">🕘 History</button>
       <button class="pill" data-tab="stats">📊 Stats</button>
     </div>
@@ -2126,8 +2689,8 @@ button{font:inherit;}
         <div class="small" style="margin-top:8px">Slice in OrcaSlicer first. Workbench sends the G-code Orca made. If you use post-processing plugins, send with Cloud Uploader instead.</div>
       </div>
       <div class="panel">
-        <h4>2 · Printers</h4>
-        <div class="sendbar" style="margin-bottom:6px"><button class="cb" id="farmAll">Tick every ready match</button><button class="cb" id="farmNone">Clear</button><span class="small">Only online, ready printers can be ticked. "Tick every ready match" picks the ones whose model matches the plate.</span></div>
+        <h4>2 · Printers <span style="text-transform:none;letter-spacing:0;font-weight:400">· tick one or several: it's uploaded once and sent to all of them</span></h4>
+        <div class="sendbar" style="margin-bottom:6px"><select id="farmMode" style="width:auto" title="Print straight away, or line it up in each printer's queue"><option value="now">Print now</option><option value="queue">Add to each printer's queue</option></select><button class="cb" id="farmAll">Tick every ready match</button><button class="cb" id="farmNone">Clear</button><span class="small" id="farmHelp">Only online, ready printers can be ticked. "Tick every ready match" picks the ones whose model matches the plate.</span></div>
         <div id="farmList"></div>
       </div>
       <div class="panel">
@@ -2149,6 +2712,7 @@ button{font:inherit;}
       <div class="error-line" id="statsError" style="display:none"></div>
       <div class="summary" id="statsWin"></div>
       <div id="statsBody"><div class="small">Loading…</div></div>
+      <div id="filBody"></div>
     </div>
     <div class="foot">Controls go to the printer through Creality Cloud, the same way Creality's app sends them. Unofficial, not affiliated with Creality.</div>
   </div>
@@ -2168,9 +2732,13 @@ button{font:inherit;}
         <div class="dpane" data-pane="files" id="dRest"></div>
         <div class="dpane" data-pane="macro" id="dMacro"></div>
         <div class="dpane" data-pane="lan" id="dLan"></div>
+        <div class="dpane" data-pane="queue" id="dQueue"></div>
+        <div class="dpane" data-pane="tl" id="dTl"><div id="tlPlayer"></div><div id="tlList"></div></div>
       </div></div></div>
   </div>
 </div>
+
+<div class="toast" id="toast"></div>
 
 <div class="backdrop" id="loginBackdrop">
   <div class="modal narrow">
@@ -2204,7 +2772,9 @@ const S = {signedIn:false, tab:"printers", printers:[], filter:"All", hist:[], h
   plates:[], plateIdx:0, farmSel:{}, farmBusy:false, farmArmed:false, nameEdited:false,
   lan:{}, lanInfo:{}, lanMsg:{}, meshPick:{}, cam:null, objects:{}, objMsg:{}, filesMsg:{}, burstUntil:0, tuneSig:"",
   stats:null, statsWin:"30", statsBusy:false, hPrinter:"", hResult:"",
-  dTab:"ctl", bigCam:false, cc:{}, ccT:0, cardCams:true, filesMore:{}, filesNext:{}, fFind:{}};
+  dTab:"ctl", bigCam:false, cc:{}, ccT:0, cardCams:true, filesMore:{}, filesNext:{}, fFind:{},
+  queue:{}, job:{}, alerts:false, tl:{}, tlCover:{}, tlAsked:{}, tlPlay:null, fil:null, filBusy:false,
+  againIdx:null, histRows:[], farmMode:"now", toastT:0};
 try{ S.cardCams=localStorage.getItem("wbCardCams")!=="0"; }catch(e){}
 // Refresh: quick right after a command, every 3 s while something prints, slower when all are idle or offline.
 const POLL = {burst:1500, printing:3000, idle:7000, offline:20000};
@@ -2257,6 +2827,7 @@ function card(p){
     ${p.online?`<div class="temps"><span>Nozzle <b>${temp(p.nozzle,p.nozzleTarget)}</b></span><span>Bed <b>${temp(p.bed,p.bedTarget)}</b></span>${p.chamber!=null?`<span>Chamber <b>${temp(p.chamber,p.chamberTarget)}</b></span>`:""}</div>`:""}
     ${job}${err}${swatches(p)}
     ${p.files.length?`<div class="small">${p.files.length} file${p.files.length>1?"s":""} on the printer</div>`:""}
+    ${queueLine(p)}
     ${S.control&&p.online?ctlBlock(p):""}
   </div>`;
 }
@@ -2356,7 +2927,7 @@ function sendCtl(dn,tb,cmd){ S.msg[dn]="Sending…"; S.msgOk[dn]=null; rerender(
 const PCT=["fan","speed","flow","casefan","auxfan"];
 function arm(key){ S.confirm[key]=true; rerender(); setTimeout(()=>{ if(S.confirm[key]){ delete S.confirm[key]; rerender(); } },5000); }
 function onCtl(e){
-  const b=e.target.closest(".cb"); if(!b||b.disabled) return;
+  const b=e.target.closest(".cb"); if(!b||b.disabled||b.dataset.q) return;
   const box=b.closest(".ctl"); if(!box) return;
   e.stopPropagation();
   const dn=box.dataset.dn, tb=box.dataset.tb, k=b.dataset.k;
@@ -2401,6 +2972,76 @@ function onCtl(e){
   else cmd={kind:k};
   sendCtl(dn,tb,cmd);
 }
+
+// ---- Print queue: the next print starts only when you say the bed is clear ----
+function qOf(dn){ return S.queue[dn]||[]; }
+function shortName(n){ n=String(n||""); return n.length>28?n.slice(0,26)+"…":n; }
+function jobLine(dn){ const j=S.job[dn]; return j?`<div class="small qjob ${j.ok===false?"bad":j.ok?"ok":""}">${esc(j.text)}</div>`:""; }
+function startBtn(p, item){ const dn=p.deviceName, armed=S.confirm["q:"+dn];
+  return armed ? `<button class="cb danger" data-q="start" data-dn="${esc(dn)}" data-id="${esc(item.id)}">Start ${esc(shortName(item.name))} now?</button>`
+               : `<button class="cb qgo" data-q="start-ask" data-dn="${esc(dn)}" ${S.job[dn]&&!S.job[dn].done?"disabled":""}>✓ Bed is clear: start next</button>`; }
+function queueLine(p){ const dn=p.deviceName, q=qOf(dn); if(!q.length && !S.job[dn]) return "";
+  let h=`<div class="qline">`;
+  if(q.length) h+=`<div class="qhead" title="${esc(q.map((e,i)=>(i+1)+". "+e.name).join("\n"))}">📋 Queue <b>${q.length}</b> · next: <b>${esc(q[0].name)}</b></div>`;
+  if(q.length && canPrint(p)) h+=`<div>${startBtn(p,q[0])}</div>`;
+  else if(q.length && p.online && isActive(p)) h+=`<div class="small">Waits for you after this print.</div>`;
+  return h+jobLine(dn)+`</div>`; }
+function queueBlock(p){ const dn=p.deviceName, q=qOf(dn);
+  const b=(k,e,t,dis)=>`<button class="cb" data-q="${k}" data-dn="${esc(dn)}" data-id="${esc(e.id)}" ${dis?"disabled":""}>${t}</button>`;
+  return `<div class="section"><h4>Queue</h4>${jobLine(dn)}
+    ${q.length?`<table class="files qtbl">${q.map((e,i)=>`<tr><td class="qn">${i+1}</td><td>${esc(e.name)}<div class="small">${e.kind==="cloud"?"From your Creality Cloud files":"On the printer"} · added ${esc(when(e.added))}</div></td>
+      <td class="qb">${b("up",e,"↑",!i)}${b("down",e,"↓",i===q.length-1)}${b("del",e,"✕ Remove")}</td></tr>`).join("")}</table>
+      <div class="crow" style="margin-top:10px">${canPrint(p)?startBtn(p,q[0]):`<span class="small">${p.online?(isActive(p)?"Printing now. When it's done and the bed is clear, press start here or on the card.":esc(p.label)):"The printer is offline."}</span>`}</div>`
+    :`<div class="small">Nothing queued. Add prints with <b>＋ Queue</b> in 📁 Files or in 🕘 History, or pick “Add to each printer's queue” in 📤 Send to printers.</div>`}
+    <div class="small" style="margin-top:10px">Nothing starts by itself: the next print starts only when you confirm the bed is clear. The queue is saved, so it's still here after Orca restarts.</div></div>`; }
+
+// ---- Time-lapses ----
+function niceTl(n){ return String(n||"").replace(/^timelapse_/,"").replace(/\.gcode_\d{8}_\d{4}\.\w+$/,"").replace(/\.(mp4|webm|mkv|mov|avi)$/i,""); }
+function loadTl(dn){ S.tl[dn]={busy:true, lan:[], cloud:[]}; orca.postMessage({action:"timelapses", dn}); renderDetail(); }
+function tlPlayer(p){ const v=S.tlPlay; if(!v||v.dn!==p.deviceName) return "";
+  return `<div class="tlplayer"><video id="tlVid" controls autoplay preload="metadata" src="${esc(v.url)}"></video>
+    <div class="crow"><b style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(niceTl(v.name))}</b>
+    <button class="cb" data-q="tlopen" data-url="${esc(v.url)}">⬇ Save (opens in your browser)</button><button class="cb" data-q="tlclose">Close</button></div>
+    <div class="small" id="tlErr"></div></div>`; }
+function tlBlock(p){ const dn=p.deviceName, t=S.tl[dn], L=S.lan[dn];
+  let h=`<div class="section"><h4>Time-lapses</h4><div class="crow" style="margin-bottom:10px"><button class="cb" data-q="tlload" data-dn="${esc(dn)}" ${t&&t.busy?"disabled":""}>⟳ ${t?"Look again":"Look for time-lapses"}</button>
+    <span class="small">${t&&t.busy?"Looking…":"Klipper's moonraker-timelapse videos on your network, and Creality Cloud's list."}</span></div>`;
+  if(!t||t.busy) return h+`</div>`;
+  const list=t.lan.map(x=>Object.assign({src:"klipper"},x)).concat(t.cloud.map(x=>Object.assign({src:"cloud"},x)));
+  h+= list.length ? `<div class="tlgrid">${list.slice(0,60).map(v=>{ const c=v.src==="klipper"?S.tlCover[dn+"|"+v.cover]:v.cover;
+      return `<div class="tl"><div class="tlimg">${c&&c!=="x"?`<img src="${esc(c)}" alt="">`:"🎞"}</div><div class="tln" title="${esc(v.name)}">${esc(niceTl(v.name))}</div>
+      <div class="small">${esc(when(v.time))}${v.size?" · "+size(v.size):""} · ${v.src==="klipper"?"Klipper":"Creality Cloud"}</div>
+      <div class="crow"><button class="cb" data-q="tlplay" data-dn="${esc(dn)}" data-url="${esc(v.url)}" data-name="${esc(v.name)}">▶ Play</button><button class="cb" data-q="tlopen" data-url="${esc(v.url)}" title="Opens it in your web browser, where you can save it">⬇ Save</button></div></div>`; }).join("")}</div>`
+    : `<div class="small">No time-lapses found for this printer.</div>`;
+  const notes=[t.lanNote, t.cloudNote].filter(Boolean);
+  if(!L||!L.klipper) notes.push("Klipper printers: set the printer's address in 📡 Network & mesh to see its moonraker-timelapse videos here.");
+  return h+(notes.length?`<div class="small" style="margin-top:10px">${notes.map(esc).join("<br>")}</div>`:"")+`</div>`; }
+function askCovers(dn){ const t=S.tl[dn]; if(!t||t.busy) return;
+  t.lan.slice(0,60).forEach(v=>{ const k=dn+"|"+v.cover; if(v.cover&&!S.tlCover[k]&&!S.tlAsked[k]){ S.tlAsked[k]=1; orca.postMessage({action:"tl_cover", dn, path:v.cover}); } }); }
+document.addEventListener("error", e=>{ if(e.target&&e.target.id==="tlVid"&&$("tlErr")) $("tlErr").textContent="Orca's page can't play this video here. Press ⬇ Save to watch it in your web browser."; }, true);
+
+function toast(text, bad){ const el=$("toast"); el.textContent=text; el.className="toast show"+(bad?" bad":""); clearTimeout(S.toastT); S.toastT=setTimeout(()=>{ el.className="toast"; },6500); }
+
+// Buttons with data-q: queue, Print again and time-lapses. Runs before the controls' own click handler.
+function onQ(b){ const k=b.dataset.q, dn=b.dataset.dn||S.openDn;
+  if(k==="start-ask"){ arm("q:"+dn); return; }
+  if(k==="start"){ delete S.confirm["q:"+dn]; S.job[dn]={text:"Starting…"}; rerender(); orca.postMessage({action:"queue_start", dn, id:b.dataset.id}); return; }
+  if(k==="up"||k==="down") return orca.postMessage({action:"queue_move", dn, id:b.dataset.id, delta:k==="up"?-1:1});
+  if(k==="del") return orca.postMessage({action:"queue_remove", dn, id:b.dataset.id});
+  if(k==="addfile"){ const p=S.printers.find(x=>x.deviceName===dn), f=p&&p.files[+b.dataset.i]; if(f) orca.postMessage({action:"queue_add", dn, item:{kind:"printer_file", folder:f.folder, name:f.name}}); return; }
+  if(k==="again-open"){ S.againIdx=+b.dataset.i; renderHistory(); return; }
+  if(k==="again-close"){ S.againIdx=null; renderHistory(); return; }
+  if(k==="again-go"||k==="again-queue"){ const h=S.histRows[+b.dataset.i], to=$("againDn")&&$("againDn").value; if(!h||!to) return;
+    const pr=S.printers.find(x=>x.deviceName===to);
+    if(k==="again-go"){ S.job[to]={text:"Starting…"}; toast(`Starting ${h.name} on ${pr?pr.name:"the printer"}…`); orca.postMessage({action:"reprint", dn:to, gcodeId:h.gcodeId, name:h.name}); }
+    else orca.postMessage({action:"queue_add", dn:to, item:{kind:"cloud", gcodeId:h.gcodeId, name:h.name}});
+    S.againIdx=null; renderHistory(); return; }
+  if(k==="tlload") return loadTl(dn);
+  if(k==="tlplay"){ S.tlPlay={dn, url:b.dataset.url, name:b.dataset.name}; renderDetail(); $("dBody").scrollTop=0; return; }
+  if(k==="tlclose"){ S.tlPlay=null; renderDetail(); return; }
+  if(k==="tlopen") return orca.postMessage({action:"open_video", url:b.dataset.url});
+}
+document.addEventListener("click", e=>{ const b=e.target.closest("[data-q]"); if(!b) return; e.stopImmediatePropagation(); if(!b.disabled) onQ(b); }, true);
 document.addEventListener("click", e=>{ if(e.target.closest(".ctl")) onCtl(e); }, true);
 
 function renderPrinters(){
@@ -2411,7 +3052,9 @@ function renderPrinters(){
   $("summary").innerHTML = Object.entries(counts).filter(([k,v])=>k==="All"||v).map(([k,v])=>
     `<div class="chip ${S.filter===k?"active":""}" data-f="${k}"><b>${v}</b>${k==="Idle"?"Ready":k}</div>`).join("")
     + `<div class="chip ctl-toggle ${S.control?"active":""}" data-ctl="1" title="Show controls on every printer"><b>🎮</b>Control</div>`
-    + (ps.some(p=>S.lan[p.deviceName]&&S.lan[p.deviceName].camera)?`<div class="chip ${S.cardCams?"active":""}" data-cams="1" title="Small camera pictures on the cards (printers with a camera on your network)"><b>📹</b>Cameras</div>`:"");
+    + (ps.some(p=>S.lan[p.deviceName]&&S.lan[p.deviceName].camera)?`<div class="chip ${S.cardCams?"active":""}" data-cams="1" title="Small camera pictures on the cards (printers with a camera on your network)"><b>📹</b>Cameras</div>`:"")
+    + `<div class="chip ${S.alerts?"active":""}" data-alerts="1" title="${S.alerts?"On":"Off"}: pop-ups inside Orca's window when a print finishes, fails or pauses (a JKS prompt or a filament runout pauses too). Workbench checks once a minute while this is on, even with this tab closed."><b>${S.alerts?"🔔":"🔕"}</b>Alerts ${S.alerts?"on":"off"}</div>`
+    + `<div class="chip" data-send="1" title="Send one sliced plate to several printers at once, or line it up in their queues"><b>📤</b>Send to several</div>`;
   $("grid").classList.toggle("controls", S.control);
   const keep = p => S.filter==="All" || (S.filter==="Offline"&&p.label==="Offline") ||
     (S.filter==="Printing"&&["Printing","Paused"].includes(p.label)) || (S.filter==="Problem"&&p.label!=="Offline"&&(p.label==="Error"||p.error)) ||
@@ -2489,7 +3132,8 @@ function renderDetail(){
   setHtml($("dCfs"),cfs);
   const cp=canPrint(p);
   const fbtn=(f,i)=>{ const armed=S.confirm[p.deviceName+":f:"+i];
-    return `<button class="cb ${armed?"armed":""}" data-k="${armed?"pfile":"pfile-ask"}" data-i="${i}" ${cp?"":"disabled"} title="${cp?"Print this file":"The printer must be online and not printing"}">${armed?"Start print?":"▶ Print"}</button>`; };
+    return `<button class="cb ${armed?"armed":""}" data-k="${armed?"pfile":"pfile-ask"}" data-i="${i}" ${cp?"":"disabled"} title="${cp?"Print this file":"The printer must be online and not printing"}">${armed?"Start print?":"▶ Print"}</button>`
+      + `<button class="cb" data-q="addfile" data-dn="${esc(p.deviceName)}" data-i="${i}" title="Add to the end of this printer's queue">＋ Queue</button>`; };
   const ff=(S.fFind[dn]||"").toLowerCase(), hit=f=>!ff||f.name.toLowerCase().includes(ff);
   html+=`<div class="section"><h4>Files on the printer (${p.files.length})</h4><div class="ctl" data-dn="${esc(p.deviceName)}" data-tb="${esc(p.tbId)}" style="border:0;padding:0">
     <div class="crow" style="margin-bottom:6px"><button class="cb" data-k="filesload" ${p.online?"":"disabled"}>⟳ Ask the printer</button>
@@ -2498,6 +3142,8 @@ function renderDetail(){
     ${p.files.length?`<table class="files">${p.files.map((f,i)=>`<tr data-n="${esc(f.name.toLowerCase())}" ${hit(f)?"":'style="display:none"'}><td>${esc(f.name)}</td><td>${size(f.size)}</td><td>${esc(when(f.mtime))}</td><td>${fbtn(f,i)}</td></tr>`).join("")}</table>`:`<div class="small">${p.online?"The printer hasn't reported any files.":"Offline."}</div>`}
     ${S.filesMore[dn]&&p.online?`<div class="crow" style="margin-top:8px"><button class="cb" data-k="filesmore">Show 60 more</button><span class="small">Older files, 5 per trip: about a minute.</span></div>`:""}</div></div>`;
   setHtml($("dRest"),html);
+  setHtml($("dQueue"),queueBlock(p));
+  setHtml($("tlPlayer"),tlPlayer(p)); setHtml($("tlList"),tlBlock(p)); askCovers(dn);
   renderTabs(p);
 }
 
@@ -2514,14 +3160,16 @@ function barBlock(p){
                            : `<button class="cb" data-k="cancel-ask" ${off||!active?"disabled":""}>✖ Cancel</button>`;
   return reads+prog+(active?`<div class="ctl" data-dn="${esc(dn)}" data-tb="${esc(p.tbId)}">${pr}${cc}</div>`:"");
 }
-const DTABS=[["ctl","🎮 Controls"],["tune","🌡 Temps, fans, speed"],["files","📁 Files"],["macro","⌨ Macros & G-code"],["lan","📡 Network & mesh"]];
+const DTABS=[["ctl","🎮 Controls"],["queue","📋 Queue"],["tune","🌡 Temps, fans, speed"],["files","📁 Files"],["tl","🎞 Time-lapses"],["macro","⌨ Macros & G-code"],["lan","📡 Network & mesh"]];
 function renderTabs(p){
-  const n={files:p.files.length?`<small>${p.files.length}</small>`:"", lan:S.lan[p.deviceName]?"":`<small>set up</small>`};
+  const nq=qOf(p.deviceName).length;
+  const n={files:p.files.length?`<small>${p.files.length}</small>`:"", lan:S.lan[p.deviceName]?"":`<small>set up</small>`, queue:nq?`<small>${nq}</small>`:""};
   setHtml($("dTabs"),DTABS.map(([k,t])=>`<button class="dtab ${S.dTab===k?"active":""}" data-t="${k}">${t}${n[k]||""}</button>`).join(""));
   document.querySelectorAll("#dGrid .dpane").forEach(el=>el.classList.toggle("on", el.dataset.pane===S.dTab));
   if(!$("dTune").innerHTML) $("dTune").innerHTML=`<div class="small">${p.online?"":"The printer is offline."}</div>`;
 }
-$("dTabs").onclick=e=>{ const b=e.target.closest("[data-t]"); if(!b) return; S.dTab=b.dataset.t; const p=S.printers.find(x=>x.deviceName===S.openDn); if(p) renderTabs(p); };
+$("dTabs").onclick=e=>{ const b=e.target.closest("[data-t]"); if(!b) return; S.dTab=b.dataset.t; const p=S.printers.find(x=>x.deviceName===S.openDn);
+  if(p&&S.dTab==="tl"&&!S.tl[p.deviceName]) loadTl(p.deviceName); else if(p) renderTabs(p); };
 document.addEventListener("input", e=>{ if(e.target.id!=="fFind"||!S.openDn) return; const q=e.target.value.toLowerCase(); S.fFind[S.openDn]=e.target.value;
   document.querySelectorAll("#dRest tr[data-n]").forEach(tr=>tr.style.display=!q||tr.dataset.n.includes(q)?"":"none"); });
 
@@ -2622,9 +3270,16 @@ function renderHistory(){
   const rows=S.hist.filter(h=>(!S.hPrinter||(h.printer||h.model)===S.hPrinter) &&
     (!S.hResult||h.label===S.hResult||(S.hResult==="Failed"&&h.label==="Problem")));
   $("hCount").textContent = S.hist.length ? `${rows.length} of ${S.hist.length} loaded` : "";
-  $("hist").innerHTML = rows.length ? rows.map(h=>`<div class="hrow"><img src="${esc(h.thumbnail)}" alt="" onerror="this.style.visibility='hidden'">
-    <div class="hmain"><div class="hname">${esc(h.name)}</div><div class="hsub">${esc(h.printer||h.model)} · ${esc(when(h.start))}${h.jobTime?" · "+dur(h.jobTime):""}</div></div>
-    <span class="badge b-${{Done:"Complete",Failed:"Error",Problem:"Error",Printing:"Printing",Cancelled:"Cancelled",Waiting:"Paused"}[h.label]||"Cancelled"}">${esc(h.label)}</span></div>`).join("")
+  S.histRows=rows;
+  const again=(h,i)=>{ if(S.againIdx!==i) return "";
+    const opts=S.printers.map(p=>`<option value="${esc(p.deviceName)}" ${p.deviceName===h.dn?"selected":""}>${esc(p.name)} · ${esc(canPrint(p)?"ready":p.label)}</option>`).join("");
+    return `<div class="again">Print <b>${esc(h.name)}</b> again on <select id="againDn">${opts}</select>
+      <button class="cb qgo" data-q="again-go" data-i="${i}">▶ The bed is clear: start now</button><button class="cb" data-q="again-queue" data-i="${i}">📋 Add to its queue</button><button class="cb" data-q="again-close">Cancel</button>
+      <div class="small" style="flex-basis:100%">Uses the same file from your Creality Cloud files. CFS slots are picked again by material and colour, the way 📤 Send does.</div></div>`; };
+  $("hist").innerHTML = rows.length ? rows.map((h,i)=>`<div class="hrow"><img src="${esc(h.thumbnail)}" alt="" onerror="this.style.visibility='hidden'">
+    <div class="hmain"><div class="hname">${esc(h.name)}</div><div class="hsub">${esc(h.printer||h.model)} · ${esc(when(h.start))}${h.jobTime?" · "+dur(h.jobTime):""}${h.grams?" · "+gramsTxt(h.grams):""}</div></div>
+    <span class="badge b-${{Done:"Complete",Failed:"Error",Problem:"Error",Printing:"Printing",Cancelled:"Cancelled",Waiting:"Paused"}[h.label]||"Cancelled"}">${esc(h.label)}</span>
+    <div class="hact">${h.gcodeId?`<button class="cb" data-q="again-open" data-i="${i}" title="Print the same cloud file again">↻ Print again</button>`:`<span class="small" title="Printed from the printer's own files: use ＋ Queue or ▶ Print in the printer's 📁 Files">from printer</span>`}</div></div>${again(h,i)}`).join("")
     : `<div class="empty-state"><h3>${S.hist.length?"Nothing matches":"No prints yet"}</h3>${S.hist.length?"<p>Change the filters above, or load more.</p>":""}</div>`;
 }
 $("hPrinter").onchange=e=>{ S.hPrinter=e.target.value; renderHistory(); };
@@ -2645,13 +3300,49 @@ function renderStats(){
       ${unk||rpi?`<div class="small" style="margin:-6px 0 14px">${unk?"<b>No result</b>: Creality Cloud never got the end of these prints, so they count as neither finished nor failed. Hours are what the cloud recorded. ":""}${rpi?"<b>Raspberry Pi (CrealityBridge)</b>: prints Creality Cloud saved without the printer's name, so Workbench can't tell which of your CrealityBridge printers made them.":""}</div>`:""}`:""}
     ${(w.files||[]).length?`<table class="stbl"><tr><th>Printed most</th><th class="n">Times</th></tr>${w.files.map(f=>`<tr><td>${esc(f.name)}</td><td class="n">${f.count}</td></tr>`).join("")}</table>`:""}
     <div class="small">From your Creality Cloud print history (${st.read} prints read${st.oldest?", back to "+esc(new Date(st.oldest*1000).toLocaleDateString()):""}).${st.complete?"":" Only the newest prints were read, so the 90-day numbers may be low."} Updated ${esc(new Date(st.at*1000).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"}))}.</div>`;
+  renderFil();
 }
 $("statsWin").onclick=e=>{ const c=e.target.closest("[data-w]"); if(!c) return; S.statsWin=c.dataset.w; renderStats(); };
-function loadStats(fresh){ if(!S.signedIn) return; S.statsBusy=true; $("statsError").style.display="none"; if(fresh) S.stats=null; renderStats(); orca.postMessage({action:"stats", fresh:!!fresh}); }
+function loadStats(fresh){ if(!S.signedIn) return; S.statsBusy=true; $("statsError").style.display="none"; if(fresh) S.stats=null; renderStats(); orca.postMessage({action:"stats", fresh:!!fresh}); loadFil(); }
+
+// ---- Filament used and what it cost ----
+function gramsTxt(g){ g=+g||0; return g>=1000?(g/1000).toFixed(2)+" kg":Math.round(g)+" g"; }
+function money(v){ const c=(S.fil&&S.fil.currency)||""; return v==null?"–":c+(+v).toFixed(2); }
+function monthName(k){ const [y,m]=k.split("-"); return new Date(+y,+m-1,1).toLocaleDateString([], {month:"short", year:"numeric"}); }
+function loadFil(){ S.filBusy=true; renderFil(); orca.postMessage({action:"filament"}); }
+function renderFil(){ const f=S.fil, el=$("filBody");
+  if(!f||f.error){ setHtml(el, `<h3 class="sech">🧵 Filament</h3><div class="small">${f&&f.error?"Couldn't add up filament: "+esc(f.error):S.filBusy?"Adding up filament…":""}</div>`); return; }
+  const w=f.windows[S.statsWin]||{}, maxG=Math.max(1,...(w.printers||[]).map(p=>p.g));
+  const tiles=[["Filament",gramsTxt(w.g)],["Length",(w.m||0)+" m"],["Cost",money(w.cost)],["Prints counted",w.prints||0]];
+  const srcName={klipper:"Klipper",cloud:"Creality Cloud",workbench:"Workbench (slicer's figure)"};
+  const priceRow=x=>{ const k=x.key, label=x.name||("Any "+x.type);
+    return `<tr><td>${esc(label)}</td><td>${esc(x.type||"–")}</td><td class="n">${gramsTxt(x.g)}</td><td class="n">${x.orca?money(x.orca):x.filePrice?money(x.filePrice)+" <span class='small'>(file)</span>":"–"}</td>
+      <td class="n"><input class="pin" type="number" min="0" step="0.01" data-pk="${esc(k)}" value="${x.yours!=null?esc(x.yours):""}" placeholder="${x.orca?esc(x.orca):""}"></td></tr>`; };
+  const types=Object.keys(f.typePrices||{});
+  setHtml(el, `<h3 class="sech">🧵 Filament</h3>
+    <div class="tiles">${tiles.map(([k,v])=>`<div class="tile"><span>${k}</span><b>${esc(v)}</b></div>`).join("")}</div>
+    ${w.unpriced?`<div class="small" style="margin:-6px 0 12px">${gramsTxt(w.unpriced)} has no price yet, so it isn't in the cost. Add prices below.</div>`:""}
+    ${(w.printers||[]).length?`<table class="stbl"><tr><th>Printer</th><th></th><th class="n">Prints</th><th class="n">Filament</th><th class="n">Length</th><th class="n">Cost</th></tr>
+      ${w.printers.map(p=>`<tr><td>${esc(p.printer)}</td><td style="width:22%"><div class="sbar"><i style="width:${Math.round(100*p.g/maxG)}%"></i></div></td><td class="n">${p.prints}</td><td class="n">${gramsTxt(p.g)}</td><td class="n">${p.m} m</td><td class="n">${money(p.cost)}</td></tr>`).join("")}</table>`
+      :`<div class="small" style="margin-bottom:14px">No filament figures for these days yet.</div>`}
+    <table class="stbl"><tr><th>Month</th><th class="n">Prints</th><th class="n">Filament</th><th class="n">Cost</th></tr>
+      ${f.months.map(m=>`<tr><td>${esc(monthName(m.month))}</td><td class="n">${m.prints}</td><td class="n">${gramsTxt(m.g)}</td><td class="n">${money(m.cost)}</td></tr>`).join("")}</table>
+    ${f.recent.length?`<table class="stbl"><tr><th>Newest prints</th><th>Printer</th><th>When</th><th class="n">Filament</th><th class="n">Cost</th><th>Result</th></tr>
+      ${f.recent.slice(0,15).map(r=>`<tr><td title="From ${esc(srcName[r.source]||r.source)}">${esc(r.name)}</td><td>${esc(r.printer)}</td><td>${esc(when(r.start))}</td><td class="n">${r.est?"≈":""}${gramsTxt(r.g)}</td><td class="n">${r.unpriced&&!r.cost?"–":money(r.cost)}</td><td>${esc(r.status||"")}</td></tr>`).join("")}</table>`:""}
+    <table class="stbl"><tr><th>Filament prices, per kg</th><th>Type</th><th class="n">Used, 90 days</th><th class="n">From Orca</th><th class="n">Your price</th></tr>
+      ${f.filaments.filter(x=>x.name).map(priceRow).join("")}
+      ${types.map(t=>priceRow({key:"type:"+t, name:"", type:t, g:f.filaments.filter(x=>x.type.toUpperCase()===t).reduce((a,x)=>a+x.g,0), yours:f.typePrices[t]})).join("")}</table>
+    <div class="crow" style="margin:-6px 0 12px"><label class="small" for="filCur">Currency sign</label><input id="filCur" class="pin" maxlength="4" value="${esc(f.currency||"")}" placeholder="£ $ €"><span class="small">Your price wins over Orca's preset price. “Any PLA” is used for PLA with no price of its own. Leave a box empty to use Orca's.</span></div>
+    <div class="small">Where the numbers come from: <b>Klipper</b> printers you set up in 📡 Network & mesh give the filament really used, cancelled prints included. Other printers count prints sent from Workbench, using the slicer's figure for the whole file${w.est?`, and ≈ marks ${w.est} print${w.est>1?"s":""} worked out from length (1.75 mm, usual density) because the file had no weight`:""}. Creality Cloud's history is used when a record has a weight.${(f.notes||[]).length?"<br>"+f.notes.map(esc).join("<br>"):""}</div>`);
+}
+$("filBody").addEventListener("change", e=>{ const pk=e.target.dataset.pk;
+  if(pk!=null) orca.postMessage({action:"filament_price_save", key:pk, price:e.target.value===""?null:+e.target.value});
+  else if(e.target.id==="filCur") orca.postMessage({action:"filament_price_save", currency:e.target.value}); });
 
 function mkey(s){ return String(s||"").toLowerCase().replace(/creality/g,"").replace(/[^a-z0-9]/g,""); }
 function curPlate(){ return S.plates[S.plateIdx]||null; }
 function farmWhy(p, pl){
+  if(S.farmMode==="queue") return "";   // a queued print waits for you, so any printer can take one
   if(!p.online) return "Offline";
   if(!canPrint(p)) return p.label;
   return "";
@@ -2673,13 +3364,16 @@ function renderSend(){
   $("farmList").innerHTML = ps.length ? ps.map(p=>{ const why=farmWhy(p,pl), mm=!why&&farmMismatch(p,pl);
     return `<label class="prow ${why?"dis":""}"><input type="checkbox" data-fdn="${esc(p.deviceName)}" ${S.farmSel[p.deviceName]?"checked":""} ${why||S.farmBusy?"disabled":""}>
       <img src="${esc(p.thumbnail)}" alt="" onerror="this.style.visibility='hidden'"><div><b>${esc(p.name)}</b><div class="small">${esc(p.model)}</div></div>
-      ${mm?`<span class="mm">Plate says “${esc(pl.model)}”. Only tick it if this plate was sliced for this printer.</span>`:`<span class="${why?"why":"badge b-"+p.label}">${esc(why||"Ready")}</span>`}</label>`; }).join("")
+      ${mm?`<span class="mm">Plate says “${esc(pl.model)}”. Only tick it if this plate was sliced for this printer.</span>`:`<span class="${why?"why":"badge b-"+p.label}">${esc(why||(S.farmMode==="queue"?(p.online?p.label:"Offline"):"Ready"))}</span>`}</label>`; }).join("")
     : `<div class="small">No printers yet.</div>`;
   if(pl && !S.nameEdited) $("farmName").value=autoName(pl, S.printers.filter(p=>S.farmSel[p.deviceName]));
   const n=Object.keys(S.farmSel).length;
   const nmm=Object.keys(S.farmSel).filter(dn=>{ const p=S.printers.find(x=>x.deviceName===dn); return p&&farmMismatch(p,pl); }).length;
   const go=$("farmGo"); go.disabled = S.farmBusy || !pl || !n;
-  go.textContent = S.farmArmed ? `Really start ${n} print${n>1?"s":""}?${nmm?` (${nmm} not the sliced-for model)`:""}` : `Print on ${n||""} printer${n===1?"":"s"}`.replace("  "," ");
+  go.textContent = S.farmMode==="queue" ? `Add to ${n||""} queue${n===1?"":"s"}`.replace("  "," ")
+    : S.farmArmed ? `Really start ${n} print${n>1?"s":""}?${nmm?` (${nmm} not the sliced-for model)`:""}` : `Print on ${n||""} printer${n===1?"":"s"}`.replace("  "," ");
+  $("farmAll").textContent = S.farmMode==="queue" ? "Tick every match" : "Tick every ready match";
+  $("farmHelp").textContent = S.farmMode==="queue" ? "Any printer can be ticked, busy or offline: the print waits in its queue until you say the bed is clear." : "Only online, ready printers can be ticked. \"Tick every ready match\" picks the ones whose model matches the plate.";
   go.classList.toggle("danger", S.farmArmed);
   $("farmCancel").style.display = S.farmBusy ? "inline-block" : "none";
 }
@@ -2690,11 +3384,12 @@ $("farmName").oninput=()=>{ S.nameEdited=true; };
 $("farmList").onchange=e=>{ const c=e.target.closest("[data-fdn]"); if(!c) return; if(c.checked) S.farmSel[c.dataset.fdn]=true; else delete S.farmSel[c.dataset.fdn]; S.farmArmed=false; renderSend(); };
 $("farmAll").onclick=()=>{ const pl=curPlate(); S.printers.forEach(p=>{ if(!farmWhy(p,pl)&&!farmMismatch(p,pl)) S.farmSel[p.deviceName]=true; }); S.farmArmed=false; renderSend(); };
 $("farmNone").onclick=()=>{ S.farmSel={}; S.farmArmed=false; renderSend(); };
+$("farmMode").onchange=e=>{ S.farmMode=e.target.value; S.farmArmed=false; renderSend(); };
 $("farmGo").onclick=()=>{ const pl=curPlate(), dns=Object.keys(S.farmSel); if(!pl||!dns.length) return;
-  if(!S.farmArmed){ S.farmArmed=true; renderSend(); setTimeout(()=>{ if(S.farmArmed){ S.farmArmed=false; renderSend(); } },6000); return; }
+  if(!S.farmArmed && S.farmMode!=="queue"){ S.farmArmed=true; renderSend(); setTimeout(()=>{ if(S.farmArmed){ S.farmArmed=false; renderSend(); } },6000); return; }
   S.farmArmed=false; S.farmBusy=true; $("farmLog").innerHTML=""; $("farmStatus").textContent="Starting…"; renderSend();
   const anyway=dns.filter(dn=>{ const p=S.printers.find(x=>x.deviceName===dn); return p&&farmMismatch(p,pl); });
-  orca.postMessage({action:"farm_print", path:pl.path, dns, anyway, name:$("farmName").value}); };
+  orca.postMessage({action:"farm_print", path:pl.path, dns, anyway, name:$("farmName").value, queue:S.farmMode==="queue"}); };
 $("farmCancel").onclick=()=>orca.postMessage({action:"farm_cancel"});
 function farmLine(text, cls){ const d=document.createElement("div"); d.className=cls||""; d.textContent=text; $("farmLog").appendChild(d); }
 
@@ -2728,14 +3423,16 @@ $("refreshBtn").onclick=()=>{ if(!S.signedIn) return openLogin(); if(S.tab==="hi
 $("dCloud").onclick=()=>orca.postMessage({action:"open_cloud"});
 $("authBtn").onclick=openLogin;
 $("summary").onclick=e=>{const c=e.target.closest(".chip"); if(!c) return;
-  if(c.dataset.cams){ S.cardCams=!S.cardCams; try{ localStorage.setItem("wbCardCams", S.cardCams?"1":"0"); }catch(err){} if(S.cardCams) cardCamTick(); }
+  if(c.dataset.send){ setTab("send"); return; }
+  if(c.dataset.alerts){ S.alerts=!S.alerts; orca.postMessage({action:"pref_alerts", on:S.alerts}); toast(S.alerts?"Alerts on: Orca pops up a note when a print finishes, fails or pauses.":"Alerts off."); }
+  else if(c.dataset.cams){ S.cardCams=!S.cardCams; try{ localStorage.setItem("wbCardCams", S.cardCams?"1":"0"); }catch(err){} if(S.cardCams) cardCamTick(); }
   else if(c.dataset.ctl){ S.control=!S.control; orca.postMessage({action:"pref", control:S.control}); }
   else S.filter=c.dataset.f;
   renderPrinters();};
 $("grid").onclick=e=>{if(e.target.closest(".ctl")) return; const c=e.target.closest(".card"); if(c){S.openDn=c.dataset.dn; S.tuneSig=""; S.macroFor=null; $("dCam")._k=null;
   $("dGrid").classList.toggle("bigcam", S.bigCam); $("dBody").scrollTop=0;
   renderDetail(); $("detailBackdrop").classList.add("open"); lanTick(); }};
-function closeModal(bd){ bd.classList.remove("open"); if(bd.id==="detailBackdrop"){ S.openDn=null; stopCam(); $("dCam")._k=null; $("dCam").innerHTML=""; cardCamTick(); } }
+function closeModal(bd){ bd.classList.remove("open"); if(bd.id==="detailBackdrop"){ S.openDn=null; S.tlPlay=null; $("tlPlayer").innerHTML=""; $("tlPlayer")._h=""; stopCam(); $("dCam")._k=null; $("dCam").innerHTML=""; cardCamTick(); } }
 $("moreBtn").onclick=()=>loadHistory(S.histPage+1);
 document.querySelectorAll("[data-close]").forEach(x=>x.onclick=()=>closeModal(x.closest(".backdrop")));
 document.querySelectorAll(".backdrop").forEach(bd=>bd.onclick=e=>{if(e.target===bd) closeModal(bd);});
@@ -2751,7 +3448,7 @@ $("logoutBtn").onclick=()=>orca.postMessage({action:"logout"});
 
 orca.onMessage(msg=>{
   if(msg.type==="init"){ $("ver").textContent=msg.version?"v"+msg.version:"";
-    S.macros=msg.macros||[]; S.control=!!msg.control; S.lan=msg.lan||{};
+    S.macros=msg.macros||[]; S.control=!!msg.control; S.lan=msg.lan||{}; S.alerts=!!msg.alerts; S.queue=msg.queue||{};
     renderAuth(msg.signedIn, msg.nickname, msg.avatar);
     if(msg.signedIn){ $("grid").innerHTML='<div class="small">Loading your printers…</div>'; startPolling(); } else showSignedOut();
   } else if(msg.type==="printers"){
@@ -2782,7 +3479,7 @@ orca.onMessage(msg=>{
   } else if(msg.type==="farm_line"){
     farmLine(msg.text, msg.cls);
   } else if(msg.type==="farm_done"){
-    S.farmBusy=false; $("farmStatus").textContent=msg.text||""; if(msg.ok) S.farmSel={}; renderSend(); setTimeout(loadPrinters,2000);
+    S.farmBusy=false; $("farmStatus").textContent=msg.text||""; if(msg.ok) S.farmSel={}; if(msg.queued) toast(msg.text); renderSend(); setTimeout(loadPrinters,2000);
   } else if(msg.type==="stats"){
     S.statsBusy=false;
     if(msg.error){ $("statsError").textContent="Couldn't read your print history: "+msg.error; $("statsError").style.display="block"; }
@@ -2808,6 +3505,24 @@ orca.onMessage(msg=>{
     else { const old=S.lanInfo[msg.dn]||{}; S.lanInfo[msg.dn]=Object.assign({}, msg, {meshes: msg.meshes||old.meshes});
       if(S.lanMsg[msg.dn]&&S.lanMsg[msg.dn].ok===false) delete S.lanMsg[msg.dn]; }
     if(S.openDn===msg.dn) renderDetail();
+  } else if(msg.type==="queue"){
+    S.queue=msg.queue||{}; rerender();
+  } else if(msg.type==="job"){
+    S.job[msg.dn]={text:msg.text, ok:msg.ok, done:!!msg.done};
+    if(msg.done){ const pr=S.printers.find(x=>x.deviceName===msg.dn); toast((pr?pr.name+": ":"")+msg.text, msg.ok===false);
+      if(msg.ok){ S.burstUntil=Date.now()+12000; schedule(700); }
+      setTimeout(()=>{ if(S.job[msg.dn]&&S.job[msg.dn].text===msg.text){ delete S.job[msg.dn]; rerender(); } }, 15000); }
+    rerender();
+  } else if(msg.type==="alerts"){
+    S.alerts=!!msg.on; renderPrinters();
+  } else if(msg.type==="timelapses"){
+    S.tl[msg.dn]=msg; if(S.openDn===msg.dn) renderDetail();
+  } else if(msg.type==="tl_cover"){
+    S.tlCover[msg.dn+"|"+msg.path]=msg.data||"x"; if(S.openDn===msg.dn) renderDetail();
+  } else if(msg.type==="filament_ready"){
+    orca.postMessage({action:"filament_prices"});
+  } else if(msg.type==="filament"){
+    S.filBusy=false; S.fil=msg; if(S.tab==="stats") renderFil();
   } else if(msg.type==="cam_frame"){
     gotFrame(msg); gotCardFrame(msg);
   } else if(msg.type==="need_login"){
@@ -2938,8 +3653,15 @@ if orca is not None:
 
         def _watcher(self) -> StateWatcher:
             if getattr(self, "_watch", None) is None:
-                self._watch = StateWatcher()
+                self._watch = StateWatcher(enabled=lambda: bool(self._read_cfg().get("ALERTS")),
+                                           extra=self._queue_hint)
             return self._watch
+
+        def _queue_hint(self, dn, label):
+            nxt = clean_queue(read_store(QUEUE_FILE, {})).get(dn)
+            if label == "Complete" and nxt:
+                return f". Next in the queue: {nxt[0]['name']}. Clear the bed, then press Start next."
+            return ""
 
         def _start_watch(self):
             if getattr(self, "_watch_stop", None) is not None:
@@ -2953,8 +3675,8 @@ if orca is not None:
             stop.wait(WATCH_SECONDS)  # let Orca finish starting; an open tab takes over meanwhile
             while not stop.is_set():
                 quiet = time.time() - getattr(self, "_last_poll", 0.0) >= WATCH_SECONDS
-                if quiet and not getattr(self, "_busy", False):
-                    cfg = self._read_cfg()
+                cfg = self._read_cfg()
+                if quiet and cfg.get("ALERTS") and not getattr(self, "_busy", False):   # nothing to do when alerts are off
                     uid, token, duid = (str(cfg.get(k) or "") for k in ("CXY_UID", "CXY_TOKEN", "CXY_DUID"))
                     if uid and token and duid:
                         self._busy = True
@@ -3045,6 +3767,7 @@ if orca is not None:
                 plate = describe_plate(path)
                 wanted = list(dict.fromkeys(str(d) for d in (data.get("dns") or [])))[:MAX_FARM]  # each printer once
                 anyway = {str(d) for d in (data.get("anyway") or [])}
+                queue_mode = bool(data.get("queue"))   # add to each printer's queue instead of printing now
                 say("Checking the printers…")
                 printers = {p["deviceName"]: p for p in fetch_printers(uid, token, duid)}
                 targets = []
@@ -3052,7 +3775,7 @@ if orca is not None:
                     p = printers.get(dn)
                     if not p:
                         line(f"{dn}: not on your account any more, skipped.", "bad")
-                    elif not p["online"] or p["label"] not in ("Idle", "Complete", "Cancelled"):
+                    elif not queue_mode and (not p["online"] or p["label"] not in ("Idle", "Complete", "Cancelled")):
                         line(f"{p['name']}: {p['label']}, skipped.", "bad")
                     elif plate["model"] and model_key(plate["model"]) != model_key(p["model"]) and dn not in anyway:
                         line(f"{p['name']}: the plate is sliced for {plate['model']}, not {p['model']}. Skipped.", "bad")
@@ -3061,7 +3784,7 @@ if orca is not None:
                             line(f"{p['name']}: sending although the plate says {plate['model']} (you ticked it).", "warn")
                         targets.append(p)
                 if not targets:
-                    raise RuntimeError("No printer is ready for this plate.")
+                    raise RuntimeError("No printer can take this plate." if queue_mode else "No printer is ready for this plate.")
                 names = {p["deviceName"]: p["name"] for p in targets}
                 file_name = clean_file_name(data.get("name") or "")
                 say(f"Uploading {file_name}…")
@@ -3088,7 +3811,20 @@ if orca is not None:
                     raise FarmCancelled()
                 cfg = gcode_settings(path)
                 fils = gcode_filaments(cfg, path)
+                usage = plate_usage(cfg)
                 link = f"{bundle['cdn']}/{bundle['key']}" if bundle["cdn"] else ""
+                if queue_mode:
+                    with self._queue_lock():
+                        q = read_store(QUEUE_FILE, {})
+                        for p in targets:
+                            q = queue_add(q, p["deviceName"], {"kind": "cloud", "gcodeId": gcode_id, "name": file_name,
+                                                               "filaments": fils, "usage": usage})
+                        write_store(QUEUE_FILE, q)
+                    self._post_queue()
+                    self.post_message({"type": "farm_done", "ok": True, "queued": True,
+                                       "text": f"Added to the queue on {', '.join(names.values())}. Each one starts when "
+                                               "you press “Bed is clear: start next” on its card."})
+                    return
 
                 def downloading(waiting):
                     say("Downloading to " + ", ".join(
@@ -3109,12 +3845,8 @@ if orca is not None:
                     if before[0] in (1, 3, 5):  # it was ready when we began, but that can be minutes ago
                         line(f"{p['name']}: {PRINTER_STATES[before[0]]}, skipped.", "bad")
                         continue
-                    payload = {"taskName": file_name, "deviceName": dn, "printCount": 1, "gcodeId": gcode_id,
-                               "modelName": file_name, "gcodeFilePath": link}
                     mapping = auto_cfs(fils, p.get("cfs") or []) if p.get("cfsConnected") else []
-                    if mapping:
-                        payload["filamentsList"] = [{k: v for k, v in m.items() if not k.startswith("_")} for m in mapping]
-                        payload["enableCfs"] = 1
+                    payload = print_payload(file_name, dn, gcode_id, link, mapping)
                     log(f"[Workbench] filamentsList, {p['model']}: {json.dumps(payload.get('filamentsList', []))}")
                     try:
                         clear = send_print(payload, uid, token, duid)
@@ -3124,6 +3856,7 @@ if orca is not None:
                         line(f"{p['name']}: not started ({msg}).", "bad")
                         continue
                     sent[dn] = before
+                    log_print(dn, p["name"], file_name, usage)
                     extra = (" · CFS " + ", ".join(m["_text"] for m in mapping)) if mapping else ""
                     if clear:
                         line(f"{p['name']}: print sent{extra}.")
@@ -3161,6 +3894,126 @@ if orca is not None:
             finally:
                 self._farm_busy = False
 
+        # ---- queue and Print again ----
+        def _queue_lock(self):
+            if getattr(self, "_qlock", None) is None:
+                self._qlock = threading.Lock()
+            return self._qlock
+
+        def _post_queue(self):
+            self.post_message({"type": "queue", "queue": clean_queue(read_store(QUEUE_FILE, {}))})
+
+        def _job(self, dn, text, ok=None, done=False):
+            self.post_message({"type": "job", "dn": dn, "text": text, "ok": ok, "done": done})
+
+        def _start_job(self, uid, token, duid, dn, item, from_queue):
+            """Start one print on one printer: a file on the printer, or a file in your Creality Cloud files.
+            A queue item leaves the queue only once the print has been sent."""
+            jobs = getattr(self, "_jobs", None)
+            if jobs is None:
+                jobs = self._jobs = set()
+            if dn in jobs:
+                self._job(dn, "Already starting a print on this printer.", False, True)
+                return
+            jobs.add(dn)
+
+            def _go():
+                sent, clear, mapping = False, True, []
+                try:
+                    self._job(dn, "Checking the printer…")
+                    p = next((x for x in fetch_printers(uid, token, duid, self._devcache().get(uid, token, duid))
+                              if x["deviceName"] == dn), None)
+                    if not p:
+                        raise RuntimeError("That printer isn't on your account any more.")
+                    before = printer_live_states(uid, token, duid, [dn]).get(dn, (None, ""))
+                    if before[0] not in READY_STATES:
+                        raise RuntimeError(f"{p['name']} isn't ready ({PRINTER_STATES.get(before[0], 'offline')}). "
+                                           "Nothing was started.")
+                    name = item["name"]
+                    if item["kind"] == "printer_file":
+                        params, _ = build_control({"kind": "print_file", "folder": item["folder"], "name": name})
+                        send_control(uid, token, duid, p["tbId"], params)
+                        sent = True
+                    else:
+                        self._job(dn, "Getting the file from Creality Cloud…")
+                        link = cloud_file_link(uid, token, duid, item["gcodeId"])
+                        fils = item.get("filaments") or []
+                        if p.get("cfsConnected") and p.get("multicolor"):
+                            if not fils:
+                                self._job(dn, "Reading the file's colours for the CFS…")
+                                try:
+                                    fils = gcode_filaments(cloud_file_settings(link), "")
+                                except Exception as exc:
+                                    log(f"[Workbench] Couldn't read the file's filaments: {str(exc)[:200]}")
+                            mapping = auto_cfs(fils, p.get("cfs") or [])
+                        cancel = threading.Event()
+                        for _p, note in prepare_printers(uid, token, duid, [p], link, cancel, lambda w: self._job(
+                                dn, "The printer is downloading the file" + "".join(
+                                    f" {pct:.0f}%" for _n, pct in w if pct is not None) + "…")):
+                            log(f"[Workbench] Multi-colour preparation, {p['model']}: {note}")
+                        before = printer_live_states(uid, token, duid, [dn]).get(dn, (None, ""))
+                        if before[0] not in READY_STATES:
+                            raise RuntimeError(f"{p['name']} isn't ready any more. Nothing was started.")
+                        clear = send_print(print_payload(name, dn, item["gcodeId"], link, mapping), uid, token, duid)
+                        sent = True
+                    if from_queue:
+                        with self._queue_lock():
+                            write_store(QUEUE_FILE, queue_remove(read_store(QUEUE_FILE, {}), dn, item["id"]))
+                        self._post_queue()
+                    log_print(dn, p["name"], name, item.get("usage") or {})
+                    cfs = (" · CFS " + ", ".join(m["_text"] for m in mapping)) if mapping else ""
+                    if clear:
+                        self._job(dn, f"Sent {name} to {p['name']}{cfs}.", True, True)
+                    else:
+                        self._job(dn, "Creality Cloud didn't answer, so the print may or may not have started. "
+                                      "Check the printer before trying again.", None, True)
+                except Exception as exc:
+                    log(f"[Workbench] Start failed: {type(exc).__name__}: {str(exc)[:300]}")
+                    msg = str(exc)[:240]
+                    if sent:
+                        msg += " It may have been sent: check the printer before trying again."
+                    self._job(dn, msg, False, True)
+                finally:
+                    jobs.discard(dn)
+
+            self._thread(_go)
+
+        def _orca_prices(self, names) -> dict:
+            """Price per kg from your Orca filament presets, by preset name. Must run on the UI thread."""
+            got = getattr(self, "_orca_price_cache", None)
+            if got is None:
+                got = self._orca_price_cache = {}
+            todo = [n for n in names if n and n not in got]
+            try:
+                fils = orca.host.preset_bundle().filaments
+            except Exception:
+                return got
+            t0 = time.time()
+            for n in todo:
+                if time.time() - t0 > 1.0:
+                    break   # never hold Orca up; the rest are read next time
+                try:
+                    pr = fils.find_preset(n)
+                    got[n] = first_number(pr.config_value("filament_cost")) if pr else None
+                except Exception:
+                    got[n] = None
+            return got
+
+        def _post_filament(self, cfg):
+            usage = getattr(self, "_usage", None)
+            if usage is None:
+                return
+            names = {n for r in usage[0] for n in r["names"] if n}
+            orca_p = {k: v for k, v in self._orca_prices(names).items() if v}
+            over = clean_prices(cfg.get("FIL_PRICES"))
+            res = filament_summary(usage[0], make_price_for(over, orca_p), time.time())
+            for f in res["filaments"]:
+                f["orca"] = orca_p.get(f["name"]) if f["name"] else None
+                f["yours"] = over.get(f["key"]) if not f["key"].startswith("type:") else over.get("type:" + f["type"].upper())
+            types = sorted({f["type"].upper() for f in res["filaments"] if f["type"]})
+            self.post_message({"type": "filament", **res, "notes": usage[1], "currency": str(cfg.get("FIL_CURRENCY") or "")[:4],
+                               "typePrices": {t: over.get("type:" + t) for t in types}})
+
         def on_message(self, data):
             if not isinstance(data, dict):
                 return
@@ -3177,6 +4030,7 @@ if orca is not None:
                 self._start_watch()  # in case this Orca build didn't call on_load
                 self.post_message({"type": "init", "signedIn": bool(uid and token), "version": VERSION,
                                    "macros": clean_macros(cfg.get("MACROS")), "control": bool(cfg.get("CONTROL")),
+                                   "alerts": bool(cfg.get("ALERTS")), "queue": clean_queue(read_store(QUEUE_FILE, {})),
                                    "nickname": cfg.get("CXY_NICKNAME") or "", "avatar": cfg.get("CXY_AVATAR") or "",
                                    "lan": self._lan_page()})
                 # Paint straight away with what we knew last (this session, or the last time Orca ran).
@@ -3401,6 +4255,7 @@ if orca is not None:
                                 return
                             names = getattr(self, "_names", None) or printer_names(self._poll(uid, token, duid))
                             res = fetch_stats(uid, token, duid, names)
+                            self._stats_items = res.pop("_items", [])
                             self._stats = (uid, time.time(), res)
                             self.post_message({"type": "stats", **res})
                     except Exception as exc:
@@ -3474,6 +4329,154 @@ if orca is not None:
                         busy.discard(key)
 
                 self._thread(_lan)
+
+            elif action == "pref_alerts":
+                cfg["ALERTS"] = bool(data.get("on"))
+                self._write_cfg(cfg)
+                self.post_message({"type": "alerts", "on": cfg["ALERTS"]})
+
+            elif action in ("queue_add", "queue_move", "queue_remove"):
+                dn = str(data.get("dn") or "")[:64]
+                try:
+                    with self._queue_lock():
+                        q = read_store(QUEUE_FILE, {})
+                        if action == "queue_add":
+                            q = queue_add(q, dn, data.get("item") or {})
+                        elif action == "queue_move":
+                            q = queue_move(q, dn, str(data.get("id") or ""), _int(data.get("delta"), 1))
+                        else:
+                            q = queue_remove(q, dn, str(data.get("id") or ""))
+                        write_store(QUEUE_FILE, q)
+                    if action == "queue_add":
+                        self._job(dn, "Added to the queue.", True, True)
+                except ValueError as exc:
+                    self._job(dn, str(exc), False, True)
+                self._post_queue()
+
+            elif action in ("queue_start", "reprint"):
+                if not (uid and token):
+                    self.post_message({"type": "need_login"})
+                    return
+                dn = str(data.get("dn") or "")[:64]
+                if action == "queue_start":
+                    item = queue_find(read_store(QUEUE_FILE, {}), dn, str(data.get("id") or ""))
+                    if not item:
+                        self._job(dn, "That print isn't in the queue any more.", False, True)
+                        self._post_queue()
+                        return
+                else:
+                    item = clean_queue_item({"kind": "cloud", "gcodeId": data.get("gcodeId"), "name": data.get("name")})
+                    if not item:
+                        self._job(dn, "Creality Cloud didn't keep the file for this print, so it can't be printed again.",
+                                  False, True)
+                        return
+                try:
+                    ensure_hosts_approved_on_ui_thread(DEFAULT_ALLOWED_HOSTS)
+                except PermissionError as exc:
+                    self._job(dn, f"Network permission declined: {exc}", False, True)
+                    return
+                self._start_job(uid, token, duid, dn, item, action == "queue_start")
+
+            elif action in ("timelapses", "tl_cover"):
+                dn = str(data.get("dn") or "")[:64]
+                entry = read_lan().get(dn)
+                if action == "tl_cover":
+                    if not entry:
+                        return
+                    path = str(data.get("path") or "")[:300]
+                    busy = getattr(self, "_lan_busy", None)
+                    if busy is None:
+                        busy = self._lan_busy = set()
+                    key = ("tl_cover", dn, path)
+                    if key in busy:
+                        return
+                    try:
+                        self._approve(lan_entry_origins(entry))
+                    except PermissionError:
+                        return
+                    busy.add(key)
+
+                    def _cover():
+                        try:
+                            self.post_message({"type": "tl_cover", "dn": dn, "path": path, "data": lan_cover(entry, path)})
+                        except Exception as exc:
+                            self.post_message({"type": "tl_cover", "dn": dn, "path": path, "error": str(exc)[:120]})
+                        finally:
+                            busy.discard(key)
+
+                    self._thread(_cover)
+                    return
+                if entry:
+                    try:
+                        self._approve(lan_entry_origins(entry))
+                    except PermissionError:
+                        entry = None
+
+                def _tl():
+                    out = {"type": "timelapses", "dn": dn, "lan": [], "cloud": [], "lanNote": "", "cloudNote": ""}
+                    if entry and entry.get("moonraker"):
+                        try:
+                            out["lan"] = lan_timelapses(entry)
+                        except Exception as exc:
+                            out["lanNote"] = f"Couldn't read Klipper's time-lapses: {str(exc)[:150]}"
+                    if uid and token:
+                        try:
+                            out["cloud"] = cloud_timelapses(uid, token, duid, dn)
+                        except Exception as exc:
+                            out["cloudNote"] = f"Creality Cloud didn't list any ({str(exc)[:120]})."
+                    self.post_message(out)
+
+                self._thread(_tl)
+
+            elif action == "open_video":
+                url = str(data.get("url") or "")
+                if video_url_ok(url, read_lan()):
+                    webbrowser.open_new_tab(url)
+
+            elif action == "filament":
+                if not (uid and token):
+                    self.post_message({"type": "need_login"})
+                    return
+                printers = getattr(self, "_last_printers", None) or []
+                lan = read_lan()
+                try:
+                    for e in lan.values():
+                        self._approve(lan_entry_origins(e))
+                except PermissionError:
+                    lan = {}
+
+                def _fil():
+                    try:
+                        ps = printers or self._poll(uid, token, duid)
+                        items = getattr(self, "_stats_items", None)
+                        if items is None:
+                            res = fetch_stats(uid, token, duid, getattr(self, "_names", None) or printer_names(ps))
+                            items = self._stats_items = res.pop("_items", [])
+                        self._usage = collect_usage(ps, lan, items, read_store(PRINTS_LOG_FILE, []),
+                                                    time.time() - 200 * 86400)
+                        self.post_message({"type": "filament_ready"})
+                    except Exception as exc:
+                        self.post_message({"type": "filament", "error": str(exc)[:300]})
+
+                self._thread(_fil)
+
+            elif action == "filament_prices":
+                self._post_filament(cfg)
+
+            elif action == "filament_price_save":
+                prices = clean_prices(cfg.get("FIL_PRICES"))
+                key = str(data.get("key") or "")[:80]
+                n = _num(data.get("price"))
+                if key:
+                    if n is not None and 0 < n < 100_000:
+                        prices[key] = round(n, 2)
+                    else:
+                        prices.pop(key, None)
+                cfg["FIL_PRICES"] = clean_prices(prices)
+                if "currency" in data:
+                    cfg["FIL_CURRENCY"] = str(data.get("currency") or "")[:4]
+                self._write_cfg(cfg)
+                self._post_filament(cfg)
 
             elif action == "open_cloud":
                 open_in_system_browser(CLOUD_WEB_WORKBENCH)

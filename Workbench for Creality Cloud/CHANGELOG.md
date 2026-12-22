@@ -3,6 +3,17 @@
 Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
 Paste the top entry into the Orca Cloud **Changelog** box when you publish.
 
+## 1.6.0 (test build, not published yet)
+
+A print queue, filament costs, time-lapses and Print again.
+
+- **📋 Print queue for each printer.** Line up prints from the printer's own files (＋ Queue in 📁 Files), from your history (＋ Queue) or from 📤 Send to printers ("Add to each printer's queue"). Nothing starts by itself: when a print is done, the card shows "✓ Bed is clear: start next" and asks once more before it starts. Move prints up and down or remove them in the printer window's new 📋 Queue tab. The queue is saved, so it's still there after OrcaSlicer restarts. Printers with a CFS get their slots picked when the print starts, the same way Send does.
+- **↻ Print again from 🕘 History.** Uses the same file from your Creality Cloud files. Pick the printer (the one it printed on is picked for you), then start it or add it to that printer's queue. Prints that came from the printer's own files don't have a cloud file, so they say "from printer" instead.
+- **🧵 Filament used and what it cost, in 📊 Stats.** Grams, metres and cost for 7, 30 and 90 days, per printer and per month, plus the newest prints. Klipper printers you've set up on your network give the filament really used (cancelled prints too). Prints sent from Workbench use the slicer's figure. Prices come from your OrcaSlicer filament presets, and you can type your own price per filament or per material ("Any PLA") and your currency sign.
+- **🎞 Time-lapses tab in the printer window.** Lists the printer's time-lapses with a picture, plays them in Workbench and ⬇ Save opens them in your web browser. Works with moonraker-timelapse on Klipper printers you've set up on your network. Creality Cloud's own time-lapse list is tried too, but that hasn't been checked on a real printer yet.
+- **🔔 Alerts are now off unless you turn them on.** The new Alerts button above the cards switches the OrcaSlicer pop-ups for finished, failed and paused prints (a JKS prompt or a filament runout pauses too). With alerts on and a print queued, the "finished" pop-up says what's next. With alerts off, Workbench no longer checks the printers in the background.
+- **Sending to several printers is easier to find.** The tab is now "📤 Send to printers", there's a "📤 Send to several" button above the cards, and step 2 says you can tick one or several.
+
 ## 1.5.0 (test build, not published yet)
 
 A camera on the dashboard and a tidier printer window.
