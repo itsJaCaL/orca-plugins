@@ -3,6 +3,21 @@
 Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
 Paste the top entry into the Orca Cloud **Changelog** box when you publish.
 
+## 1.4.0 (test build, not published yet)
+
+More to see, more to control, and it feels quicker.
+
+- **Faster.** Cards refresh every 1.5 seconds for a few seconds after you press a control, every 3 seconds while printing, 7 seconds when idle and 20 seconds when everything is offline. The printer list is fetched once every 90 seconds instead of on every refresh. When you open the tab, the printers you saw last time show straight away ("Last known… updating") while the live status loads.
+- **More on each card:** finish time (like "done 14:35"), chamber target, and a 📹 mark when a camera is set up.
+- **More in the printer details:** target temperatures (now also on printers connected through CrealityBridge), flow, part/case/side fan speeds, light state, when the print started and filament used.
+- **New controls:** flow rate (50–150%), case and side fans, chamber heater (on printers that have one), and ❄ Cool down (nozzle and bed off). Light buttons show whether the light is on.
+- **Skip an object mid-print:** while printing, the details window lists the objects in the print. Press Skip on one (it asks first) and the printer stops printing just that object.
+- **All the files on a printer:** "⟳ Ask the printer" reads every page of the printer's file list, not just the first 5.
+- **📊 Stats tab:** prints, success rate, failed and cancelled, and hours for the last 7, 30 and 90 days, per printer, plus your most-printed files.
+- **History filters:** by printer, by result, and how many to show.
+- **Camera and Klipper extras on your own network (optional):** in a printer's details, type its address on your home network (like `192.168.1.50`, or a camera link). Workbench finds Moonraker and the webcam, then shows a live camera picture in the details window, Klipper messages, your bed mesh profiles as a coloured grid, and lifetime totals. Only addresses on your own network are accepted, and OrcaSlicer asks you once before Workbench talks to it. Nothing goes through Creality Cloud.
+- **📹 Creality Cloud ↗** opens Creality Cloud's own web workbench in your browser, for the camera on stock Creality printers.
+
 ## 1.3.4 (published 2026-12-20 via GitHub)
 
 - **Fixed: multi-colour (CFS) prints from the 📤 Send tab could pull filament from the wrong slot.** If a colour wasn't in the slot matching its place in the file, the printer ignored the match and used the slots in order, even an empty one. Workbench now tells the printer which filament in the file each slot is for, the same way Creality Print does. Thanks @lenonmoreschi.

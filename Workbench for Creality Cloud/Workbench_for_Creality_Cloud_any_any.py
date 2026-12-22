@@ -6,17 +6,15 @@
 # name = "Creality Cloud Workbench"
 # description = "All your Creality Cloud printers in one OrcaSlicer tab: live status, CFS colours, printer files, history, controls, macro buttons and G-code. Unofficial, not affiliated with Creality."
 # author = "JaCaL"
-# version = "1.3.4"
+# version = "1.4.0"
 # ///
-"""Creality Cloud Workbench for OrcaSlicer (v1.3.4).
+"""Creality Cloud Workbench for OrcaSlicer (v1.4.0).
 
 One tab for every printer on your Creality Cloud account: live status, temperatures,
 progress and time left, CFS slot colours, the files stored on each printer, your print
-history, printer controls (home, move, pause/resume, cancel, temps, fan, speed, light),
-saved macro buttons and a G-code box.
-
-Plugin type: Pages tab. Author: JaCaL.
-See README.md (setup), DESCRIPTION.md (Orca Cloud page) and CHANGELOG.md.
+history and 7/30/90-day stats, printer controls (home, move, pause/resume, cancel, temps,
+fans, speed, flow, light, skip an object), saved macro buttons, a G-code box, and an
+optional camera, bed mesh and Klipper message view for printers on your own network.
 
 Plugin type: Pages tab. Author: JaCaL.
 See README.md (setup), DESCRIPTION.md (Orca Cloud page) and CHANGELOG.md.
@@ -29,6 +27,7 @@ import hashlib
 import hmac
 import http.cookiejar
 import http.server
+import ipaddress
 import json
 import os
 import platform
@@ -50,7 +49,7 @@ try:
 except ImportError:
     orca = None
 
-VERSION = "1.3.4"
+VERSION = "1.4.0"
 BASE_URL = "https://www.crealitycloud.com"
 
 DEFAULT_ALLOWED_HOSTS = [
@@ -606,6 +605,11 @@ def normalize_printer(d: dict) -> dict:
     if not err and isinstance(live.get("err"), dict):
         err = live["err"].get("errcode") or live["err"].get("code")
     files_info = live.get("retGcodeFileInfo") if isinstance(live.get("retGcodeFileInfo"), dict) else {}
+    # Targets: the stock K2 and CrealityBridge report them as nozzleTemp2 / bedTemp2 / boxTemp2,
+    # older printers as targetNozzleTemp / targetBedTemp(0).
+    first = lambda *keys: next((live[k] for k in keys if live.get(k) not in (None, "")), None)
+    chamber_heater = "boxTemp2" in live
+    led = first("led_state", "lightSw")
     return {
         "deviceName": str(d.get("deviceName") or ""),
         "tbId": str(d.get("tbId") or ""),
@@ -623,11 +627,20 @@ def normalize_printer(d: dict) -> dict:
         "totalLayer": _int(live.get("TotalLayer") or live.get("totalLayer"), 0),
         "file": file_name,
         "nozzle": _num(live.get("nozzleTemp")),
-        "nozzleTarget": _num(live.get("targetNozzleTemp")),
-        "bed": _num(live.get("bedTemp")),
-        "bedTarget": _num(live.get("targetBedTemp")),
-        "chamber": _num(live.get("boxTemp")) if dtype.get("cavityTemperature") else None,
+        "nozzleTarget": _num(first("targetNozzleTemp", "nozzleTemp2")),
+        "bed": _num(first("bedTemp", "bedTemp0")),
+        "bedTarget": _num(first("targetBedTemp", "targetBedTemp0", "bedTemp2")),
+        "chamber": _num(live.get("boxTemp")) if dtype.get("cavityTemperature") or chamber_heater else None,
+        "chamberTarget": _num(live.get("boxTemp2")) if chamber_heater else None,
+        "chamberHeater": chamber_heater,
         "speed": _int(live.get("curFeedratePct") or live.get("printSpeed"), 0),
+        "flow": _int(live.get("curFlowratePct"), 0),
+        "fan": _num(first("modelFanPct", "fanSpeed")),
+        "caseFan": _num(live.get("caseFanPct")),
+        "auxFan": _num(live.get("auxiliaryFanPct")),
+        "led": None if led is None else _int(led, 0) > 0,
+        "printStart": _int(live.get("printStartTime"), 0),
+        "filamentM": _num(live.get("FilamentLen")),
         "position": str(live.get("curPosition") or ""),
         "multicolor": bool(dtype.get("multicolor")),
         "cfsConnected": _int(live.get("cfsConnect"), 0) == 1,
@@ -639,11 +652,42 @@ def normalize_printer(d: dict) -> dict:
     }
 
 
-def fetch_printers(uid: str, token: str, duid: str) -> list[dict]:
-    """Every printer on the account with its live status (one pollState call for all)."""
+def fetch_devices(uid: str, token: str, duid: str) -> list[dict]:
+    """The printers on the account (names, models, pictures), without live status."""
     res = cxy_post_json("/api/rest/print/cluster/ctl/getAvailableDevices",
                         {"page": 1, "pageSize": 100, "includeMatched": True}, uid, token, duid)
-    devices = [d for d in ((res.get("result") or {}).get("list") or []) if isinstance(d, dict) and d.get("deviceName")]
+    return [d for d in ((res.get("result") or {}).get("list") or []) if isinstance(d, dict) and d.get("deviceName")]
+
+
+DEVICE_LIST_S = 90      # the printer list rarely changes: ask for it again after this long (or on ⟳ Refresh)
+
+
+class DeviceCache:
+    """Keeps the account's printer list for DEVICE_LIST_S, so a refresh is one status call instead of two."""
+
+    def __init__(self, fetch=fetch_devices, clock=time.time):
+        self._fetch, self._clock = fetch, clock
+        self._lock = threading.Lock()
+        self._key, self._at, self._devices = None, 0.0, []
+
+    def get(self, uid: str, token: str, duid: str, fresh: bool = False) -> list[dict]:
+        with self._lock:
+            if not fresh and self._key == (uid, token) and self._clock() - self._at < DEVICE_LIST_S:
+                return list(self._devices)
+        devices = self._fetch(uid, token, duid)
+        with self._lock:
+            self._key, self._at, self._devices = (uid, token), self._clock(), list(devices)
+        return list(devices)
+
+    def forget(self):
+        with self._lock:
+            self._key, self._at, self._devices = None, 0.0, []
+
+
+def fetch_printers(uid: str, token: str, duid: str, devices: list[dict] | None = None) -> list[dict]:
+    """Every printer on the account with its live status (one pollState call for all)."""
+    if devices is None:
+        devices = fetch_devices(uid, token, duid)
     if not devices:
         return []
     poll = cxy_post_json("/api/rest/print/cluster/devices/pollState",
@@ -688,9 +732,69 @@ def fetch_history(uid: str, token: str, duid: str, page: int, names: dict) -> di
             "error": _int(r.get("printErr"), 0),
             "printer": names.get(dn) or names.get("model:" + str(printer.get("name") or "")) or str(printer.get("name") or ""),
             "model": str(printer.get("name") or ""),
+            "dn": dn,
         })
     total = _int(result.get("count") or result.get("totalCount") or result.get("total"), 0)
     return {"items": items, "page": page, "total": total, "more": len(items) >= 20}
+
+
+STATS_WINDOWS = (7, 30, 90)
+STATS_MAX_PAGES = 15        # 300 prints: enough for 90 days on most farms, and quick to read
+
+
+def _secs(ts) -> int:
+    ts = _int(ts, 0)
+    return ts // 1000 if ts > 10**12 else ts
+
+
+def history_stats(items: list[dict], now: float) -> dict:
+    """7/30/90-day totals from print history records: prints, finished, failed, cancelled, hours,
+    per printer and the most-printed files. A print still running counts as a print but not as finished."""
+    out = {}
+    for days in STATS_WINDOWS:
+        since = now - days * 86400
+        rows = [h for h in items if _secs(h.get("start")) >= since]
+        done = sum(1 for h in rows if h.get("label") == "Done")
+        failed = sum(1 for h in rows if h.get("label") in ("Failed", "Problem"))
+        cancelled = sum(1 for h in rows if h.get("label") == "Cancelled")
+        ended = done + failed + cancelled
+        per = {}
+        for h in rows:
+            name = h.get("printer") or h.get("model") or "Unknown printer"
+            p = per.setdefault(name, {"printer": name, "prints": 0, "done": 0, "hours": 0.0})
+            p["prints"] += 1
+            p["done"] += h.get("label") == "Done"
+            p["hours"] += max(0, _int(h.get("jobTime"), 0)) / 3600
+        files = {}
+        for h in rows:
+            files[h.get("name") or "Print"] = files.get(h.get("name") or "Print", 0) + 1
+        out[str(days)] = {
+            "prints": len(rows), "done": done, "failed": failed, "cancelled": cancelled,
+            "success": round(100 * done / ended) if ended else None,
+            "hours": round(sum(max(0, _int(h.get("jobTime"), 0)) for h in rows) / 3600, 1),
+            "printers": sorted(({**p, "hours": round(p["hours"], 1)} for p in per.values()),
+                               key=lambda p: (-p["prints"], p["printer"].lower())),
+            "files": [{"name": n, "count": c} for n, c in sorted(files.items(), key=lambda x: (-x[1], x[0].lower()))[:5]],
+        }
+    return out
+
+
+def fetch_stats(uid: str, token: str, duid: str, names: dict, now: float | None = None,
+                fetch_page=None) -> dict:
+    """Read history pages until they are older than the longest window (or STATS_MAX_PAGES), then add up."""
+    now = time.time() if now is None else now
+    fetch_page = fetch_page or (lambda page: fetch_history(uid, token, duid, page, names))
+    since, items, complete = now - max(STATS_WINDOWS) * 86400, [], True
+    for page in range(1, STATS_MAX_PAGES + 1):
+        res = fetch_page(page)
+        items += res["items"]
+        if not res["more"] or any(_secs(h.get("start")) and _secs(h.get("start")) < since for h in res["items"]):
+            break
+    else:
+        complete = False
+    oldest = min((_secs(h.get("start")) for h in items if _secs(h.get("start"))), default=0)
+    return {"windows": history_stats(items, now), "read": len(items), "complete": complete,
+            "oldest": oldest, "at": int(now)}
 
 
 # ------------------------------------------------------------------
@@ -756,6 +860,32 @@ def build_control(cmd: dict) -> tuple[dict, str]:
         if pct is None or not 10 <= pct <= 300:
             raise ValueError("Speed must be 10 to 300%.")
         return {"setFeedratePct": int(pct)}, f"Speed {int(pct)}%"
+    if kind == "flow":
+        pct = _num(cmd.get("pct"))
+        if pct is None or not 50 <= pct <= 150:
+            raise ValueError("Flow must be 50 to 150%.")
+        return {"setFlowratePct": int(pct)}, f"Flow {int(pct)}%"
+    if kind in ("casefan", "auxfan"):
+        pct = _num(cmd.get("pct"))
+        if pct is None or not 0 <= pct <= 100:
+            raise ValueError("Fan must be 0 to 100%.")
+        key, name = ("caseFanPct", "Case fan") if kind == "casefan" else ("auxiliaryFanPct", "Side fan")
+        return {key: int(pct)}, f"{name} {int(pct)}%"
+    if kind == "chamber":
+        t = _num(cmd.get("temp"))
+        if t is None or not 0 <= t <= 70:
+            raise ValueError("Pick a chamber temperature from 0 to 70°C.")
+        return {"boxTemp2": int(t)}, f"Chamber to {int(t)}°C" if t else "Chamber heater off"
+    if kind == "cooldown":
+        # Two separate commands (send_control sends one key at a time), like pressing Off twice.
+        return {"nozzleTemp": 0, "bedTemp": 0}, "Nozzle and bed heaters off"
+    if kind == "exclude":
+        oid = _num(cmd.get("id"))
+        name = str(cmd.get("name") or "")[:80]
+        if oid is None or oid != int(oid) or not 0 <= oid < 500:
+            raise ValueError("Unknown object.")
+        # The printer's own object number from printObjects, as Creality's app sends it.
+        return {"excludeObjectIds": [int(oid)]}, f"Skipping {name or 'object ' + str(int(oid))}"
     raise ValueError("Unknown command.")
 
 
@@ -804,7 +934,41 @@ def printer_rpc(uid: str, token: str, duid: str, tb_id: str, method: str, params
 
 
 def send_control(uid: str, token: str, duid: str, tb_id: str, params: dict) -> None:
-    printer_rpc(uid, token, duid, tb_id, "set", params)
+    """One "set" per key: stock printers expect a single setting per command."""
+    for key, value in params.items():
+        printer_rpc(uid, token, duid, tb_id, "set", {key: value})
+
+
+def fetch_print_objects(uid: str, token: str, duid: str, tb_id: str) -> list[dict]:
+    """The objects in the running print ([{id, name, excluded}]), for "skip this object".
+    An empty list means the printer didn't list any (not every printer can)."""
+    r = printer_rpc(uid, token, duid, tb_id, "get", {"printObjects": 1})
+    raw = r.get("printObjects") if isinstance(r, dict) else None
+    out = []
+    for i, o in enumerate(raw if isinstance(raw, list) else []):
+        if isinstance(o, dict) and str(o.get("name") or "").strip():
+            out.append({"id": _int(o.get("id"), i), "name": str(o["name"])[:120], "excluded": bool(o.get("excluded"))})
+    return out[:200]
+
+
+FILE_PAGES_MAX = 12         # 5 files a page: the newest 60 files (each page is one trip through the cloud)
+
+
+def fetch_printer_files(uid: str, token: str, duid: str, tb_id: str, ask=None) -> dict:
+    """Ask the printer for its file list page by page (reqGcodeFile: local files, page in the low 16 bits).
+    Returns {"files": [...newest first], "more": bool}."""
+    ask = ask or (lambda page: printer_rpc(uid, token, duid, tb_id, "get", {"reqGcodeFile": page}))
+    files, seen = [], set()
+    for page in range(FILE_PAGES_MAX):
+        r = ask(page)
+        info = r.get("retGcodeFileInfo") if isinstance(r.get("retGcodeFileInfo"), dict) else r
+        got = parse_printer_files((info or {}).get("fileinfo"))
+        new = [f for f in got if (f["folder"], f["name"]) not in seen]
+        if not new:
+            return {"files": sorted(files, key=lambda f: f["mtime"], reverse=True), "more": False}
+        seen.update((f["folder"], f["name"]) for f in new)
+        files += new
+    return {"files": sorted(files, key=lambda f: f["mtime"], reverse=True), "more": True}
 
 
 # ------------------------------------------------------------------
@@ -1276,6 +1440,238 @@ def auto_cfs(filaments: list[dict], cfs: list[dict]) -> list[dict]:
     return out
 
 
+# ------------------------------------------------------------------
+# On your own network (optional, per printer): camera, bed mesh, Klipper's message, lifetime totals.
+# Read-only GETs to an address the user typed. Controls still go through Creality Cloud.
+# ------------------------------------------------------------------
+
+LAN_TIMEOUT_S = 4
+SNAPSHOT_MAX_BYTES = 4_000_000
+LAN_HOSTS_FILE = "lan_hosts.json"   # in the plugin's own storage: approved at load next time
+
+
+def lan_host_ok(host: str) -> bool:
+    """Only addresses on your own network: private IPs, or names like printer.local / larry.lan / larry."""
+    host = str(host or "").strip().strip("[]").lower()
+    if not host or len(host) > 120:
+        return False
+    try:
+        ip = ipaddress.ip_address(host)
+        return (ip.is_private or ip.is_link_local) and not ip.is_loopback and not ip.is_multicast
+    except ValueError:
+        pass
+    if not re.fullmatch(r"[a-z0-9]([a-z0-9-]{0,62})(\.[a-z0-9-]{1,63})*", host):
+        return False
+    return "." not in host or host.rsplit(".", 1)[-1] in ("local", "lan", "home", "internal", "localdomain")
+
+
+def parse_lan_address(text: str) -> dict:
+    """What the user typed -> {scheme, host, port, path}. Raises ValueError for anything not on the LAN."""
+    text = str(text or "").strip()
+    if not text:
+        raise ValueError("Type the printer's address, like 192.168.1.50.")
+    if "://" not in text:
+        text = "http://" + text
+    u = urllib.parse.urlsplit(text)
+    if u.scheme not in ("http", "https") or u.username or u.password:
+        raise ValueError("Use an address like 192.168.1.50 or http://192.168.1.50:8080/?action=stream.")
+    if not lan_host_ok(u.hostname or ""):
+        raise ValueError("That isn't an address on your own network (like 192.168.1.50 or printer.local).")
+    try:
+        port = u.port
+    except ValueError:
+        raise ValueError("That port number isn't right.") from None
+    path = u.path + (("?" + u.query) if u.query else "")
+    return {"scheme": u.scheme, "host": u.hostname, "port": port, "path": "" if path in ("", "/") else path}
+
+
+def _origin(scheme: str, host: str, port) -> str:
+    h = f"[{host}]" if ":" in host else host
+    default = 443 if scheme == "https" else 80
+    return f"{scheme}://{h}" + (f":{port}" if port and port != default else "")
+
+
+def lan_origins_for(text: str) -> list[str]:
+    """The addresses Orca must allow before the plugin can look at this printer (asked on the UI thread)."""
+    a = parse_lan_address(text)
+    if a["path"] or (a["port"] and a["port"] != 7125):
+        return [_origin(a["scheme"], a["host"], a["port"])]
+    return [_origin(a["scheme"], a["host"], a["port"] or 7125), _origin(a["scheme"], a["host"], None)]
+
+
+def url_origin(url: str) -> str:
+    u = urllib.parse.urlsplit(url)
+    return _origin(u.scheme, u.hostname or "", u.port)
+
+
+_LAN_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))   # never send LAN calls via a proxy
+
+
+def lan_get(url: str, max_bytes: int = 2_000_000, timeout: float = LAN_TIMEOUT_S) -> tuple[str, bytes]:
+    u = urllib.parse.urlsplit(url)
+    if u.scheme not in ("http", "https") or not lan_host_ok(u.hostname or ""):
+        raise ValueError("Not an address on your own network.")
+    req = urllib.request.Request(url, headers={"User-Agent": "OrcaSlicer-Workbench"}, method="GET")
+    try:
+        with _LAN_OPENER.open(req, timeout=timeout) as resp:
+            data = resp.read(max_bytes + 1)
+            if len(data) > max_bytes:
+                raise RuntimeError("The answer was too big.")
+            return str(resp.headers.get("Content-Type") or ""), data
+    except urllib.error.HTTPError as exc:
+        if exc.code in (401, 403):
+            raise RuntimeError(f"The printer said no (HTTP {exc.code}). In Moonraker, add this PC's network to "
+                               "trusted_clients.") from exc
+        raise RuntimeError(f"HTTP {exc.code}") from exc
+
+
+def lan_json(url: str, getter=lan_get) -> dict:
+    _, data = getter(url)
+    res = json.loads(data.decode("utf-8", "replace"))
+    return res.get("result", res) if isinstance(res, dict) else {}
+
+
+def _is_image(ctype: str, data: bytes) -> bool:
+    return ctype.lower().startswith("image/") or data[:3] == b"\xff\xd8\xff" or data[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+def resolve_lan(text: str, getter=lan_get) -> dict:
+    """Work out what a typed address offers: Moonraker (Klipper) and/or a camera.
+    Returns {"addr", "moonraker", "snapshot", "stream", "rotate", "flipH", "flipV", "cam"}."""
+    a = parse_lan_address(text)
+    out = {"addr": str(text).strip(), "moonraker": "", "snapshot": "", "stream": "", "rotate": 0,
+           "flipH": False, "flipV": False, "cam": ""}
+    web = _origin(a["scheme"], a["host"], a["port"] if a["port"] != 7125 else None)
+
+    def try_snapshot(url):
+        try:
+            ctype, data = getter(url, SNAPSHOT_MAX_BYTES)
+            return _is_image(ctype, data)
+        except Exception:
+            return False
+
+    if a["path"]:  # a camera address someone copied from Fluidd, Mainsail or the printer's web page
+        full = _origin(a["scheme"], a["host"], a["port"]) + (a["path"] if a["path"].startswith("/") else "/" + a["path"])
+        snap = full.replace("action=stream", "action=snapshot")
+        if not try_snapshot(snap):
+            raise RuntimeError("No camera picture at that address.")
+        out.update(snapshot=snap, stream=full if "action=stream" in full else "", cam="Camera")
+        return out
+
+    moon = _origin(a["scheme"], a["host"], a["port"] or 7125)
+    try:
+        lan_json(moon + "/server/info", getter)
+        out["moonraker"] = moon
+    except Exception as exc:
+        log(f"[Workbench] No Moonraker at {moon}: {str(exc)[:160]}")
+    if out["moonraker"]:
+        try:
+            cams = lan_json(moon + "/server/webcams/list", getter).get("webcams") or []
+        except Exception:
+            cams = []
+        for cam in [c for c in cams if isinstance(c, dict) and c.get("enabled", True)]:
+            snap = urllib.parse.urljoin(web + "/", str(cam.get("snapshot_url") or ""))
+            stream = urllib.parse.urljoin(web + "/", str(cam.get("stream_url") or ""))
+            if not cam.get("snapshot_url") and "action=stream" in stream:
+                snap = stream.replace("action=stream", "action=snapshot")
+            if not (lan_host_ok(urllib.parse.urlsplit(snap).hostname or "") and try_snapshot(snap)):
+                continue
+            rot = _int(cam.get("rotation"), 0)
+            out.update(snapshot=snap, stream=stream if cam.get("stream_url") and "mjpeg" in
+                       str(cam.get("service") or "mjpegstreamer").lower() else "",
+                       rotate=rot if rot in (0, 90, 180, 270) else 0, flipH=bool(cam.get("flip_horizontal")),
+                       flipV=bool(cam.get("flip_vertical")), cam=str(cam.get("name") or "Camera")[:40])
+            break
+    if not out["snapshot"]:
+        for path in (("/?action=snapshot", "/webcam/?action=snapshot") if a["port"] not in (None, 7125)
+                     else ("/webcam/?action=snapshot",)):
+            if try_snapshot(web + path):
+                out.update(snapshot=web + path, stream=web + path.replace("snapshot", "stream"), cam="Camera")
+                break
+    if not out["moonraker"] and not out["snapshot"]:
+        raise RuntimeError("Nothing answered at that address. Check the printer is on, and the address is the "
+                           "one you use for Fluidd, Mainsail or the printer's web page.")
+    return out
+
+
+def clean_lan_entry(e) -> dict | None:
+    """A saved LAN entry, re-checked so a bad config can't point the plugin anywhere else."""
+    if not isinstance(e, dict):
+        return None
+    out = {"addr": str(e.get("addr") or "")[:200], "rotate": _int(e.get("rotate"), 0) % 360,
+           "flipH": bool(e.get("flipH")), "flipV": bool(e.get("flipV")), "cam": str(e.get("cam") or "")[:40]}
+    for k in ("moonraker", "snapshot", "stream"):
+        v = str(e.get(k) or "")
+        u = urllib.parse.urlsplit(v) if v else None
+        out[k] = v if u and u.scheme in ("http", "https") and lan_host_ok(u.hostname or "") else ""
+    return out if out["moonraker"] or out["snapshot"] else None
+
+
+def lan_entry_origins(e: dict) -> list[str]:
+    return sorted({url_origin(e[k]) for k in ("moonraker", "snapshot") if e.get(k)})
+
+
+def parse_mesh(bm: dict) -> list[dict]:
+    """Moonraker's bed_mesh -> [{name, active, min:[x,y], max:[x,y], points:[[z...] rows from front]}]."""
+    out = []
+
+    def ok(points):
+        return (isinstance(points, list) and points and all(isinstance(r, list) and r for r in points)
+                and len(points) <= 60 and all(len(r) <= 60 for r in points))
+
+    pm = bm.get("probed_matrix")
+    if ok(pm) and bm.get("mesh_max") and bm.get("mesh_min") and any(any(v for v in r) for r in pm):
+        out.append({"name": bm.get("profile_name") or "Active mesh", "active": True,
+                    "min": list(bm["mesh_min"])[:2], "max": list(bm["mesh_max"])[:2],
+                    "points": [[round(_num(v, 0.0), 4) for v in r] for r in pm]})
+    for name, prof in list((bm.get("profiles") or {}).items())[:12]:
+        if not isinstance(prof, dict) or not ok(prof.get("points")):
+            continue
+        mp = prof.get("mesh_params") or {}
+        out.append({"name": str(name)[:40], "active": False,
+                    "min": [_num(mp.get("min_x"), 0.0), _num(mp.get("min_y"), 0.0)],
+                    "max": [_num(mp.get("max_x"), 0.0), _num(mp.get("max_y"), 0.0)],
+                    "points": [[round(_num(v, 0.0), 4) for v in r] for r in prof["points"]]})
+    return out
+
+
+def fetch_lan_info(e: dict, getter=lan_get, with_mesh: bool = True) -> dict:
+    """Klipper's message, state and lifetime totals (and the bed meshes) from Moonraker."""
+    moon = e.get("moonraker")
+    if not moon:
+        return {}
+    q = "print_stats=state,message,filename&display_status=message&webhooks=state,state_message" + \
+        ("&bed_mesh" if with_mesh else "")
+    st = (lan_json(f"{moon}/printer/objects/query?{q}", getter).get("status") or {})
+    ps, ds, wh = st.get("print_stats") or {}, st.get("display_status") or {}, st.get("webhooks") or {}
+    msgs = [str(m).strip() for m in (ds.get("message"), ps.get("message")) if m and str(m).strip()]
+    if wh.get("state") and wh.get("state") != "ready":
+        msgs.append(str(wh.get("state_message") or wh.get("state")).strip())
+    out = {"klipper": str(wh.get("state") or ""), "job": str(ps.get("state") or ""),
+           "messages": list(dict.fromkeys(m[:300] for m in msgs))}
+    if with_mesh:
+        out["meshes"] = parse_mesh(st.get("bed_mesh") or {})
+    try:
+        t = lan_json(f"{moon}/server/history/totals", getter).get("job_totals") or {}
+        out["totals"] = {"jobs": _int(t.get("total_jobs"), 0), "printHours": round(_num(t.get("total_print_time"), 0) / 3600, 1),
+                         "filamentM": round(_num(t.get("total_filament_used"), 0) / 1000, 1),
+                         "longestHours": round(_num(t.get("longest_print"), 0) / 3600, 1)}
+    except Exception:
+        pass
+    return out
+
+
+def snapshot_data_url(e: dict, getter=lan_get) -> str:
+    ctype, data = getter(e["snapshot"], SNAPSHOT_MAX_BYTES)
+    if not _is_image(ctype, data):
+        raise RuntimeError("The camera didn't send a picture.")
+    mime = "image/png" if data[:8] == b"\x89PNG\r\n\x1a\n" else "image/jpeg"
+    return f"data:{mime};base64," + base64.b64encode(data).decode("ascii")
+
+
+CLOUD_WEB_WORKBENCH = "https://www.crealitycloud.com/flowslicer/device"
+
+
 PAGE_HTML = r"""<!doctype html>
 <html lang="en">
 <head>
@@ -1493,6 +1889,37 @@ button{font:inherit;}
 .madd{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
 .madd .full{grid-column:1/-1;}
 .foot{font-size:11.5px;color:var(--muted);text-align:center;padding:14px 0 4px;}
+.eta{color:var(--muted);font-size:12px;}
+.cardcam{font-size:12px;margin-left:6px;cursor:help;}
+.hbtns{display:flex;gap:6px;margin-left:auto;align-items:center;}
+.cam{position:relative;height:300px;background:#000;border-radius:10px;overflow:hidden;display:flex;align-items:center;justify-content:center;border:1px solid var(--border);}
+.cam.big{height:68vh;}
+.cam img{display:block;object-fit:contain;transition:none;}
+.cam .camnote{position:absolute;left:8px;bottom:6px;font-size:11px;color:#ddd;background:rgba(0,0,0,.55);padding:2px 8px;border-radius:999px;}
+.lanrow{display:flex;gap:6px;align-items:center;flex-wrap:wrap;}
+.lanrow input{flex:1;min-width:180px;background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--fg);padding:6px 9px;font:inherit;}
+.lanrow input:focus{outline:none;border-color:var(--accent);}
+.kmsg{background:color-mix(in srgb,var(--wb-info) 10%,transparent);border:1px solid color-mix(in srgb,var(--wb-info) 35%,transparent);border-radius:8px;padding:6px 10px;font-size:12.5px;margin-bottom:6px;}
+.mesh{display:grid;gap:2px;margin-top:8px;}
+.mesh i{display:block;height:22px;border-radius:3px;font-style:normal;font-size:9.5px;color:#fff;text-shadow:0 0 2px #000;display:flex;align-items:center;justify-content:center;}
+.meshkey{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);margin-top:4px;}
+.objrow{display:flex;gap:8px;align-items:center;padding:5px 0;border-top:1px solid var(--border);font-size:12.5px;}
+.objrow:first-child{border-top:0;}
+.objrow .on{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.objrow.gone .on{text-decoration:line-through;color:var(--muted);}
+.stats{max-width:980px;}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin-bottom:14px;}
+.tile{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:10px 14px;}
+.tile span{display:block;font-size:11.5px;color:var(--muted);}
+.tile b{font-size:22px;}
+.stbl{width:100%;border-collapse:collapse;font-size:12.5px;background:var(--card);border:1px solid var(--border);border-radius:10px;overflow:hidden;margin-bottom:14px;}
+.stbl th{text-align:left;font-size:11.5px;color:var(--muted);font-weight:600;padding:7px 10px;}
+.stbl td{padding:7px 10px;border-top:1px solid var(--border);}
+.stbl td.n,.stbl th.n{text-align:right;white-space:nowrap;}
+.sbar{height:6px;background:var(--rl-well);border-radius:999px;overflow:hidden;min-width:80px;}
+.sbar i{display:block;height:100%;background:var(--rl-accent);}
+.hfilters{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;align-items:center;}
+.hfilters select{background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--fg);padding:6px 9px;font:inherit;}
 @media (forced-colors:active){
   .bar{border:1px solid CanvasText;}
   .bar i{forced-color-adjust:none;background:Highlight;}
@@ -1620,6 +2047,7 @@ button{font:inherit;}
       <button class="pill active" data-tab="printers">🖨 Printers</button>
       <button class="pill" data-tab="send">📤 Send</button>
       <button class="pill" data-tab="history">🕘 History</button>
+      <button class="pill" data-tab="stats">📊 Stats</button>
     </div>
     <div class="spacer"></div>
     <span class="updated" id="updated"></span>
@@ -1654,8 +2082,16 @@ button{font:inherit;}
     </div>
     <div id="historyView" style="display:none">
       <div class="error-line" id="historyError" style="display:none"></div>
+      <div class="hfilters"><select id="hPrinter"><option value="">Every printer</option></select>
+        <select id="hResult"><option value="">Every result</option><option>Done</option><option>Failed</option><option>Cancelled</option><option>Printing</option></select>
+        <span class="small" id="hCount"></span></div>
       <div class="hist" id="hist"></div>
       <div class="more"><button class="btn secondary" id="moreBtn" style="display:none">Load more</button></div>
+    </div>
+    <div id="statsView" class="stats" style="display:none">
+      <div class="error-line" id="statsError" style="display:none"></div>
+      <div class="summary" id="statsWin"></div>
+      <div id="statsBody"><div class="small">Loading…</div></div>
     </div>
     <div class="foot">Controls go to the printer through Creality Cloud, the same way Creality's app sends them. Unofficial, not affiliated with Creality.</div>
   </div>
@@ -1664,8 +2100,9 @@ button{font:inherit;}
 <div class="backdrop" id="detailBackdrop">
   <div class="modal">
     <div class="mhead"><img class="pimg" id="dImg" alt=""><div><h3 id="dName"></h3><div class="pmodel" id="dModel"></div></div>
-      <span class="badge" id="dBadge" style="margin-left:12px"></span><button class="close" data-close>×</button></div>
-    <div class="mbody" id="dBody"><div id="dStatus"></div><div id="dCtl"></div><div id="dTune"></div><div id="dMacro"></div><div id="dRest"></div></div>
+      <span class="badge" id="dBadge" style="margin-left:12px"></span>
+      <div class="hbtns"><button class="cb" id="dCloud" title="Opens Creality Cloud's own printer page in your web browser. Its live view works there for printers with a Creality camera or CrealityBridge video.">📹 Creality Cloud ↗</button><button class="close" data-close style="margin-left:4px">×</button></div></div>
+    <div class="mbody" id="dBody"><div id="dStatus"></div><div id="dCam"></div><div id="dCtl"></div><div id="dObj"></div><div id="dTune"></div><div id="dLan"></div><div id="dMacro"></div><div id="dRest"></div></div>
   </div>
 </div>
 
@@ -1698,13 +2135,20 @@ button{font:inherit;}
 const $ = id => document.getElementById(id);
 const S = {signedIn:false, tab:"printers", printers:[], filter:"All", hist:[], histPage:1, timer:null, openDn:null, at:0,
   control:false, step:10, msg:{}, msgOk:{}, confirm:{}, tuneFor:null, macros:[], recent:{}, macroFor:null,
-  plates:[], plateIdx:0, farmSel:{}, farmBusy:false, farmArmed:false, nameEdited:false};
-const POLL_MS = 5000;
+  plates:[], plateIdx:0, farmSel:{}, farmBusy:false, farmArmed:false, nameEdited:false,
+  lan:{}, lanInfo:{}, lanMsg:{}, meshPick:{}, cam:null, objects:{}, objMsg:{}, filesMsg:{}, burstUntil:0, tuneSig:"",
+  stats:null, statsWin:"30", statsBusy:false, hPrinter:"", hResult:""};
+// Refresh: quick right after a command, every 3 s while something prints, slower when all are idle or offline.
+const POLL = {burst:1500, printing:3000, idle:7000, offline:20000};
 
 function esc(s){return String(s ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function dur(sec){sec=Math.max(0,Math.round(sec||0)); const h=Math.floor(sec/3600), m=Math.floor(sec%3600/60); return h?`${h}h ${m}m`:`${m}m`;}
 function temp(v,t){if(v==null) return "–"; let s=`${Math.round(v)}°`; if(t) s+=` / ${Math.round(t)}°`; return s;}
 function size(b){if(!b) return ""; const u=["B","KB","MB","GB"]; let i=0; while(b>=1024&&i<3){b/=1024;i++;} return `${b.toFixed(i?1:0)} ${u[i]}`;}
+function setHtml(el, html){ if(el && el._h!==html){ el.innerHTML=html; el._h=html; } }
+function clock(sec){ return new Date(Date.now()+sec*1000).toLocaleTimeString([], {hour:"numeric", minute:"2-digit"}); }
+function eta(p){ if(!p.timeLeft||p.label!=="Printing") return ""; const d=new Date(Date.now()+p.timeLeft*1000), today=new Date();
+  return "done ~"+(d.toDateString()===today.toDateString()?"":d.toLocaleDateString([], {weekday:"short"})+" ")+clock(p.timeLeft); }
 function when(ts){if(!ts) return ""; if(ts>1e12) ts=Math.round(ts/1000); return new Date(ts*1000).toLocaleString([], {dateStyle:"medium", timeStyle:"short"});}
 
 function renderAuth(signedIn, nick, avatar){
@@ -1718,7 +2162,7 @@ function renderAuth(signedIn, nick, avatar){
 }
 
 function showSignedOut(){
-  $("summary").innerHTML=""; $("updated").textContent="";
+  $("summary").innerHTML=""; $("updated").textContent=""; stopCam();
   $("grid").innerHTML = `<div class="empty-state" style="grid-column:1/-1"><h3>Sign in to see your printers</h3>
     <p>Use the same Creality Cloud account as the Creality app.</p><button class="btn" onclick="openLogin()">Sign in</button></div>`;
   $("hist").innerHTML=""; $("moreBtn").style.display="none";
@@ -1734,13 +2178,14 @@ function card(p){
   const active = ["Printing","Paused"].includes(p.label);
   const job = active || p.label==="Complete" ? `<div class="job"><div class="file">${esc(p.file||"Print")}</div>
       <div class="bar"><i style="width:${p.progress}%"></i></div>
-      <div class="meta"><span>${p.progress}%${p.layer?` · layer ${p.layer}${p.totalLayer?"/"+p.totalLayer:""}`:""}</span><span>${active&&p.timeLeft?dur(p.timeLeft)+" left":""}</span></div></div>` : "";
+      <div class="meta"><span>${p.progress}%${p.layer?` · layer ${p.layer}${p.totalLayer?"/"+p.totalLayer:""}`:""}</span><span>${active&&p.timeLeft?dur(p.timeLeft)+" left":""}</span></div>
+      ${eta(p)?`<div class="eta">${esc(eta(p))}</div>`:""}</div>` : "";
   const err = p.label==="Error" || p.error ? `<div class="small" style="color:var(--danger)">Error${p.error?` code ${p.error}`:""}</div>` : "";
-  return `<div class="card ${p.online?"":"offline"}" data-dn="${esc(p.deviceName)}">
+  return `<div class="card ${p.online?"":"offline"}" data-dn="${esc(p.deviceName)}" data-key="${esc(p.deviceName)}">
     <div class="card-head"><img class="pimg" src="${esc(p.thumbnail)}" alt="" onerror="this.style.visibility='hidden'">
-      <div style="min-width:0"><div class="pname">${esc(p.name)}</div><div class="pmodel">${esc(p.model)}</div></div>
+      <div style="min-width:0"><div class="pname">${esc(p.name)}${S.lan[p.deviceName]&&S.lan[p.deviceName].camera?`<span class="cardcam" title="Camera on your network: open the printer to watch">📹</span>`:""}</div><div class="pmodel">${esc(p.model)}</div></div>
       <span class="badge b-${esc(p.label.split(" ")[0])}">${esc(p.label)}</span></div>
-    ${p.online?`<div class="temps"><span>Nozzle <b>${temp(p.nozzle,p.nozzleTarget)}</b></span><span>Bed <b>${temp(p.bed,p.bedTarget)}</b></span>${p.chamber!=null?`<span>Chamber <b>${temp(p.chamber)}</b></span>`:""}</div>`:""}
+    ${p.online?`<div class="temps"><span>Nozzle <b>${temp(p.nozzle,p.nozzleTarget)}</b></span><span>Bed <b>${temp(p.bed,p.bedTarget)}</b></span>${p.chamber!=null?`<span>Chamber <b>${temp(p.chamber,p.chamberTarget)}</b></span>`:""}</div>`:""}
     ${job}${err}${swatches(p)}
     ${p.files.length?`<div class="small">${p.files.length} file${p.files.length>1?"s":""} on the printer</div>`:""}
     ${S.control&&p.online?ctlBlock(p):""}
@@ -1787,7 +2232,9 @@ function ctlBlock(p){
   const msg=S.msg[dn]||(off?"Offline":mv?"Moving and homing are off while a print is running.":"");
   return `<div class="ctl" data-dn="${esc(dn)}" data-tb="${esc(p.tbId)}">
     <div class="crow">${pr}${cc}<span class="cspacer"></span>
-      <button class="cb" data-k="led" data-on="1" ${off?"disabled":""} title="Light on">💡 On</button><button class="cb" data-k="led" data-on="0" ${off?"disabled":""} title="Light off">Off</button></div>
+      <button class="cb ${p.led===true?"sel":""}" data-k="led" data-on="1" ${off?"disabled":""} title="Light on">💡 On</button><button class="cb ${p.led===false?"sel":""}" data-k="led" data-on="0" ${off?"disabled":""} title="Light off">Off</button></div>
+    <div class="crow"><span class="clabel">Heat</span><button class="cb" data-k="cooldown" ${off||active?"disabled":""} title="Turn the nozzle and bed heaters off">❄ Cool down</button>
+      <span class="small">${p.online?`Nozzle ${temp(p.nozzle,p.nozzleTarget)} · Bed ${temp(p.bed,p.bedTarget)}`:""}</span></div>
     <div class="crow"><span class="clabel">Home</span>
       <button class="cb" data-k="home" data-axes="all" ${mv?"disabled":""}>⌂ All</button>
       <button class="cb" data-k="home" data-axes="xy" ${mv?"disabled":""}>XY</button>
@@ -1803,26 +2250,42 @@ function ctlBlock(p){
 }
 function tuneBlock(p){
   const q=(what,vals,unit)=>vals.map(v=>`<button class="cb" data-k="quick" data-what="${what}" data-v="${v}">${v}${unit}</button>`).join("");
-  const temp=(what,label,max,vals)=>`<div class="trow"><div class="tl">${label}</div>
-    <div class="tin"><div class="box"><input type="number" min="0" max="${max}" data-in="${what}" placeholder="0"><span class="unit">°C</span></div>
+  const temp=(what,label,max,vals,cur)=>`<div class="trow"><div class="tl">${label}</div>
+    <div class="tin"><div class="box"><input type="number" min="0" max="${max}" data-in="${what}" placeholder="${Math.round(cur||0)}"><span class="unit">°C</span></div>
       <button class="cb" data-k="set" data-what="${what}">Set</button></div>
     <div class="presets">${q(what,vals,"°")}<button class="cb off" data-k="off" data-what="${what}">Off</button></div></div>`;
   return `<div class="section"><h4>Temperature, fan and speed</h4><div class="ctl" data-dn="${esc(p.deviceName)}" data-tb="${esc(p.tbId)}" style="border:0;padding:0">
     <div class="tune2">
-      ${temp("nozzle","Nozzle",350,[200,220,240,260])}
-      ${temp("bed","Bed",130,[50,60,70,80])}
+      ${temp("nozzle","Nozzle",350,[200,220,240,260],p.nozzleTarget)}
+      ${temp("bed","Bed",130,[50,60,70,80],p.bedTarget)}
+      ${p.chamberHeater?temp("chamber","Chamber",70,[35,45,55,60],p.chamberTarget):""}
       <div class="trow"><div class="tl">Part fan</div>
-        <div class="tin"><input type="range" min="0" max="100" step="5" value="0" data-in="fan" oninput="this.nextElementSibling.textContent=this.value+'%'"><span class="rv">0%</span>
+        <div class="tin"><input type="range" min="0" max="100" step="5" value="${Math.round(p.fan||0)}" data-in="fan" oninput="this.nextElementSibling.textContent=this.value+'%'"><span class="rv">${Math.round(p.fan||0)}%</span>
           <button class="cb" data-k="set" data-what="fan">Set</button></div>
         <div class="presets">${q("fan",[0,50,100],"%")}</div></div>
+      ${fanRow("casefan","Case fan",p.caseFan)}${fanRow("auxfan","Side fan",p.auxFan)}
       <div class="trow"><div class="tl">Print speed</div>
         <div class="tin"><div class="box"><input type="number" min="10" max="300" data-in="speed" placeholder="${p.speed||100}"><span class="unit">%</span></div>
           <button class="cb" data-k="set" data-what="speed">Set</button></div>
         <div class="presets">${q("speed",[50,75,100,125,150],"%")}</div></div>
+      <div class="trow"><div class="tl">Flow</div>
+        <div class="tin"><div class="box"><input type="number" min="50" max="150" data-in="flow" placeholder="${p.flow||100}"><span class="unit">%</span></div>
+          <button class="cb" data-k="set" data-what="flow">Set</button></div>
+        <div class="presets">${q("flow",[90,95,100,105,110],"%")}</div></div>
     </div></div></div>`;
 }
+// Case and side fans only show on printers that report them (K1/K2 series, CrealityBridge).
+function fanRow(what,label,cur){ if(cur==null) return "";
+  const q=[0,50,100].map(v=>`<button class="cb" data-k="quick" data-what="${what}" data-v="${v}">${v}%</button>`).join("");
+  return `<div class="trow"><div class="tl">${label}</div>
+    <div class="tin"><input type="range" min="0" max="100" step="5" value="${Math.round(cur)}" data-in="${what}" oninput="this.nextElementSibling.textContent=this.value+'%'"><span class="rv">${Math.round(cur)}%</span>
+      <button class="cb" data-k="set" data-what="${what}">Set</button></div>
+    <div class="presets">${q}</div></div>`; }
+function tuneSig(p){ return [p.deviceName,p.online,p.chamberHeater,p.caseFan!=null,p.auxFan!=null].join("|"); }
 function rerender(){ renderPrinters(); }
 function sendCtl(dn,tb,cmd){ S.msg[dn]="Sending…"; S.msgOk[dn]=null; rerender(); orca.postMessage({action:"control", dn, tbId:tb, cmd}); }
+const PCT=["fan","speed","flow","casefan","auxfan"];
+function arm(key){ S.confirm[key]=true; rerender(); setTimeout(()=>{ if(S.confirm[key]){ delete S.confirm[key]; rerender(); } },5000); }
 function onCtl(e){
   const b=e.target.closest(".cb"); if(!b||b.disabled) return;
   const box=b.closest(".ctl"); if(!box) return;
@@ -1846,6 +2309,11 @@ function onCtl(e){
     const scope=box.querySelector('[data-in="mscope"]').value;
     orca.postMessage({action:"macros_save", macros:S.macros.concat([{id:"", label, gcode, dn:scope==="all"?"":dn}])}); return; }
   if(k==="mdel"){ orca.postMessage({action:"macros_save", macros:S.macros.filter(m=>m.id!==b.dataset.id)}); return; }
+  if(k==="objload"){ S.objMsg[dn]="Asking the printer…"; renderDetail(); orca.postMessage({action:"objects", dn, tbId:tb}); return; }
+  if(k==="objskip-ask"){ arm(dn+":o:"+b.dataset.id); return; }
+  if(k==="objskip"){ delete S.confirm[dn+":o:"+b.dataset.id]; S.objMsg[dn]="Skipping "+b.dataset.name+"…";
+    sendCtl(dn,tb,{kind:"exclude", id:+b.dataset.id, name:b.dataset.name}); setTimeout(()=>orca.postMessage({action:"objects", dn, tbId:tb}),2500); return; }
+  if(k==="filesload"){ S.filesMsg[dn]="Asking the printer for its files…"; renderDetail(); orca.postMessage({action:"files", dn, tbId:tb}); return; }
   if(k==="pfile-ask"){ const key=dn+":f:"+b.dataset.i; S.confirm[key]=true; rerender(); setTimeout(()=>{ if(S.confirm[key]){ delete S.confirm[key]; rerender(); } },5000); return; }
   if(k==="pfile"){ delete S.confirm[dn+":f:"+b.dataset.i]; const p=S.printers.find(x=>x.deviceName===dn), f=p&&p.files[+b.dataset.i];
     if(!f) return; sendCtl(dn,tb,{kind:"print_file", folder:f.folder, name:f.name}); return; }
@@ -1856,10 +2324,10 @@ function onCtl(e){
   else if(k==="home") cmd={kind:"home", axes:b.dataset.axes};
   else if(k==="led") cmd={kind:"led", on:b.dataset.on==="1"};
   else if(k==="off") cmd={kind:b.dataset.what, temp:0};
-  else if(k==="quick"){ const w=b.dataset.what, v=+b.dataset.v; cmd=(w==="fan"||w==="speed")?{kind:w, pct:v}:{kind:w, temp:v}; }
+  else if(k==="quick"){ const w=b.dataset.what, v=+b.dataset.v; cmd=PCT.includes(w)?{kind:w, pct:v}:{kind:w, temp:v}; }
   else if(k==="set"){ const inp=box.querySelector(`[data-in="${b.dataset.what}"]`), w=b.dataset.what;
     if(inp.value==="" && inp.type!=="range"){ inp.focus(); return; }
-    const v=Number(inp.value); if(!Number.isFinite(v)) return; cmd=(w==="fan"||w==="speed")?{kind:w, pct:v}:{kind:w, temp:v}; }
+    const v=Number(inp.value); if(!Number.isFinite(v)) return; cmd=PCT.includes(w)?{kind:w, pct:v}:{kind:w, temp:v}; }
   else cmd={kind:k};
   sendCtl(dn,tb,cmd);
 }
@@ -1878,45 +2346,174 @@ function renderPrinters(){
     (S.filter==="Printing"&&["Printing","Paused"].includes(p.label)) || (S.filter==="Problem"&&p.label!=="Offline"&&(p.label==="Error"||p.error)) ||
     (S.filter==="Idle"&&p.label!=="Offline"&&!["Printing","Paused","Error"].includes(p.label)&&!p.error);
   const list=ps.filter(p=>keep(p));
-  $("grid").innerHTML = list.length ? list.map(card).join("") :
-    `<div class="empty-state" style="grid-column:1/-1"><h3>${ps.length?"No printers here":"No printers on this account"}</h3><p>${ps.length?"Pick another filter above.":"Add a printer in the Creality Cloud app first."}</p></div>`;
+  paintGrid(list.length ? list.map(p=>[p.deviceName, card(p)]) :
+    [["empty",`<div class="empty-state" data-key="empty" style="grid-column:1/-1"><h3>${ps.length?"No printers here":"No printers on this account"}</h3><p>${ps.length?"Pick another filter above.":"Add a printer in the Creality Cloud app first."}</p></div>`]]);
   if(S.openDn) renderDetail();
+}
+// Only cards that changed are redrawn: no flicker, and the one under the mouse stays put.
+function paintGrid(items){
+  const g=$("grid"), kids=[...g.children];
+  if(kids.length!==items.length || items.some(([k],i)=>kids[i].dataset.key!==k)){
+    g.innerHTML=items.map(x=>x[1]).join(""); [...g.children].forEach((el,i)=>el._h=items[i]&&items[i][1]); return; }
+  items.forEach(([k,h],i)=>{ if(kids[i]._h!==h){ const t=document.createElement("template"); t.innerHTML=h.trim();
+    const n=t.content.firstElementChild; n._h=h; kids[i].replaceWith(n); } });
 }
 
 function renderDetail(){
   const p=S.printers.find(x=>x.deviceName===S.openDn); if(!p) return;
+  const dn=p.deviceName, lan=S.lan[dn]||null, info=S.lanInfo[dn]||{};
   $("dImg").src=p.thumbnail; $("dName").textContent=p.name; $("dModel").textContent=p.model;
   const b=$("dBadge"); b.textContent=p.label; b.className="badge b-"+p.label.split(" ")[0];
   const kv=[["State",p.label]];
   const reads=[["Nozzle",temp(p.nozzle,p.nozzleTarget)],["Bed",temp(p.bed,p.bedTarget)]];
-  if(p.chamber!=null) reads.push(["Chamber",temp(p.chamber)]);
+  if(p.chamber!=null) reads.push(["Chamber",temp(p.chamber,p.chamberTarget)]);
   if(p.speed) reads.push(["Speed",p.speed+"%"]);
-  if(["Printing","Paused","Complete"].includes(p.label)){ kv.push(["File",p.file||"–"],["Progress",p.progress+"%"],["Time left",dur(p.timeLeft)],["Printing for",dur(p.jobTime)]); if(p.layer) kv.push(["Layer",p.layer+(p.totalLayer?" / "+p.totalLayer:"")]); }
+  if(p.flow) reads.push(["Flow",p.flow+"%"]);
+  if(p.fan!=null) reads.push(["Part fan",Math.round(p.fan)+"%"]);
+  if(p.caseFan!=null) reads.push(["Case fan",Math.round(p.caseFan)+"%"]);
+  if(p.auxFan!=null) reads.push(["Side fan",Math.round(p.auxFan)+"%"]);
+  if(p.led!=null) reads.push(["Light",p.led?"On":"Off"]);
+  if(["Printing","Paused","Complete"].includes(p.label)){ kv.push(["File",p.file||"–"],["Progress",p.progress+"%"],["Time left",dur(p.timeLeft)],["Printing for",dur(p.jobTime||(p.printStart&&p.label!=="Complete"?Math.max(0,Date.now()/1000-p.printStart):0))]);
+    if(eta(p)) kv.push(["Finishes",eta(p).replace("done ~","")]);
+    if(p.printStart) kv.push(["Started",when(p.printStart)]);
+    if(p.layer) kv.push(["Layer",p.layer+(p.totalLayer?" / "+p.totalLayer:"")]);
+    if(p.filamentM) kv.push(["Filament used",p.filamentM+" m"]); }
   if(p.position) kv.push(["Position",p.position]);
   if(p.error) kv.push(["Error code",p.error]);
-  $("dStatus").innerHTML=`<div class="section"><h4>Status</h4>${p.online?`<div class="reads">${reads.map(([k,v])=>`<span class="read">${esc(k)}<b>${esc(v)}</b></span>`).join("")}</div>`:""}<div class="kv">${kv.map(([k,v])=>`<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("")}</div></div>`;
-  $("dCtl").innerHTML=`<div class="section"><h4>Controls</h4>${ctlBlock(p)}</div>`;
-  if(S.tuneFor!==p.deviceName || !p.online){ $("dTune").innerHTML = p.online ? tuneBlock(p) : ""; S.tuneFor = p.online ? p.deviceName : null; }
+  const kmsgs=(info.messages||[]).map(m=>`<div class="kmsg">🖥 ${esc(m)}</div>`).join("");
+  setHtml($("dStatus"),`<div class="section"><h4>Status</h4>${kmsgs}${p.online?`<div class="reads">${reads.map(([k,v])=>`<span class="read">${esc(k)}<b>${esc(v)}</b></span>`).join("")}</div>`:""}<div class="kv">${kv.map(([k,v])=>`<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("")}</div></div>`);
+  // Camera: built once per printer so the picture never flickers.
+  const camKey=dn+"|"+(lan&&lan.camera?lan.snapshot+lan.stream+lan.rotate:"");
+  if($("dCam")._k!==camKey){ $("dCam")._k=camKey; stopCam();
+    $("dCam").innerHTML = lan&&lan.camera ? `<div class="section"><h4>Camera${lan.cam&&lan.cam!=="Camera"?" · "+esc(lan.cam):""}</h4>
+      <div class="cam" id="camBox"><img id="camImg" alt="Camera"><span class="camnote" id="camNote">Connecting…</span></div>
+      <div class="crow" style="margin-top:6px"><button class="cb" id="camBig">⛶ Bigger</button><button class="cb" id="camPause">⏸ Pause</button>
+      <span class="small">From your network. Away from home, use 📹 Creality Cloud ↗ at the top.</span></div></div>` : "";
+    if(lan&&lan.camera) startCam(dn); }
+  setHtml($("dCtl"),`<div class="section"><h4>Controls</h4>${ctlBlock(p)}</div>`);
+  // Skip an object: only while printing.
+  let oh="";
+  if(p.online && ["Printing","Paused"].includes(p.label)){
+    const objs=S.objects[dn];
+    oh=`<div class="section"><h4>Objects in this print</h4><div class="ctl" data-dn="${esc(dn)}" data-tb="${esc(p.tbId)}" style="border:0;padding:0">
+      ${objs&&objs.length?objs.map(o=>{ const armed=S.confirm[dn+":o:"+o.id];
+        return `<div class="objrow ${o.excluded?"gone":""}"><span class="on" title="${esc(o.name)}">${esc(o.name)}</span>${o.excluded?`<span class="small">skipped</span>`:
+        `<button class="cb ${armed?"danger":""}" data-k="${armed?"objskip":"objskip-ask"}" data-id="${o.id}" data-name="${esc(o.name)}">${armed?"Really skip it?":"Skip"}</button>`}</div>`; }).join("")
+      : `<div class="crow"><button class="cb" data-k="objload">List objects</button><span class="small">${esc(S.objMsg[dn]||(objs?"The printer didn't list any objects (it needs Klipper's exclude_object or a K1/K2).":"Skip one failed part and keep printing the rest."))}</span></div>`}
+      ${objs&&objs.length&&S.objMsg[dn]?`<div class="small">${esc(S.objMsg[dn])}</div>`:""}</div></div>`;
+  }
+  setHtml($("dObj"),oh);
+  const sig=tuneSig(p);
+  if(S.tuneSig!==sig){ $("dTune").innerHTML = p.online ? tuneBlock(p) : ""; S.tuneSig=sig; }
+  setHtml($("dLan"),lanBlock(p));
   if(S.macroFor!==p.deviceName){ $("dMacro").innerHTML=macroPanel(p); S.macroFor=p.deviceName; }
   renderRecent(p);
   let html="";
   if(p.cfs.length){
     html+=`<div class="section"><h4>CFS${p.cfsConnected?"":" (not connected)"}</h4>${p.cfs.map(bx=>`<div class="box"><div class="box-head"><span>Box ${bx.id}</span><span>${bx.humidity?`Humidity ${Math.round(bx.humidity)}%`:""}${bx.temp?` · ${Math.round(bx.temp)}°`:""}</span></div>
-      <div class="slots">${bx.slots.map(s=>`<div class="slot"><span class="sw ${s.loaded?"":"empty"}" style="${s.colour?`background:${s.colour}`:""}"></span><div><b>${esc(s.label)}</b><div class="small">${esc(s.loaded?[s.type,s.name].filter(Boolean).join(" · ")||"Loaded":"Empty")}${s.loaded&&s.percent?` · ${s.percent}%`:""}</div></div></div>`).join("")}</div></div>`).join("")}</div>`;
+      <div class="slots">${bx.slots.map(s=>`<div class="slot"><span class="sw ${s.loaded?"":"empty"}" style="${s.colour?`background:${s.colour}`:""}"></span><div><b>${esc(s.label)}</b><div class="small">${esc(s.loaded?[s.type,s.vendor,s.name].filter(Boolean).join(" · ")||"Loaded":"Empty")}${s.loaded&&s.percent?` · ${s.percent}%`:""}</div></div></div>`).join("")}</div></div>`).join("")}</div>`;
   }
   const cp=canPrint(p);
   const fbtn=(f,i)=>{ const armed=S.confirm[p.deviceName+":f:"+i];
     return `<button class="cb ${armed?"armed":""}" data-k="${armed?"pfile":"pfile-ask"}" data-i="${i}" ${cp?"":"disabled"} title="${cp?"Print this file":"The printer must be online and not printing"}">${armed?"Start print?":"▶ Print"}</button>`; };
-  html+=`<div class="section"><h4>Files on the printer (${p.files.length})</h4>${p.files.length?`<div class="ctl" data-dn="${esc(p.deviceName)}" data-tb="${esc(p.tbId)}" style="border:0;padding:0"><table class="files">${p.files.map((f,i)=>`<tr><td>${esc(f.name)}</td><td>${size(f.size)}</td><td>${esc(when(f.mtime))}</td><td>${fbtn(f,i)}</td></tr>`).join("")}</table></div>`:`<div class="small">${p.online?"The printer hasn't reported any files.":"Offline."}</div>`}</div>`;
-  $("dRest").innerHTML=html;
+  html+=`<div class="section"><h4>Files on the printer (${p.files.length})</h4><div class="ctl" data-dn="${esc(p.deviceName)}" data-tb="${esc(p.tbId)}" style="border:0;padding:0">
+    <div class="crow" style="margin-bottom:6px"><button class="cb" data-k="filesload" ${p.online?"":"disabled"}>⟳ Ask the printer</button><span class="small">${esc(S.filesMsg[dn]||"Reads the newest 60 files, 5 at a time.")}</span></div>
+    ${p.files.length?`<table class="files">${p.files.map((f,i)=>`<tr><td>${esc(f.name)}</td><td>${size(f.size)}</td><td>${esc(when(f.mtime))}</td><td>${fbtn(f,i)}</td></tr>`).join("")}</table>`:`<div class="small">${p.online?"The printer hasn't reported any files.":"Offline."}</div>`}</div></div>`;
+  setHtml($("dRest"),html);
 }
 
-function renderHistory(append){
-  $("hist").innerHTML = S.hist.length ? S.hist.map(h=>`<div class="hrow"><img src="${esc(h.thumbnail)}" alt="" onerror="this.style.visibility='hidden'">
+// ---- On your network: camera, bed mesh, Klipper's message, lifetime totals ----
+function lanBlock(p){
+  const dn=p.deviceName, lan=S.lan[dn], info=S.lanInfo[dn]||{}, msg=S.lanMsg[dn];
+  let h=`<div class="section"><h4>On your network (optional)</h4>`;
+  if(!lan){
+    h+=`<div class="small" style="margin-bottom:6px">Type the address you use for Fluidd, Mainsail or the printer's web page to add its camera, bed mesh and Klipper's messages here. Only this PC talks to it, read-only. Stock K1 camera: add <b>:8080</b>.</div>
+      <div class="lanrow"><input id="lanAddr" placeholder="e.g. 192.168.1.50" value="${esc(S.lanDraft&&S.lanDraft[dn]||"")}"><button class="cb" data-a="lan_save">Connect</button></div>`;
+  } else {
+    h+=`<div class="lanrow"><span class="small">📡 ${esc(lan.addr)} · ${[lan.klipper?"Klipper":"",lan.camera?"camera":""].filter(Boolean).join(" + ")}</span><span class="cspacer"></span>
+      ${lan.klipper?`<button class="cb" data-a="lan_info">⟳</button>`:""}<button class="cb" data-a="lan_clear">Forget</button></div>`;
+    if(info.totals) h+=`<div class="reads" style="margin-top:8px"><span class="read">Prints<b>${info.totals.jobs}</b></span><span class="read">Print time<b>${info.totals.printHours} h</b></span><span class="read">Filament<b>${info.totals.filamentM} m</b></span><span class="read">Longest<b>${info.totals.longestHours} h</b></span></div>`;
+    if(info.meshes&&info.meshes.length) h+=meshBlock(dn, info.meshes);
+    else if(lan.klipper&&info.meshes) h+=`<div class="small" style="margin-top:6px">No bed mesh saved on this printer.</div>`;
+  }
+  if(msg) h+=`<div class="cmsg ${msg.ok===false?"bad":msg.ok?"good":""}">${esc(msg.text)}</div>`;
+  return h+`</div>`;
+}
+function meshColour(z, m){ const t=m?Math.max(-1,Math.min(1,z/m)):0;
+  return t<0 ? `hsl(215 80% ${60-35*(-t)}%)` : `hsl(${120-120*t} 70% ${42}%)`; }
+function meshBlock(dn, meshes){
+  const pick=Math.min(S.meshPick[dn]||0, meshes.length-1), m=meshes[pick];
+  const flat=m.points.flat(), lo=Math.min(...flat), hi=Math.max(...flat), mx=Math.max(Math.abs(lo),Math.abs(hi));
+  const cols=Math.max(...m.points.map(r=>r.length));
+  const rows=[...m.points].reverse(); // back of the bed at the top, like Fluidd
+  return `<div style="margin-top:10px"><div class="crow">${meshes.map((x,i)=>`<button class="cb ${i===pick?"sel":""}" data-a="mesh" data-i="${i}">${esc(x.name)}${x.active?" (in use)":""}</button>`).join("")}</div>
+    <div class="mesh" style="grid-template-columns:repeat(${cols},1fr)">${rows.map(r=>r.map(z=>`<i style="background:${meshColour(z,mx)}" title="${z.toFixed(3)} mm">${cols<=9?z.toFixed(2):""}</i>`).join("")).join("")}</div>
+    <div class="meshkey"><span>Front</span><span>Range <b>${(hi-lo).toFixed(3)} mm</b> (${lo.toFixed(3)} to ${hi.toFixed(3)})</span><span>X ${Math.round(m.min[0])}–${Math.round(m.max[0])} mm</span></div></div>`;
+}
+document.addEventListener("click", e=>{ const b=e.target.closest("[data-a]"); if(!b||!S.openDn) return; const dn=S.openDn, a=b.dataset.a;
+  if(a==="lan_save"){ const v=($("lanAddr")||{}).value||""; if(!v.trim()) return; (S.lanDraft=S.lanDraft||{})[dn]=v; S.lanMsg[dn]={text:"Looking for Klipper and a camera…"}; renderDetail();
+    orca.postMessage({action:"lan_save", dn, addr:v.trim()}); }
+  else if(a==="lan_clear"){ stopCam(); delete S.lanInfo[dn]; orca.postMessage({action:"lan_clear", dn}); }
+  else if(a==="lan_info"){ orca.postMessage({action:"lan_info", dn, mesh:true}); }
+  else if(a==="mesh"){ S.meshPick[dn]=+b.dataset.i; renderDetail(); }
+});
+
+// Camera: the printer's own stream when Orca's page can show it, otherwise pictures fetched by the plugin.
+function stopCam(){ const c=S.cam; S.cam=null; if(!c) return; clearTimeout(c.t); const img=$("camImg"); if(img){ img.onload=null; img.removeAttribute("src"); } }
+function camFit(c){ const box=$("camBox"), img=$("camImg"); if(!box||!img) return; const L=S.lan[c.dn]||{}, r=L.rotate||0;
+  const W=box.clientWidth, H=box.clientHeight, side=(r===90||r===270);
+  img.style.maxWidth=(side?H:W)+"px"; img.style.maxHeight=(side?W:H)+"px";
+  img.style.transform=`rotate(${r}deg) scale(${L.flipH?-1:1},${L.flipV?-1:1})`; }
+function startCam(dn){
+  stopCam(); const L=S.lan[dn]; if(!L||!L.camera) return;
+  const c=S.cam={dn, mode:L.stream?"stream":"pics", paused:false, t:0, frames:0};
+  const img=$("camImg"), note=$("camNote"); if(!img) return;
+  img.onload=()=>{ camFit(c); if(c.mode==="stream"&&note) note.textContent="Live"; };
+  if(c.mode==="stream"){ img.src=L.stream;
+    c.t=setTimeout(()=>{ if(S.cam===c && !(img.naturalWidth>0)){ c.mode="pics"; img.removeAttribute("src"); askFrame(c); } }, 4000); }
+  else askFrame(c);
+  $("camBig").onclick=()=>{ $("camBox").classList.toggle("big"); camFit(c); };
+  $("camPause").onclick=()=>{ c.paused=!c.paused; $("camPause").textContent=c.paused?"▶ Resume":"⏸ Pause";
+    if(c.paused){ clearTimeout(c.t); if(c.mode==="stream") img.removeAttribute("src"); if(note) note.textContent="Paused"; }
+    else if(c.mode==="stream") img.src=L.stream; else askFrame(c); };
+}
+function askFrame(c){ if(S.cam!==c||c.paused) return; if(document.visibilityState!=="visible"){ c.t=setTimeout(()=>askFrame(c),1000); return; }
+  orca.postMessage({action:"cam_frame", dn:c.dn}); c.t=setTimeout(()=>askFrame(c),6000); /* watchdog if no answer */ }
+function gotFrame(msg){ const c=S.cam; if(!c||c.dn!==msg.dn||c.mode!=="pics"||c.paused) return; clearTimeout(c.t);
+  const note=$("camNote"), img=$("camImg");
+  if(msg.error){ if(note) note.textContent="Camera: "+msg.error; c.t=setTimeout(()=>askFrame(c),3000); return; }
+  if(img) img.src=msg.data; c.frames++; if(note) note.textContent="Pictures every second or so"; c.t=setTimeout(()=>askFrame(c),400); }
+
+function renderHistory(){
+  const names=[...new Set(S.hist.map(h=>h.printer||h.model).filter(Boolean))].sort();
+  const sel=$("hPrinter"); const want=`<option value="">Every printer</option>`+names.map(n=>`<option ${n===S.hPrinter?"selected":""}>${esc(n)}</option>`).join("");
+  setHtml(sel,want);
+  const rows=S.hist.filter(h=>(!S.hPrinter||(h.printer||h.model)===S.hPrinter) &&
+    (!S.hResult||h.label===S.hResult||(S.hResult==="Failed"&&h.label==="Problem")));
+  $("hCount").textContent = S.hist.length ? `${rows.length} of ${S.hist.length} loaded` : "";
+  $("hist").innerHTML = rows.length ? rows.map(h=>`<div class="hrow"><img src="${esc(h.thumbnail)}" alt="" onerror="this.style.visibility='hidden'">
     <div class="hmain"><div class="hname">${esc(h.name)}</div><div class="hsub">${esc(h.printer||h.model)} · ${esc(when(h.start))}${h.jobTime?" · "+dur(h.jobTime):""}</div></div>
     <span class="badge b-${{Done:"Complete",Failed:"Error",Problem:"Error",Printing:"Printing",Cancelled:"Cancelled",Waiting:"Paused"}[h.label]||"Cancelled"}">${esc(h.label)}</span></div>`).join("")
-    : `<div class="empty-state"><h3>No prints yet</h3></div>`;
+    : `<div class="empty-state"><h3>${S.hist.length?"Nothing matches":"No prints yet"}</h3>${S.hist.length?"<p>Change the filters above, or load more.</p>":""}</div>`;
 }
+$("hPrinter").onchange=e=>{ S.hPrinter=e.target.value; renderHistory(); };
+$("hResult").onchange=e=>{ S.hResult=e.target.value; renderHistory(); };
+
+function renderStats(){
+  const st=S.stats;
+  $("statsWin").innerHTML=["7","30","90"].map(d=>`<div class="chip ${S.statsWin===d?"active":""}" data-w="${d}"><b>${d}</b>days</div>`).join("");
+  if(!st){ $("statsBody").innerHTML=`<div class="small">${S.statsBusy?"Reading your print history…":""}</div>`; return; }
+  const w=st.windows[S.statsWin]||{}; const pct=v=>v==null?"–":v+"%";
+  const tiles=[["Prints",w.prints],["Finished",w.done],["Success",pct(w.success)],["Print time",(w.hours||0)+" h"],["Failed",w.failed],["Cancelled",w.cancelled]];
+  const maxP=Math.max(1,...(w.printers||[]).map(p=>p.prints));
+  $("statsBody").innerHTML = `<div class="tiles">${tiles.map(([k,v])=>`<div class="tile"><span>${k}</span><b>${esc(v??0)}</b></div>`).join("")}</div>
+    ${(w.printers||[]).length?`<table class="stbl"><tr><th>Printer</th><th></th><th class="n">Prints</th><th class="n">Finished</th><th class="n">Hours</th></tr>
+      ${w.printers.map(p=>`<tr><td>${esc(p.printer)}</td><td style="width:30%"><div class="sbar"><i style="width:${Math.round(100*p.prints/maxP)}%"></i></div></td><td class="n">${p.prints}</td><td class="n">${p.done}</td><td class="n">${p.hours}</td></tr>`).join("")}</table>`:""}
+    ${(w.files||[]).length?`<table class="stbl"><tr><th>Printed most</th><th class="n">Times</th></tr>${w.files.map(f=>`<tr><td>${esc(f.name)}</td><td class="n">${f.count}</td></tr>`).join("")}</table>`:""}
+    <div class="small">From your Creality Cloud print history (${st.read} prints read${st.oldest?", back to "+esc(new Date(st.oldest*1000).toLocaleDateString()):""}).${st.complete?"":" Only the newest prints were read, so the 90-day numbers may be low."} Updated ${esc(new Date(st.at*1000).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"}))}.</div>`;
+}
+$("statsWin").onclick=e=>{ const c=e.target.closest("[data-w]"); if(!c) return; S.statsWin=c.dataset.w; renderStats(); };
+function loadStats(fresh){ if(!S.signedIn) return; S.statsBusy=true; $("statsError").style.display="none"; if(fresh) S.stats=null; renderStats(); orca.postMessage({action:"stats", fresh:!!fresh}); }
 
 function mkey(s){ return String(s||"").toLowerCase().replace(/creality/g,"").replace(/[^a-z0-9]/g,""); }
 function curPlate(){ return S.plates[S.plateIdx]||null; }
@@ -1967,35 +2564,49 @@ $("farmGo").onclick=()=>{ const pl=curPlate(), dns=Object.keys(S.farmSel); if(!p
 $("farmCancel").onclick=()=>orca.postMessage({action:"farm_cancel"});
 function farmLine(text, cls){ const d=document.createElement("div"); d.className=cls||""; d.textContent=text; $("farmLog").appendChild(d); }
 
-function loadPrinters(){ if(S.signedIn) orca.postMessage({action:"printers"}); }
+function loadPrinters(fresh){ if(S.signedIn) orca.postMessage({action:"printers", fresh:!!fresh}); }
 function loadHistory(page){ if(!S.signedIn) return; S.histPage=page; if(page===1){S.hist=[]; $("hist").innerHTML='<div class="small">Loading…</div>';} orca.postMessage({action:"history", page}); }
-function tick(){ if(document.visibilityState==="visible" && (S.tab==="printers"||S.tab==="send")) loadPrinters(); }
-function startPolling(){ clearInterval(S.timer); S.timer=setInterval(tick, POLL_MS); loadPrinters(); }
+function nextDelay(){ const ps=S.printers;
+  if(Date.now()<S.burstUntil) return POLL.burst;
+  if(ps.some(isActive)) return POLL.printing;
+  return ps.some(p=>p.online) ? POLL.idle : POLL.offline; }
+function schedule(ms){ clearTimeout(S.timer); if(S.signedIn) S.timer=setTimeout(tick, ms==null?nextDelay():ms); }
+function tick(){ if(document.visibilityState==="visible" && (S.tab==="printers"||S.tab==="send"||S.openDn)) loadPrinters(); schedule(); }
+function startPolling(){ loadPrinters(); schedule(); }
+function lanTick(){ const dn=S.openDn; if(dn&&S.lan[dn]&&S.lan[dn].klipper&&document.visibilityState==="visible") orca.postMessage({action:"lan_info", dn, mesh:!S.lanInfo[dn]||!S.lanInfo[dn].meshes}); }
+setInterval(lanTick, 10000);
 
 function setTab(t){
   S.tab=t; document.querySelectorAll(".pill[data-tab]").forEach(b=>b.classList.toggle("active", b.dataset.tab===t));
   $("printersView").style.display = t==="printers"?"block":"none";
   $("historyView").style.display = t==="history"?"block":"none";
   $("sendView").style.display = t==="send"?"block":"none";
+  $("statsView").style.display = t==="stats"?"block":"none";
   if(t==="send"){ renderSend(); loadPlates(); }
+  if(t==="stats"){ if(S.stats) renderStats(); else loadStats(false); }
   if(t==="history" && S.signedIn && !S.hist.length) loadHistory(1);
   if(t==="printers"||t==="send") loadPrinters();
 }
 function openLogin(){ $("loginStatus").textContent=""; $("loginBackdrop").classList.add("open"); }
 
 document.querySelectorAll(".pill[data-tab]").forEach(b=>b.onclick=()=>setTab(b.dataset.tab));
-$("refreshBtn").onclick=()=>{ if(!S.signedIn) return openLogin(); if(S.tab==="history") loadHistory(1); else { loadPrinters(); if(S.tab==="send") loadPlates(); } };
+$("refreshBtn").onclick=()=>{ if(!S.signedIn) return openLogin(); if(S.tab==="history") loadHistory(1); else if(S.tab==="stats") loadStats(true); else { loadPrinters(true); if(S.tab==="send") loadPlates(); } };
+$("dCloud").onclick=()=>orca.postMessage({action:"open_cloud"});
 $("authBtn").onclick=openLogin;
 $("summary").onclick=e=>{const c=e.target.closest(".chip"); if(!c) return;
   if(c.dataset.ctl){ S.control=!S.control; orca.postMessage({action:"pref", control:S.control}); }
   else S.filter=c.dataset.f;
   renderPrinters();};
-$("grid").onclick=e=>{if(e.target.closest(".ctl")) return; const c=e.target.closest(".card"); if(c){S.openDn=c.dataset.dn; S.tuneFor=null; S.macroFor=null; renderDetail(); $("detailBackdrop").classList.add("open");}};
+$("grid").onclick=e=>{if(e.target.closest(".ctl")) return; const c=e.target.closest(".card"); if(c){S.openDn=c.dataset.dn; S.tuneSig=""; S.macroFor=null; $("dCam")._k=null;
+  renderDetail(); $("detailBackdrop").classList.add("open"); lanTick(); }};
+function closeModal(bd){ bd.classList.remove("open"); if(bd.id==="detailBackdrop"){ S.openDn=null; stopCam(); $("dCam")._k=null; $("dCam").innerHTML=""; } }
 $("moreBtn").onclick=()=>loadHistory(S.histPage+1);
-document.querySelectorAll("[data-close]").forEach(x=>x.onclick=()=>{x.closest(".backdrop").classList.remove("open"); S.openDn=null;});
-document.querySelectorAll(".backdrop").forEach(bd=>bd.onclick=e=>{if(e.target===bd){bd.classList.remove("open"); S.openDn=null;}});
-document.addEventListener("keydown",e=>{if(e.key==="Escape") document.querySelectorAll(".backdrop.open").forEach(b=>{b.classList.remove("open"); S.openDn=null;});});
-document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible") tick(); });
+document.querySelectorAll("[data-close]").forEach(x=>x.onclick=()=>closeModal(x.closest(".backdrop")));
+document.querySelectorAll(".backdrop").forEach(bd=>bd.onclick=e=>{if(e.target===bd) closeModal(bd);});
+document.addEventListener("keydown",e=>{if(e.key==="Escape") document.querySelectorAll(".backdrop.open").forEach(closeModal);});
+document.addEventListener("visibilitychange",()=>{ const c=S.cam;
+  if(document.visibilityState==="visible"){ tick(); if(c&&c.mode==="stream"&&!c.paused) startCam(c.dn); }
+  else if(c&&c.mode==="stream"){ const img=$("camImg"); if(img) img.removeAttribute("src"); } });
 
 $("browserLoginBtn").onclick=()=>{ $("browserLoginBtn").disabled=true; $("loginStatus").textContent="Opening your browser…"; orca.postMessage({action:"browser_login"}); };
 $("browserLoginCancel").onclick=()=>orca.postMessage({action:"cancel_browser_login"});
@@ -2004,13 +2615,14 @@ $("logoutBtn").onclick=()=>orca.postMessage({action:"logout"});
 
 orca.onMessage(msg=>{
   if(msg.type==="init"){ $("ver").textContent=msg.version?"v"+msg.version:"";
-    S.macros=msg.macros||[]; S.control=!!msg.control;
+    S.macros=msg.macros||[]; S.control=!!msg.control; S.lan=msg.lan||{};
     renderAuth(msg.signedIn, msg.nickname, msg.avatar);
     if(msg.signedIn){ $("grid").innerHTML='<div class="small">Loading your printers…</div>'; startPolling(); } else showSignedOut();
   } else if(msg.type==="printers"){
-    $("printersError").style.display="none";
+    if(msg.cached && S.at && !S.cachedView) return; // a live list already arrived
+    $("printersError").style.display="none"; S.cachedView=!!msg.cached;
     S.printers=msg.printers||[]; S.at=msg.at; renderPrinters(); if(S.tab==="send") renderSend();
-    $("updated").textContent="Updated "+new Date(msg.at*1000).toLocaleTimeString();
+    $("updated").textContent=(msg.cached?"Last known "+new Date(msg.at*1000).toLocaleString([], {dateStyle:"short", timeStyle:"short"})+" · updating…":"Updated "+new Date(msg.at*1000).toLocaleTimeString());
   } else if(msg.type==="history"){
     $("historyError").style.display="none";
     S.hist = msg.page===1 ? msg.items : S.hist.concat(msg.items); renderHistory();
@@ -2024,7 +2636,7 @@ orca.onMessage(msg=>{
   } else if(msg.type==="control_result"){
     if(msg.ok && msg.sent){ const r=(S.recent[msg.dn]||[]).filter(t=>t!==msg.sent); r.unshift(msg.sent); S.recent[msg.dn]=r.slice(0,6); }
     S.msg[msg.dn]=msg.message; S.msgOk[msg.dn]=!!msg.ok; rerender();
-    if(msg.ok) setTimeout(loadPrinters, 1500);
+    if(msg.ok){ S.burstUntil=Date.now()+12000; schedule(700); }
     setTimeout(()=>{ if(S.msg[msg.dn]===msg.message){ delete S.msg[msg.dn]; delete S.msgOk[msg.dn]; rerender(); } }, 7000);
   } else if(msg.type==="plates"){
     const old=curPlate(); S.plates=msg.plates||[];
@@ -2035,6 +2647,32 @@ orca.onMessage(msg=>{
     farmLine(msg.text, msg.cls);
   } else if(msg.type==="farm_done"){
     S.farmBusy=false; $("farmStatus").textContent=msg.text||""; if(msg.ok) S.farmSel={}; renderSend(); setTimeout(loadPrinters,2000);
+  } else if(msg.type==="stats"){
+    S.statsBusy=false;
+    if(msg.error){ $("statsError").textContent="Couldn't read your print history: "+msg.error; $("statsError").style.display="block"; }
+    else S.stats=msg;
+    if(S.tab==="stats") renderStats();
+  } else if(msg.type==="objects"){
+    S.objects[msg.dn]=msg.error?S.objects[msg.dn]:(msg.objects||[]); S.objMsg[msg.dn]=msg.error?"Couldn't ask the printer: "+msg.error:"";
+    if(S.openDn===msg.dn) renderDetail();
+  } else if(msg.type==="files"){
+    const p=S.printers.find(x=>x.deviceName===msg.dn);
+    if(msg.error) S.filesMsg[msg.dn]="Couldn't ask the printer: "+msg.error;
+    else { if(p) p.files=msg.files||[]; S.filesMsg[msg.dn]=`${(msg.files||[]).length} files${msg.more?" (the newest ones)":""}, read ${new Date().toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})}.`; }
+    if(S.openDn===msg.dn) renderDetail(); renderPrinters();
+  } else if(msg.type==="lan_result"){
+    if(msg.lan){ S.lan=msg.lan; }
+    S.lanMsg[msg.dn]={text:msg.message, ok:msg.ok};
+    if(msg.ok&&S.lan[msg.dn]) delete S.lanInfo[msg.dn];
+    setTimeout(()=>{ if(S.lanMsg[msg.dn]&&S.lanMsg[msg.dn].text===msg.message){ delete S.lanMsg[msg.dn]; if(S.openDn===msg.dn) renderDetail(); } }, 8000);
+    renderPrinters(); if(S.openDn===msg.dn){ renderDetail(); lanTick(); }
+  } else if(msg.type==="lan_info"){
+    if(msg.error){ S.lanMsg[msg.dn]={text:"Klipper: "+msg.error, ok:false}; }
+    else { const old=S.lanInfo[msg.dn]||{}; S.lanInfo[msg.dn]=Object.assign({}, msg, {meshes: msg.meshes||old.meshes});
+      if(S.lanMsg[msg.dn]&&S.lanMsg[msg.dn].ok===false) delete S.lanMsg[msg.dn]; }
+    if(S.openDn===msg.dn) renderDetail();
+  } else if(msg.type==="cam_frame"){
+    gotFrame(msg);
   } else if(msg.type==="need_login"){
     renderAuth(false); showSignedOut();
   } else if(msg.type==="browser_login_started"){
@@ -2046,8 +2684,8 @@ orca.onMessage(msg=>{
     const was=S.signedIn; renderAuth(msg.signedIn, msg.nickname, msg.avatar);
     $("loginStatus").textContent = msg.message || "";
     $("loginStatus").style.color = msg.error ? "var(--danger)" : "var(--accent-2)";
-    if(S.signedIn && !was){ $("password").value=""; setTimeout(()=>$("loginBackdrop").classList.remove("open"),900); startPolling(); S.hist=[]; }
-    if(!S.signedIn && was){ clearInterval(S.timer); S.printers=[]; S.hist=[]; showSignedOut(); }
+    if(S.signedIn && !was){ $("password").value=""; setTimeout(()=>$("loginBackdrop").classList.remove("open"),900); startPolling(); S.hist=[]; S.stats=null; }
+    if(!S.signedIn && was){ clearTimeout(S.timer); S.printers=[]; S.hist=[]; S.stats=null; S.at=0; showSignedOut(); }
   }
 });
 
@@ -2057,6 +2695,65 @@ orca.postMessage({action:"ready"});
 </body>
 </html>
 """
+
+
+# ------------------------------------------------------------------
+# Small files in the plugin's own storage folder (not the settings, so a background save can never
+# undo a setting the page just changed).
+# ------------------------------------------------------------------
+
+_STORE_LOCK = threading.Lock()
+
+
+def storage_path(name: str) -> Path | None:
+    try:
+        return Path(orca.host.plugin.storage()) / name
+    except Exception:
+        return None
+
+
+def read_store(name: str, default):
+    p = storage_path(name)
+    try:
+        with _STORE_LOCK:
+            data = json.loads(p.read_text(encoding="utf-8")) if p and p.exists() else default
+        return data if isinstance(data, type(default)) else default
+    except Exception:
+        return default
+
+
+def write_store(name: str, data) -> None:
+    p = storage_path(name)
+    if p is None:
+        return
+    try:
+        with _STORE_LOCK:
+            tmp = p.with_suffix(".tmp")
+            tmp.write_text(json.dumps(data), encoding="utf-8")
+            os.replace(tmp, p)
+    except Exception as exc:
+        log(f"[Workbench] Couldn't save {name}: {exc}")
+
+
+def read_lan() -> dict:
+    """deviceName -> checked LAN entry."""
+    out = {}
+    for dn, e in read_store(LAN_HOSTS_FILE, {}).items():
+        e = clean_lan_entry(e)
+        if e and isinstance(dn, str) and len(dn) <= 64:
+            out[dn] = e
+    return out
+
+
+def page_printer(p: dict) -> dict:
+    """A printer as remembered for the next start: everything but the file list."""
+    return {k: v for k, v in p.items() if k != "files"} | {"files": []}
+
+
+LAST_PRINTERS_FILE = "last_printers.json"
+LAST_SAVE_S = 120
+STATS_CACHE_S = 300
+FILES_CACHE_S = 600
 
 
 # ------------------------------------------------------------------
@@ -2125,7 +2822,7 @@ if orca is not None:
                     if uid and token and duid:
                         self._busy = True
                         try:
-                            self._watcher().feed(fetch_printers(uid, token, duid))
+                            self._watcher().feed(self._poll(uid, token, duid))
                             last_err = ""
                         except Exception as exc:
                             if str(exc) != last_err:  # log each new problem once, not every minute
@@ -2135,6 +2832,44 @@ if orca is not None:
                             self._busy = False
                             self._last_poll = time.time()
                 stop.wait(10)
+
+        def _devcache(self) -> DeviceCache:
+            if getattr(self, "_devices", None) is None:
+                self._devices = DeviceCache()
+            return self._devices
+
+        def _poll(self, uid, token, duid, fresh=False) -> list[dict]:
+            """Live status for every printer. The printer list is cached, so this is usually one call."""
+            printers = fetch_printers(uid, token, duid, self._devcache().get(uid, token, duid, fresh))
+            files = getattr(self, "_files", {})
+            for p in printers:
+                got = files.get(p["deviceName"])
+                if got and time.time() - got[0] < FILES_CACHE_S and len(got[1]) >= len(p["files"]):
+                    p["files"] = got[1]
+            self._last_printers = printers
+            if time.time() - getattr(self, "_last_saved", 0.0) >= LAST_SAVE_S:
+                self._last_saved = time.time()
+                write_store(LAST_PRINTERS_FILE, {"at": int(time.time()), "uid": uid,
+                                                 "printers": [page_printer(p) for p in printers]})
+            return printers
+
+        def _approve(self, origins) -> None:
+            """Ask Orca (once per session) to allow these LAN addresses. Must run on the UI thread."""
+            done = getattr(self, "_approved", None)
+            if done is None:
+                done = self._approved = set()
+            todo = [o for o in origins if o not in done]
+            if todo:
+                ensure_hosts_approved_on_ui_thread(todo)
+                done.update(todo)
+
+        def _lan_page(self) -> dict:
+            return {dn: {"addr": e["addr"], "camera": bool(e["snapshot"]), "stream": e["stream"],
+                         "klipper": bool(e["moonraker"]), "rotate": e["rotate"], "flipH": e["flipH"],
+                         "flipV": e["flipV"], "cam": e["cam"]} for dn, e in read_lan().items()}
+
+        def _thread(self, fn, *args):
+            threading.Thread(target=fn, args=args, daemon=True).start()
 
         def _signed_in_msg(self, uid, token, nick, avatar, message="", silent=False, error=False):
             self.post_message({"type": "auth_result", "signedIn": bool(uid and token), "nickname": nick,
@@ -2305,7 +3040,17 @@ if orca is not None:
                 self._start_watch()  # in case this Orca build didn't call on_load
                 self.post_message({"type": "init", "signedIn": bool(uid and token), "version": VERSION,
                                    "macros": clean_macros(cfg.get("MACROS")), "control": bool(cfg.get("CONTROL")),
-                                   "nickname": cfg.get("CXY_NICKNAME") or "", "avatar": cfg.get("CXY_AVATAR") or ""})
+                                   "nickname": cfg.get("CXY_NICKNAME") or "", "avatar": cfg.get("CXY_AVATAR") or "",
+                                   "lan": self._lan_page()})
+                # Paint straight away with what we knew last (this session, or the last time Orca ran).
+                last = getattr(self, "_last_printers", None)
+                if uid and token and last:
+                    self.post_message({"type": "printers", "printers": last, "at": int(time.time()), "cached": True})
+                elif uid and token:
+                    saved = read_store(LAST_PRINTERS_FILE, {})
+                    if saved.get("uid") == uid and isinstance(saved.get("printers"), list):
+                        self.post_message({"type": "printers", "printers": saved["printers"],
+                                           "at": _int(saved.get("at"), 0), "cached": True})
 
             elif action == "browser_login":
                 try:
@@ -2370,6 +3115,9 @@ if orca is not None:
                 for k in ("CXY_UID", "CXY_TOKEN", "CXY_NICKNAME", "CXY_AVATAR"):
                     cfg.pop(k, None)
                 self._write_cfg(cfg)
+                self._devcache().forget()
+                self._last_printers, self._stats, self._files = None, None, {}
+                write_store(LAST_PRINTERS_FILE, {})
                 self._signed_in_msg("", "", "", "", "Signed out.")
 
             elif action in ("printers", "history"):
@@ -2383,14 +3131,14 @@ if orca is not None:
                     try:
                         if action == "printers":
                             self._busy = True
-                            printers = fetch_printers(uid, token, duid)
+                            printers = self._poll(uid, token, duid, fresh=bool(data.get("fresh")))
                             self._watcher().feed(printers)
                             self._names = printer_names(printers)
                             self.post_message({"type": "printers", "printers": printers, "at": int(time.time())})
                         else:
                             names = getattr(self, "_names", None)
                             if names is None:
-                                names = printer_names(fetch_printers(uid, token, duid))
+                                names = printer_names(self._poll(uid, token, duid))
                                 self._names = names
                             page = max(1, int(data.get("page") or 1))
                             self.post_message({"type": "history", **fetch_history(uid, token, duid, page, names)})
@@ -2490,6 +3238,107 @@ if orca is not None:
                 self._write_cfg(cfg)
                 self.post_message({"type": "macros", "macros": macros})
 
+            elif action in ("objects", "files", "stats"):
+                if not (uid and token):
+                    self.post_message({"type": "need_login"})
+                    return
+                dn, tb_id = str(data.get("dn") or ""), str(data.get("tbId") or "")
+
+                def _ask():
+                    try:
+                        if action == "objects":
+                            self.post_message({"type": "objects", "dn": dn,
+                                               "objects": fetch_print_objects(uid, token, duid, tb_id)})
+                        elif action == "files":
+                            res = fetch_printer_files(uid, token, duid, tb_id)
+                            if not hasattr(self, "_files") or self._files is None:
+                                self._files = {}
+                            self._files[dn] = (time.time(), res["files"])
+                            self.post_message({"type": "files", "dn": dn, **res})
+                        else:
+                            got = getattr(self, "_stats", None)
+                            if got and not data.get("fresh") and got[0] == uid and time.time() - got[1] < STATS_CACHE_S:
+                                self.post_message({"type": "stats", **got[2]})
+                                return
+                            names = getattr(self, "_names", None) or printer_names(self._poll(uid, token, duid))
+                            res = fetch_stats(uid, token, duid, names)
+                            self._stats = (uid, time.time(), res)
+                            self.post_message({"type": "stats", **res})
+                    except Exception as exc:
+                        self.post_message({"type": action, "dn": dn, "error": str(exc)[:300]})
+
+                self._thread(_ask)
+
+            elif action == "lan_save":
+                dn, addr = str(data.get("dn") or "")[:64], str(data.get("addr") or "")
+                try:
+                    origins = lan_origins_for(addr)
+                    self._approve(origins)
+                except (ValueError, PermissionError) as exc:
+                    self.post_message({"type": "lan_result", "dn": dn, "ok": False,
+                                       "message": f"Network permission declined: {exc}"
+                                       if isinstance(exc, PermissionError) else str(exc)})
+                    return
+
+                def _resolve():
+                    try:
+                        entry = clean_lan_entry(resolve_lan(addr))
+                        if not entry:
+                            raise RuntimeError("Nothing useful answered at that address.")
+                        lan = read_store(LAN_HOSTS_FILE, {})
+                        lan[dn] = entry
+                        write_store(LAN_HOSTS_FILE, lan)
+                        found = [w for w, ok in (("Klipper (Moonraker)", entry["moonraker"]),
+                                                 ("a camera", entry["snapshot"])) if ok]
+                        self.post_message({"type": "lan_result", "dn": dn, "ok": True, "lan": self._lan_page(),
+                                           "message": "Found " + " and ".join(found) + "."})
+                    except Exception as exc:
+                        self.post_message({"type": "lan_result", "dn": dn, "ok": False, "message": str(exc)[:300]})
+
+                self._thread(_resolve)
+
+            elif action == "lan_clear":
+                lan = read_store(LAN_HOSTS_FILE, {})
+                lan.pop(str(data.get("dn") or ""), None)
+                write_store(LAN_HOSTS_FILE, lan)
+                self.post_message({"type": "lan_result", "dn": str(data.get("dn") or ""), "ok": True,
+                                   "lan": self._lan_page(), "message": "Forgotten."})
+
+            elif action in ("lan_info", "cam_frame"):
+                dn = str(data.get("dn") or "")
+                entry = read_lan().get(dn)
+                if not entry:
+                    return
+                busy = getattr(self, "_lan_busy", None)
+                if busy is None:
+                    busy = self._lan_busy = set()
+                key = (action, dn)
+                if key in busy:
+                    return  # the last one is still on its way
+                try:
+                    self._approve(lan_entry_origins(entry))
+                except PermissionError as exc:
+                    self.post_message({"type": action, "dn": dn, "error": f"Network permission declined: {exc}"})
+                    return
+                busy.add(key)
+
+                def _lan():
+                    try:
+                        if action == "cam_frame":
+                            self.post_message({"type": "cam_frame", "dn": dn, "data": snapshot_data_url(entry)})
+                        else:
+                            self.post_message({"type": "lan_info", "dn": dn,
+                                               **fetch_lan_info(entry, with_mesh=bool(data.get("mesh")))})
+                    except Exception as exc:
+                        self.post_message({"type": action, "dn": dn, "error": str(exc)[:200]})
+                    finally:
+                        busy.discard(key)
+
+                self._thread(_lan)
+
+            elif action == "open_cloud":
+                open_in_system_browser(CLOUD_WEB_WORKBENCH)
+
             elif action == "open_url":
                 target_url = str(data.get("url") or "").strip()
                 if target_url.startswith("https://www.crealitycloud.com"):
@@ -2502,10 +3351,18 @@ if orca is not None:
             # Printer controls go through Creality Cloud (rpc set), like Creality's own Workbench.
             # Files are only written in the plugin's own storage folder (the tab icon).
             # 127.0.0.1 is the short-lived browser sign-in listener.
+            # network_http also lists the LAN addresses the user typed for a printer's camera / Klipper
+            # (read-only GETs), so they are approved with everything else at load.
             # fs_read: only Orca's own sliced-plate folder (plus "<folder>\\*", everything inside it,
             # so sending a plate needs no extra prompt), to send a sliced plate to printers.
+            lan_origins = []
+            try:
+                for e in read_lan().values():
+                    lan_origins += lan_entry_origins(e)
+            except Exception:
+                pass
             perms = {
-                "network_http": DEFAULT_ALLOWED_HOSTS,
+                "network_http": DEFAULT_ALLOWED_HOSTS + sorted(set(lan_origins)),
                 "fs_read": [SLICE_ROOT, os.path.join(SLICE_ROOT, "*")],
                 "network_socket": ["127.0.0.1", "localhost"],
                 "threading": True,

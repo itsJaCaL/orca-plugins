@@ -4,19 +4,26 @@
 
 | | |
 | :--- | :--- |
-| **Version** | 1.1.0 (published 2026-12-03) |
+| **Version** | 1.4.0 (test build, not published yet) |
 | **Type** | Pages tab ("Creality Cloud Workbench"). Folder and file keep the old name. |
 | **File** | `Workbench_for_Creality_Cloud_any_any.py` |
 | **Cloud calls** | See [CAPTURE.md](CAPTURE.md) |
 
 ## What it does
-- Lists every printer on the account (`ctl/getAvailableDevices`) and polls live status for all of them in one call (`devices/pollState`) every 5 s while the tab is visible.
+- Lists every printer on the account (`ctl/getAvailableDevices`, cached 90 s) and polls live status for all of them in one call (`devices/pollState`) while the tab is visible: 1.5 s for 12 s after a control, 3 s while printing, 7 s idle, 20 s all offline.
+- Targets come from `targetNozzleTemp`/`nozzleTemp2`, `targetBedTemp`/`bedTemp2`, `boxTemp2`; also reads `curFlowratePct`, `caseFanPct`, `auxiliaryFanPct`, `led_state`/`lightSw`, `printStartTime`, `FilamentLen`.
+- 📊 Stats: up to 15 pages of `v3/print/record/list`, summed for 7/30/90 days (cached 5 min).
+- Objects in the running print: `get printObjects`; skipping sends `excludeObjectIds`. Files: `reqGcodeFile` page by page (up to 12 pages).
 - Shows CFS slots (`boxsInfo`), the printer's own files (`retGcodeFileInfo`) and print history (`v3/print/record/list`).
 - Controls through `rpc/twoway/<tbId>` `set`:
   - `pause`, `stop`, `led`
   - `nozzleTemp`, `bedTemp`
-  - `modelFanPct`, `setFeedratePct`
+  - `modelFanPct`, `setFeedratePct`, `setFlowratePct`, `caseFanPct`, `auxiliaryFanPct`, `boxTemp2`
+  - `excludeObjectIds`, and cool down (`nozzleTemp` 0 then `bedTemp` 0)
+  - One key per `set` call (stock printers expect that).
   - `gcodeCmd`, which carries homing, relative jogs, saved macros and typed G-code.
+- Optional LAN extras, no cloud: a private-network address (RFC 1918 / link-local / `.local`) is checked for Moonraker (`/server/info`, `/server/webcams/list`) or a plain camera. Shows the camera (MJPEG stream in the page, or snapshots through Python), Klipper messages, bed mesh profiles and `/server/history/totals`. Saved in plugin storage `lan_hosts.json`.
+- Last printer list saved to plugin storage `last_printers.json` (at most every 2 min) so the tab fills at once next time.
 - Saved macros live in the plugin's own config (`MACROS`): `[{id, label, gcode, dn}]`, where `dn` "" means every printer.
 
 ## Install
@@ -30,4 +37,5 @@
 | `network_socket` 127.0.0.1 / localhost | The short-lived browser sign-in listener |
 | `threading` | Cloud calls run in the background so the tab never freezes, plus the once-a-minute printer check for Orca pop-ups (only when the tab isn't refreshing) |
 | `fs_read`: `<temp>\orcaslicer_model` and `<temp>\orcaslicer_model\*` | Sending a sliced plate to printers (one approval at load since 1.3.1) |
-| `fs_readwrite` (plugin storage only) | The tab icon |
+| `network_http` (your own network, only addresses you type) | Optional camera, Klipper messages and bed mesh. Asked once per address; saved addresses are added at load. Public and loopback addresses are refused. |
+| `fs_readwrite` (plugin storage only) | The tab icon, last printer list, saved LAN addresses |
