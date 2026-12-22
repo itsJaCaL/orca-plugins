@@ -14,6 +14,8 @@
 - Reads print time, layer height, filament and temperatures from the G-code to build the file name.
 - Uploads the final G-code (after other post-processing plugins) and starts the print on the chosen printer.
 - If the printer is offline or busy, the file stays in your Creality Cloud library.
+- 📋 Add to Workbench queue (since 1.10.0): saves to Cloud Files, then adds `{kind: cloud, gcodeId, name, filaments, from: uploader}` to `orca_plugins/creality_workbench_data/queue.json` for the chosen printer (same file and lock as Creality Cloud Workbench 1.8.0+). Nothing is sent to the printer.
+- Shared code: CFS matching, the browser sign-in and Workbench's queue file are copied from `_shared/*_block.py` by `_shared/build_shared.py`.
 - In English or Portuguese (Brazil), picked from OrcaSlicer's or the computer's language, or chosen in the language box (since 1.9.0).
 
 ## Install
@@ -25,6 +27,7 @@
 | :--- | :--- |
 | `network_http` (Creality and upload hosts) | Sign-in, printer list, upload, starting the print |
 | `fs_read`, `fs_readwrite`: `<temp>\orcaslicer_model` and `<temp>\orcaslicer_model\*` | Reading the sliced G-code and writing the post-processed copy that is uploaded (overwritten, never deleted, so no per-upload prompt) |
+| `fs_readwrite`: `orca_plugins/creality_workbench_data` and its files | 📋 Add to Workbench queue (Workbench's queue, kept on reinstall) |
 | `threading` | Uploads run in the background |
 
 ## Files

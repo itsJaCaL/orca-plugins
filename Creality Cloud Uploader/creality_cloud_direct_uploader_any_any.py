@@ -6,9 +6,9 @@
 # name = "Cloud Uploader for Creality"
 # description = "Upload sliced G-code to Creality Cloud and start prints on your Creality printers without leaving OrcaSlicer. Unofficial, not affiliated with Creality."
 # author = "JaCaL"
-# version = "1.9.0"
+# version = "1.10.0"
 # ///
-"""Cloud Uploader for Creality for OrcaSlicer (v1.9.0).
+"""Cloud Uploader for Creality for OrcaSlicer (v1.10.0).
 
 Signs in to Creality Cloud, finds your bound printers, names files from slicer
 metadata, uploads the finished (post-processed) G-code and starts the print.
@@ -248,6 +248,15 @@ PT_BR = [
     ("You can close this tab and go back to OrcaSlicer.", "Você pode fechar esta aba e voltar para o OrcaSlicer."),
     ("Sign-in didn't finish", "O login não terminou"),
     ("Go back to OrcaSlicer and try again.", "Volte para o OrcaSlicer e tente de novo."),
+    # Add to Workbench queue (1.10.0)
+    ("Queued! '{f}' is number {n} in {p}'s queue. Start it from Creality Cloud Workbench when the bed is clear.",
+     "Na fila! '{f}' é o número {n} na fila de {p}. Inicie pelo Creality Cloud Workbench quando a mesa estiver livre."),
+    ("'{f}' is in your Creality Cloud files, but it couldn't go in the queue: {x}",
+     "'{f}' está nos seus arquivos da Creality Cloud, mas não pôde entrar na fila: {x}"),
+    ("That can't go in the queue.", "Isso não pode entrar na fila."),
+    ("The queue is full ({n} prints).", "A fila está cheia ({n} impressões)."),
+    ("Another plugin is saving the print queue. Try again in a moment.",
+     "Outro plugin está salvando a fila de impressão. Tente de novo em instantes."),
 ]
 
 _TR_FIELD = re.compile(r"\{(\w+)\}")
@@ -819,9 +828,10 @@ def creality_email_login(email: str, password: str, duid: str) -> tuple[str, str
     raise RuntimeError("Could not verify Creality Cloud session after OAuth.")
 
 
+# >>> shared: browser_login  (edit _shared/browser_login_block.py, then run: python _shared/build_shared.py)
 # ---------------------------------------------------------
 # BROWSER SIGN-IN (Google / Apple / Facebook / X / email)
-# Shared block: keep identical in the Uploader and the Cloud Browser.
+# Shared by the Uploader, Workbench and the Model Browser. Needs tr() (the plugin's translator).
 # The system browser opens Creality's own login page. After sign-in Creality
 # sends a one-time code to crealitycloud.com/oauth, which forwards it to a tiny
 # listener on this PC (127.0.0.1 only). The code is swapped for a token.
@@ -977,6 +987,7 @@ def open_in_system_browser(url: str) -> bool:
         return bool(webbrowser.open_new_tab(url))
     except Exception:
         return False
+# <<< shared: browser_login
 
 
 def fetch_cxy_user_profile(uid: str, token: str, duid: str) -> tuple[str, str]:
@@ -1540,25 +1551,310 @@ def gcode_filaments(gcode_path: str) -> list[dict]:
     return out
 
 
-def auto_match_cfs(filaments: list[dict], slots: list[dict]) -> dict:
-    """Pick a slot for each filament: same material type first, then the closest colour."""
+# >>> shared: cfs_match  (edit _shared/cfs_match_block.py, then run: python _shared/build_shared.py)
+# ---------------------------------------------------------
+# CFS SLOT MATCHING: the same in the Uploader, Workbench and the Model Browser.
+# For each filament in the file: a loaded slot with the same material first, then the closest colour
+# ("redmean" distance, close to what eyes see). With no slot of that material, the closest colour of any.
+# ---------------------------------------------------------
+def cfs_hex(c) -> str:
+    """CFS and slicer colours come as #AARRGGBB, #0RRGGBB, RRGGBB or #RGB: return #RRGGBB, or "" if unreadable."""
+    c = str(c or "").strip().lstrip("#")
+    if re.fullmatch(r"[0-9A-Fa-f]{3}", c):
+        c = "".join(ch * 2 for ch in c)
+    return ("#" + c[-6:].upper()) if len(c) >= 6 and re.fullmatch(r"[0-9A-Fa-f]+", c[-6:]) else ""
+
+
+def cfs_colour_distance(a, b) -> float:
     def rgb(h):
-        try:
-            return tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
-        except Exception:
-            return (128, 128, 128)
+        h = cfs_hex(h) or "#808080"
+        return tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
+    (r1, g1, b1), (r2, g2, b2) = rgb(a), rgb(b)
+    rm = (r1 + r2) / 2
+    return ((2 + rm / 256) * (r1 - r2) ** 2 + 4 * (g1 - g2) ** 2 + (2 + (255 - rm) / 256) * (b1 - b2) ** 2) ** 0.5
 
-    def dist(a, b):
-        (r1, g1, b1), (r2, g2, b2) = rgb(a), rgb(b)
-        rm = (r1 + r2) / 2  # "redmean" colour distance, close to what eyes see
-        return ((2 + rm / 256) * (r1 - r2) ** 2 + 4 * (g1 - g2) ** 2 + (2 + (255 - rm) / 256) * (b1 - b2) ** 2) ** 0.5
 
-    picks = {}
+def cfs_pick(filaments: list[dict], slots: list[dict]) -> list[tuple[dict, dict]]:
+    """filaments: [{"index", "type", "color"}]; slots: [{"type", "color", ...}] (only loaded ones).
+    Returns [(filament, slot)] in filament order; a filament gets no pair only when there are no slots."""
+    slots = [s for s in slots if str(s.get("type") or "").strip()]
+    out = []
     for f in filaments:
-        same = [s for s in slots if s["type"].upper() == f["type"].upper()] or slots
+        ftype = str(f.get("type") or "").strip().upper()
+        same = [s for s in slots if str(s["type"]).strip().upper() == ftype] or slots
         if same:
-            picks[f["index"]] = min(same, key=lambda s: dist(f["color"], s["color"]))["slot"]
-    return picks
+            out.append((f, min(same, key=lambda s: cfs_colour_distance(f.get("color"), s.get("color")))))
+    return out
+# <<< shared: cfs_match
+
+
+def auto_match_cfs(filaments: list[dict], slots: list[dict]) -> dict:
+    """Pick a slot for each filament: same material type first, then the closest colour (the shared rule,
+    the same as Workbench and the Model Browser). Returns {filament index: slot}."""
+    return {f["index"]: s["slot"] for f, s in cfs_pick(filaments, slots)}
+
+
+# >>> shared: workbench_data  (edit _shared/workbench_data_block.py, then run: python _shared/build_shared.py)
+# ---------------------------------------------------------
+# WORKBENCH DATA: the print queue and the log of prints sent, shared by Workbench and the Uploader.
+# orca.host.plugin.storage() is the plugin's INSTALL folder, which an update or reinstall can replace, so these
+# files live in <OrcaSlicer data>/orca_plugins/creality_workbench_data instead (like JKS Orca Sync's data).
+# Both plugins can write the queue, so every change takes a small lock file first.
+# Needs: json, os, re, sys, time, uuid, Path. Uses orca.host.plugin.storage() when it's there.
+# ---------------------------------------------------------
+WB_DATA_FOLDER = "creality_workbench_data"
+WB_QUEUE_FILE = "queue.json"
+WB_PRINTS_LOG_FILE = "prints_log.json"
+WB_QUEUE_MAX = 50               # per printer
+WB_LOCK_WAIT_S = 3.0
+WB_LOCK_STALE_S = 15.0          # a lock older than this was left behind by a crash: take it over
+_WB_FOLDER_OK = re.compile(r"/[A-Za-z0-9_./-]{0,200}")
+_WB_ID_OK = re.compile(r"[A-Za-z0-9_-]{1,64}")
+
+
+def _wb_log(msg: str) -> None:
+    try:
+        log(msg)
+    except Exception:
+        print(msg, file=sys.stderr)
+
+
+def _wb_num(v, default=None):
+    try:
+        return default if v is None or v == "" else float(v)
+    except (TypeError, ValueError):
+        return default
+
+
+def _wb_int(v, default=0):
+    n = _wb_num(v)
+    return default if n is None else int(n)
+
+
+def wb_data_dir(storage: str | None = None) -> Path:
+    """<...>/orca_plugins/creality_workbench_data: the same folder for every plugin, installed or subscribed."""
+    if storage is None:
+        try:
+            storage = orca.host.plugin.storage()
+        except Exception:
+            storage = ""
+    here = Path(storage) if storage else None
+    if here is None:
+        try:
+            here = Path(__file__).resolve().parent
+        except NameError:
+            return Path.home() / ".creality_workbench"
+    for parent in (here, *here.parents):
+        if parent.name.lower() == "orca_plugins":
+            return parent / WB_DATA_FOLDER
+    return here.parent / WB_DATA_FOLDER
+
+
+def wb_read_json(path: Path, default):
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        return data if isinstance(data, type(default)) else default
+    except Exception:
+        return default
+
+
+def wb_write_json(path: Path, data) -> None:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + f".{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(data), encoding="utf-8")
+    os.replace(tmp, path)
+
+
+class WbFileLock:
+    """A lock file next to the data file. Works between plugins (each has its own copy of this code)."""
+
+    def __init__(self, path: Path, wait: float = WB_LOCK_WAIT_S, stale: float = WB_LOCK_STALE_S):
+        self.lock = Path(str(path) + ".lock")
+        self.wait, self.stale = wait, stale
+
+    def __enter__(self):
+        self.lock.parent.mkdir(parents=True, exist_ok=True)
+        end = time.time() + self.wait
+        while True:
+            try:
+                os.close(os.open(self.lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+                return self
+            except FileExistsError:
+                try:
+                    if time.time() - self.lock.stat().st_mtime > self.stale:
+                        self.lock.unlink()
+                        continue
+                except OSError:
+                    continue
+                if time.time() > end:
+                    raise TimeoutError("Another plugin is saving the print queue. Try again in a moment.")
+                time.sleep(0.05)
+
+    def __exit__(self, *exc):
+        try:
+            self.lock.unlink()
+        except OSError:
+            pass
+
+
+def wb_update_json(path: Path, default, change):
+    """Read, change and save a data file under the lock. change(data) returns the new data."""
+    with WbFileLock(path):
+        new = change(wb_read_json(path, default))
+        wb_write_json(path, new)
+        return new
+
+
+def wb_migrate(old_dir, new_dir, names=(WB_QUEUE_FILE, WB_PRINTS_LOG_FILE)) -> list[str]:
+    """Move files saved by older versions (in the install folder) to the data folder. A file already in the data
+    folder wins; the old one is renamed *.moved so it's never read again. Returns the names moved."""
+    moved = []
+    if not old_dir or not new_dir or Path(old_dir).resolve() == Path(new_dir).resolve():
+        return moved
+    for name in names:
+        old, new = Path(old_dir) / name, Path(new_dir) / name
+        try:
+            if not old.is_file():
+                continue
+            if not new.exists():
+                Path(new_dir).mkdir(parents=True, exist_ok=True)
+                with WbFileLock(new):
+                    if not new.exists():
+                        wb_write_json(new, json.loads(old.read_text(encoding="utf-8")))
+                        moved.append(name)
+            os.replace(old, old.with_name(name + ".moved"))
+        except Exception as exc:
+            _wb_log(f"[Workbench data] Couldn't move {name}: {exc}")
+    return moved
+
+
+def wb_clean_name(v) -> str:
+    name = str(v or "").strip()[:255]
+    return "" if not name or any(ord(c) < 32 for c in name) or "/" in name or "\\" in name else name
+
+
+def wb_clean_filaments(raw) -> list[dict]:
+    out = []
+    for f in (raw if isinstance(raw, list) else [])[:16]:
+        if not isinstance(f, dict):
+            continue
+        col = str(f.get("color") or "")
+        out.append({"index": max(0, min(63, _wb_int(f.get("index"), 0))), "type": str(f.get("type") or "")[:20],
+                    "color": col.upper() if re.fullmatch(r"#[0-9A-Fa-f]{6}", col) else "#FFFFFF"})
+    return out
+
+
+def wb_clean_usage(raw) -> dict:
+    """Filament the file uses, as the slicer worked it out: grams, names, types and price per kg per filament."""
+    if not isinstance(raw, dict):
+        return {}
+    lst = lambda k: (raw.get(k) if isinstance(raw.get(k), list) else [])[:16]
+    out = {"grams": [round(max(0.0, _wb_num(x, 0.0)), 3) for x in lst("grams")],
+           "mm": [round(max(0.0, _wb_num(x, 0.0)), 3) for x in lst("mm")],
+           "names": [str(x)[:80] for x in lst("names")], "types": [str(x)[:80] for x in lst("types")],
+           "costs": [round(max(0.0, _wb_num(x, 0.0)), 3) for x in lst("costs")]}
+    return out if any(out["grams"]) else {}
+
+
+def wb_clean_queue_item(e) -> dict | None:
+    if not isinstance(e, dict):
+        return None
+    kind, name = str(e.get("kind") or ""), wb_clean_name(e.get("name"))
+    if not name:
+        return None
+    item = {"id": str(e.get("id") or "")[:16] or uuid.uuid4().hex[:10], "kind": kind, "name": name,
+            "added": _wb_int(e.get("added"), 0) or int(time.time())}
+    src = str(e.get("from") or "")
+    if src in ("workbench", "uploader"):
+        item["from"] = src
+    if kind == "printer_file":
+        folder = str(e.get("folder") or "").strip()
+        if not _WB_FOLDER_OK.fullmatch(folder) or ".." in folder or ".." in name \
+                or not re.search(r"\.(gcode|3mf)$", name, re.I):
+            return None
+        item["folder"] = folder
+    elif kind == "cloud":
+        gid = str(e.get("gcodeId") or "")
+        if not _WB_ID_OK.fullmatch(gid):
+            return None
+        item["gcodeId"] = gid
+        fils = wb_clean_filaments(e.get("filaments"))
+        if fils:
+            item["filaments"] = fils
+        use = wb_clean_usage(e.get("usage"))
+        if use:
+            item["usage"] = use
+    else:
+        return None
+    return item
+
+
+def wb_clean_queue(raw) -> dict:
+    """deviceName -> [items], re-checked so a bad file can't make the plugin print something odd."""
+    out = {}
+    for dn, items in (raw.items() if isinstance(raw, dict) else []):
+        if not isinstance(dn, str) or not 0 < len(dn) <= 64 or not isinstance(items, list):
+            continue
+        clean, seen = [], set()
+        for e in items[:WB_QUEUE_MAX]:
+            e = wb_clean_queue_item(e)
+            if e and e["id"] not in seen:
+                seen.add(e["id"])
+                clean.append(e)
+        if clean:
+            out[dn] = clean
+    return out
+
+
+def wb_queue_add(q: dict, dn: str, item: dict) -> dict:
+    """Add to the end of a printer's queue. Raises ValueError when the item isn't valid or the queue is full."""
+    q = wb_clean_queue(q)
+    e = wb_clean_queue_item({**item, "id": uuid.uuid4().hex[:10], "added": int(time.time())})
+    if not e or not isinstance(dn, str) or not 0 < len(dn) <= 64:
+        raise ValueError("That can't go in the queue.")
+    if len(q.get(dn, [])) >= WB_QUEUE_MAX:
+        raise ValueError(f"The queue is full ({WB_QUEUE_MAX} prints).")
+    q.setdefault(dn, []).append(e)
+    return q
+
+
+def wb_queue_move(q: dict, dn: str, item_id: str, delta: int) -> dict:
+    q = wb_clean_queue(q)
+    items = q.get(dn, [])
+    i = next((i for i, e in enumerate(items) if e["id"] == item_id), None)
+    if i is not None:
+        j = max(0, min(len(items) - 1, i + (1 if delta > 0 else -1)))
+        items.insert(j, items.pop(i))
+    return q
+
+
+def wb_queue_remove(q: dict, dn: str, item_id: str) -> dict:
+    q = wb_clean_queue(q)
+    if dn in q:
+        q[dn] = [e for e in q[dn] if e["id"] != item_id]
+        if not q[dn]:
+            del q[dn]
+    return q
+
+
+def wb_queue_find(q: dict, dn: str, item_id: str) -> dict | None:
+    return next((e for e in wb_clean_queue(q).get(dn, []) if e["id"] == item_id), None)
+
+
+def wb_queue_add_saved(dn: str, item: dict, folder: Path | None = None) -> dict:
+    """Add one print to the saved queue (what the Uploader's "Add to queue" calls). Returns the new queue."""
+    path = (folder or wb_data_dir()) / WB_QUEUE_FILE
+    return wb_update_json(path, {}, lambda q: wb_queue_add(q, dn, item))
+# <<< shared: workbench_data
+
+
+def add_to_workbench_queue(device_name: str, gcode_id: str, file_name: str, filaments: list[dict]) -> int:
+    """Line a Creality Cloud file up in Creality Cloud Workbench's queue for this printer. Returns how many
+    prints that printer now has queued. Workbench reads the same file (orca_plugins/creality_workbench_data)."""
+    q = wb_queue_add_saved(device_name, {"kind": "cloud", "gcodeId": gcode_id, "name": file_name,
+                                         "filaments": filaments, "from": "uploader"})
+    return len(q.get(device_name) or [])
 
 
 def gcode_tool_id(index: int) -> str:
@@ -2151,7 +2447,7 @@ nav button.on,nav button.active,.cat-tab.on,.cat-tab.active,.tab.on,.tab.active{
 </style>
 <div class="wrap">
   <div class="head-row">
-    <h3 class="head-title">🚀 Cloud Uploader for Creality <span class="ver-pill">v1.9.0</span></h3>
+    <h3 class="head-title">🚀 Cloud Uploader for Creality <span class="ver-pill">v1.10.0</span></h3>
     <div style="display:flex;align-items:center;gap:8px;">
       <select id="LANG_SELECT" title="Language / Idioma" style="width:auto;flex:none;padding:3px 6px;font-size:12px;margin:0;">
         <option value="auto">🌐 Auto</option>
@@ -2289,6 +2585,7 @@ nav button.on,nav button.active,.cat-tab.on,.cat-tab.active,.tab.on,.tab.active{
   </div>
   <div class="btn-row">
     <button id="sendOnlyBtn" class="cloud-btn" type="button" title="Puts the file in the printer's own file list without starting it, so it's safe while another print is running. Same as the Send button in Creality Print. Works on Creality printers and printers running CrealityBridge.">📥 Send to Printer (don't print)</button>
+    <button id="queueBtn" class="cloud-btn" type="button" title="Saves the file to your Creality Cloud files and lines it up in Creality Cloud Workbench's queue for this printer. Nothing goes to the printer until you start it in Workbench.">📋 Add to Workbench queue</button>
   </div>
   <span id="status"></span>
   <div class="btn-row" id="cancelRow" style="display:none;justify-content:center;">
@@ -2381,6 +2678,8 @@ const PT = {
   "Puts the file in the printer's own file list without starting it, so it's safe while another print is running. Same as the Send button in Creality Print. Works on Creality printers and printers running CrealityBridge.":
     "Coloca o arquivo na lista de arquivos da impressora sem iniciar, então é seguro mesmo com outra impressão em andamento. Igual ao botão Enviar do Creality Print. Funciona em impressoras Creality e em impressoras com CrealityBridge.",
   "📥 Send to Printer (don't print)": "📥 Enviar para a impressora (sem imprimir)",
+  "📋 Add to Workbench queue": "📋 Pôr na fila do Workbench",
+  "Saves the file to your Creality Cloud files and lines it up in Creality Cloud Workbench's queue for this printer. Nothing goes to the printer until you start it in Workbench.": "Salva o arquivo nos seus arquivos da Creality Cloud e o coloca na fila do Creality Cloud Workbench para esta impressora. Nada vai para a impressora até você iniciar pelo Workbench.",
   "✖ Cancel": "✖ Cancelar",
   "Stops before anything is sent to the printer. Once the print has been sent it can't be called back from here.":
     "Para antes de qualquer coisa ir para a impressora. Depois que a impressão foi enviada, não dá para cancelar daqui.",
@@ -2422,6 +2721,7 @@ const PT = {
   "Uploading to your Creality Cloud library (no print)...": "Enviando para a sua biblioteca da Creality Cloud (sem imprimir)...",
   "Pick a printer first.": "Escolha uma impressora primeiro.",
   "Uploading, then sending to the printer without printing...": "Enviando e depois mandando para a impressora sem imprimir...",
+  "Uploading, then adding it to the printer's Workbench queue...": "Enviando e depois pondo na fila do Workbench da impressora...",
   " This can take a few minutes when Creality Cloud is busy.": " Isso pode levar alguns minutos quando a Creality Cloud está ocupada."
 };
 // Paragraphs with links or code inside, translated whole.
@@ -2987,6 +3287,17 @@ document.getElementById('sendOnlyBtn').onclick = () => {
     orca.postMessage({...getPayload('upload'), send_only: true});
 };
 
+document.getElementById('queueBtn').onclick = () => {
+    if (!document.getElementById('CXY_DEVICE_ID').value) {
+        document.getElementById('status').textContent = L("Pick a printer first.");
+        document.getElementById('status').style.color = "var(--up-err)";
+        return;
+    }
+    document.getElementById('status').textContent = L("Uploading, then adding it to the printer's Workbench queue...");
+    document.getElementById('status').style.color = "var(--up-warn)";
+    orca.postMessage({...getPayload('upload'), queue_only: true});
+};
+
 // A clock that ticks every second while Creality Cloud checks the file. The plugin only hears from the
 // cloud every 2-3 seconds, so those messages just keep the start time right.
 let waitTimer = null, waitStart = 0, waitLabel = "", waitSuffix = "";
@@ -3026,7 +3337,7 @@ function setUploading(on) {
     c.disabled = false;
     c.textContent = L("✖ Cancel");
     c.title = L("Stops before anything is sent to the printer. Once the print has been sent it can't be called back from here.");
-    ['uploadBtn', 'sendOnlyBtn', 'uploadOnlyBtn'].forEach(id => {
+    ['uploadBtn', 'sendOnlyBtn', 'uploadOnlyBtn', 'queueBtn'].forEach(id => {
         const b = document.getElementById(id);
         if (b) b.disabled = on;
     });
@@ -3666,8 +3977,9 @@ class CrealityCloudUploaderPage(orca.pages.PagesPluginCapabilityBase):
             cfg["TIMELAPSE"] = timelapse
             self.save_config(json.dumps(cfg))
             send_only = bool(data.get("send_only")) and bool(device_id)
+            queue_only = bool(data.get("queue_only")) and bool(device_id) and not send_only
             printer = _printer_label(printer_presets or cfg.get("PRINTER_PRESETS", ""), device_id)
-            if data.get("upload_only") or send_only:
+            if data.get("upload_only") or send_only or queue_only:
                 send_device = device_id
                 device_id = ""  # keep the saved printer, just don't send a print
             else:
@@ -3987,6 +4299,30 @@ class CrealityCloudUploaderPage(orca.pages.PagesPluginCapabilityBase):
                             })
                             orca_notify("warning", f"{printer}: didn't confirm it got the file. "
                                                    f"It's in your Creality Cloud files ({file_name})")
+                    elif queue_only:
+                        gcode_id = ""
+                        try:
+                            gcode_id = commit_res.get("result", {}).get("list", [])[0].get("id", "")
+                        except Exception:
+                            pass
+                        if not gcode_id:
+                            raise RuntimeError("Cloud library commit succeeded, but did not return a gcodeId.")
+                        try:
+                            fils = [{"index": f["index"], "type": f["type"], "color": f["color"]}
+                                    for f in gcode_filaments(active_target_gcode)]
+                        except Exception:
+                            fils = []
+                        try:
+                            n = add_to_workbench_queue(send_device, gcode_id, file_name, fils)
+                        except (ValueError, TimeoutError) as exc:
+                            raise RuntimeError(f"'{file_name}' is in your Creality Cloud files, but it couldn't go "
+                                               f"in the queue: {exc}")
+                        page_instance.post_message({
+                            "type": "upload_result",
+                            "success": True,
+                            "headline": (f"Queued! '{file_name}' is number {n} in {printer}'s queue. Start it from "
+                                         "Creality Cloud Workbench when the bed is clear."),
+                        })
                     else:
                         page_instance.post_message({
                             "type": "upload_result",
@@ -4029,9 +4365,10 @@ class CrealityCloudPlugin(orca.base):
         # everything in it). Read for the G-code; write for the post-processed copy that is
         # uploaded. Plugin storage is inside OrcaSlicer's data folder and needs no permission.
         scoped_paths = _scoped_temp_roots()
+        data = str(wb_data_dir())   # Workbench's queue, for "Add to Workbench queue" (kept on reinstall)
         orca.request_permissions(
             fs_read=scoped_paths,
-            fs_readwrite=scoped_paths,
+            fs_readwrite=scoped_paths + [data, os.path.join(data, "*")],
             network_http=DEFAULT_ALLOWED_HOSTS,
             network_socket=["127.0.0.1", "localhost"],
             threading=True,

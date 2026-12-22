@@ -17,6 +17,7 @@ import tempfile
 import threading
 import types
 import unittest
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SOURCE = os.path.join(HERE, "..", "creality_cloud_direct_uploader_any_any.py")
@@ -257,6 +258,29 @@ class SendTest(unittest.TestCase):
 
     def test_save_to_cloud_never_prints(self):
         self.send(upload_only=True)
+        self.assertEqual(self.cloud.prints, [])
+
+    def test_add_to_workbench_queue_never_prints_and_queues_the_cloud_file(self):
+        real = u.wb_data_dir
+        u.wb_data_dir = lambda storage=None: Path(self.tmp.name) / "creality_workbench_data"
+        try:
+            r = self.send(queue_only=True)
+            r2 = self.send(queue_only=True)
+        finally:
+            u.wb_data_dir = real
+        self.assertTrue(r["success"], r)
+        self.assertIn("number 1", r["headline"])
+        self.assertIn("number 2", r2["headline"])
+        self.assertEqual(self.cloud.prints, [])
+        q = json.loads((Path(self.tmp.name) / "creality_workbench_data" / "queue.json").read_text(encoding="utf-8"))
+        item = q[PRINTER][0]
+        self.assertEqual((item["kind"], item["name"], item["from"]), ("cloud", "Cube.gcode", "uploader"))
+        self.assertTrue(item["gcodeId"])
+
+    def test_add_to_workbench_queue_needs_a_printer(self):
+        self.page.on_message({"action": "upload", "uid": "1", "token": "t", "device_id": "", "gcode_path": self.gcode,
+                              "queue_only": True})
+        self.run_workers()
         self.assertEqual(self.cloud.prints, [])
 
     # --- multi-colour printers (CFS): the order Creality Print 7.2 uses ---------------------------
