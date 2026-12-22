@@ -22,6 +22,7 @@
 * **Slicer details:** print time, layer height, filament, infill and temperatures are read from the G-code automatically.
 * **Safe when offline:** if a printer is offline or busy, the file is still saved to your Creality Cloud library.
 * **Light, dark and contrast themes:** the tab follows OrcaSlicer's light or dark theme, and Windows contrast themes too.
+* **Em português:** in English or Portuguese (Brazil), picked from OrcaSlicer's or your computer's language, or chosen in the language box next to your account name.
 
 ## 🚀 Getting Started
 
