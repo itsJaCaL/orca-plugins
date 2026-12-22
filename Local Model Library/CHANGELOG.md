@@ -3,6 +3,11 @@
 Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
 Paste the top entry into the Orca Cloud **Changelog** box when you publish.
 
+## 1.6.0 (not published yet)
+
+- **Em português.** The tab, its settings window and its messages are now in Portuguese (Brazil) as well as English. The plugin picks the language by itself from OrcaSlicer's or your computer's language. To choose it yourself, use the new language box next to Settings (Auto, English or Português). Technical names like G-code stay as they are. Thanks @lenonmoreschi for asking.
+- Nothing else changes: scanning and adding to the plate work the same, file and folder names stay as they are, and the log stays in English.
+
 ## 1.5.0 (published 2026-12-14 via GitHub)
 - **STEP previews.** STEP and STP files now get a solid rendered preview instead of a blank card. Flat faces are filled exactly, holes and round parts follow their real curves, and freeform surfaces are filled across their outline. Read in plain Python: no extra libraries, nothing else to install. Assemblies (like a whole toolhead) are put together with each part in its place. Sizes are read in the file's own units (metres, inches), so parts from Onshape show the right size. By default files over 40 MB (usually whole printers) get no preview: Settings → "STEP previews for files up to" raises it to 100 MB, 250 MB or any size. Files already in your library are tried once.
 - **Curved STEP faces.** Spheres, rounded rims and fillets (tori), extruded faces and freeform (B-spline) surfaces are built along their curve instead of filled flat, so domes stay round and open wheels stay open. Very big STEP files keep their largest faces instead of a random sample, so they no longer look speckled. Long freeform faces, like screw threads drawn as one ribbon, follow their curve instead of breaking into spikes. SolidWorks assemblies (which list parent and part the other way round) now put every part in place, and parts used many times no longer use huge amounts of memory.

@@ -15,6 +15,7 @@
 * **Safe:** it never changes your model files, and cloud-only OneDrive files aren't downloaded during a scan.
 
 > **STEP previews are new.** If one looks wrong, please leave a comment with two pictures: the preview card in the library, and the model on the plate in OrcaSlicer. Add a link to the file if you can share it.
+* **Em português:** in English or Portuguese (Brazil), picked from OrcaSlicer's or your computer's language, or chosen in the language box.
 
 ## 🚀 Getting Started
 

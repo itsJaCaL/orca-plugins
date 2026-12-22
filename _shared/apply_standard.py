@@ -36,7 +36,7 @@ PLUGINS = [
          summary="Reads the sliced G-code, works out the volumetric flow of every move and adds\n"
                  "M104 temperature changes ahead of time (with lookahead, peak hold and a\n"
                  "first-layer bypass). Runs automatically on export / print."),
-    dict(folder="Local Model Library", name="Local Model Library", version="1.5.0", kind="Pages tab",
+    dict(folder="Local Model Library", name="Local Model Library", version="1.6.0", kind="Pages tab",
          description="Browse every 3D model on your PC by folder and put it on the OrcaSlicer build plate in one click.",
          summary=None),  # keeps its existing, longer docstring body
     dict(folder="Orca Mega Debugger", name="Orca Mega Debugger", version="1.3.0", kind="Pages tab + slicing pipeline probe",

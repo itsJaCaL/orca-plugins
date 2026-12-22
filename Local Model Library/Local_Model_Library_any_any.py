@@ -6,9 +6,9 @@
 # name = "Local Model Library"
 # description = "Browse every 3D model on your PC by folder and put it on the OrcaSlicer build plate in one click."
 # author = "JaCaL"
-# version = "1.5.0"
+# version = "1.6.0"
 # ///
-"""Local Model Library for OrcaSlicer (v1.5.0).
+"""Local Model Library for OrcaSlicer (v1.6.0).
 
 A full-tab browser for the 3D model files already on your computer.
 
@@ -53,7 +53,307 @@ except ImportError:  # lets the indexer be tested outside OrcaSlicer
     orca = None
 
 
-VERSION = "1.5.0"
+VERSION = "1.6.0"
+
+
+# ==== 3D RoyaL Lab languages: start (copied from _shared/i18n_block.py by _shared/apply_i18n.py; keep identical) ====
+# English is written in the code. PT_BR (each plugin's own table, just below this block) holds Portuguese
+# (Brazil): English line -> Portuguese line, where "{name}" stands for a part that changes (a number, a file
+# name, an error). The page gets the same table and translates itself as text appears (see the page's
+# language block), so the plugin's own code keeps sending English. Orca pop-ups go through tr().
+# The work the plugin does and its log stay in English.
+import json as _rl_json
+import os as _rl_os
+import re as _rl_re
+
+LANGUAGES = ("auto", "en", "pt")
+UI_LANG = "en"           # the language in use now: "en" or "pt"
+_RL_LANG_SETTING = None  # the saved Language setting, once read: "auto", "en" or "pt"
+_RL_FIELD = _rl_re.compile(r"\{(\w+)\}")
+_RL_SENTENCE = _rl_re.compile(r"(?<=[.!?])\s+")
+_RL_PATTERNS = None
+
+
+def _rl_patterns():
+    """Table lines that have changing parts, as anchored regexes, longest fixed text first."""
+    global _RL_PATTERNS
+    if _RL_PATTERNS is None:
+        found = []
+        for en, pt in PT_BR.items():
+            if not _RL_FIELD.search(en):
+                continue
+            parts, names, pos = [], [], 0
+            for m in _RL_FIELD.finditer(en):
+                parts.append(_rl_re.escape(en[pos:m.start()]))
+                name = m.group(1)
+                parts.append(f"(?P={name})" if name in names else f"(?P<{name}>.+?)")
+                if name not in names:
+                    names.append(name)
+                pos = m.end()
+            parts.append(_rl_re.escape(en[pos:]))
+            found.append((len(_RL_FIELD.sub("", en)), _rl_re.compile("".join(parts), _rl_re.S), pt, names))
+        found.sort(key=lambda r: -r[0])
+        _RL_PATTERNS = [r[1:] for r in found]
+    return _RL_PATTERNS
+
+
+def _rl_tr(text, depth=0):
+    core = text.strip()
+    if not core:
+        return text
+    lead, trail = text[:len(text) - len(text.lstrip())], text[len(text.rstrip()):]
+    hit = PT_BR.get(core)
+    if hit is not None:
+        return lead + hit + trail
+    for rx, pt, names in _rl_patterns():
+        m = rx.fullmatch(core)
+        if m:
+            out = pt
+            for name in names:
+                part = m.group(name)
+                out = out.replace("{" + name + "}", _rl_tr(part, depth + 1) if depth < 2 else part)
+            return lead + out + trail
+    if depth < 2:
+        bits = _RL_SENTENCE.split(core)
+        if len(bits) > 1:
+            done = [_rl_tr(b, depth + 1) for b in bits]
+            if done != bits:
+                return lead + " ".join(done) + trail
+    return text
+
+
+def tr(text, lang=None):
+    """Text in the chosen language. English, and anything not in the table, comes back unchanged."""
+    lang = lang or UI_LANG
+    if lang != "pt" or not isinstance(text, str):
+        return text
+    try:
+        return _rl_tr(text)
+    except Exception:
+        return text
+
+
+def _rl_lang_of(name) -> str:
+    """'pt_BR', 'pt-PT', 'Portuguese_Brazil' -> 'pt'; any other language -> 'en'; nothing usable -> ''."""
+    name = str(name or "").strip().lower()
+    if not name or name in ("c", "posix") or name.startswith("c."):
+        return ""
+    return "pt" if name.startswith(("pt", "portuguese", "portugu")) else "en"
+
+
+_RL_DETECTED: dict = {}
+
+
+def detect_language(hint: str = "") -> str:
+    """OrcaSlicer's own language if the host tells us, else the page's (the system's) language, else the
+    system locale. Only Portuguese has a translation, so everything else is English."""
+    if hint in _RL_DETECTED:
+        return _RL_DETECTED[hint]
+    found = ""
+    try:
+        info = orca.host.app_info()
+        for key in ("language", "lang", "locale", "ui_language"):
+            val = info.get(key) if isinstance(info, dict) else getattr(info, key, None)
+            if isinstance(val, str) and val:
+                found = _rl_lang_of(val)
+                break
+    except Exception:
+        pass
+    if not found:
+        found = _rl_lang_of(hint)
+    if not found:
+        try:
+            import locale
+            found = _rl_lang_of(locale.getlocale()[0] or "")
+        except Exception:
+            pass
+    for var in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        if not found:
+            found = _rl_lang_of(_rl_os.environ.get(var, ""))
+    _RL_DETECTED[hint] = found or "en"
+    return _RL_DETECTED[hint]
+
+
+def resolve_language(setting, hint: str = "") -> str:
+    """The Language setting (Auto / English / Português) -> "en" or "pt"."""
+    setting = str(setting or "auto")
+    return setting if setting in ("en", "pt") else detect_language(hint)
+
+
+def _set_ui_lang(lang: str) -> None:
+    global UI_LANG
+    UI_LANG = "pt" if lang == "pt" else "en"
+
+
+def _rl_read_setting(page) -> str:
+    """The Language setting saved in the page's own settings (key LANGUAGE), "auto" if none."""
+    global _RL_LANG_SETTING
+    try:
+        cfg = _rl_json.loads(page.get_config() or "{}")
+        val = cfg.get("LANGUAGE", "auto") if isinstance(cfg, dict) else "auto"
+        _RL_LANG_SETTING = val if val in LANGUAGES else "auto"
+    except Exception:
+        if _RL_LANG_SETTING is None:
+            _RL_LANG_SETTING = "auto"
+    return _RL_LANG_SETTING
+
+
+def _rl_save_setting(page, setting: str) -> None:
+    """Saves LANGUAGE next to the plugin's other settings, keeping everything else as it is."""
+    global _RL_LANG_SETTING
+    _RL_LANG_SETTING = setting
+    try:
+        cfg = _rl_json.loads(page.get_config() or "{}")
+        if not isinstance(cfg, dict):
+            cfg = {}
+    except Exception:
+        cfg = {}
+    cfg["LANGUAGE"] = setting
+    try:
+        page.save_config(_rl_json.dumps(cfg))
+    except Exception:
+        pass
+
+
+def i18n_on_message(page, data) -> bool:
+    """Call at the top of the page's on_message. Handles the language box and the page's hello, and keeps
+    UI_LANG up to date. Returns True when the message was the language block's own (nothing else to do)."""
+    if not isinstance(data, dict):
+        return False
+    hint = data.get("lang_hint")
+    if isinstance(hint, str) and hint:
+        page._rl_lang_hint = hint
+    hint = getattr(page, "_rl_lang_hint", "")
+    what = data.get("rl_i18n")
+    if what == "set_language":
+        setting = str(data.get("language") or "auto")
+        setting = setting if setting in LANGUAGES else "auto"
+        _rl_save_setting(page, setting)
+    else:
+        setting = _rl_read_setting(page)
+    _set_ui_lang(resolve_language(setting, hint))
+    if what:
+        try:
+            page.post_message({"type": "rl_language", "lang": UI_LANG, "setting": setting})
+        except Exception:
+            pass
+        return True
+    return False
+
+
+def i18n_page(html: str) -> str:
+    """The page with the translation table filled in."""
+    table = _rl_json.dumps({"pt": PT_BR, "html": PT_HTML}, ensure_ascii=False).replace("</", "<\\/")
+    return html.replace("__RL_I18N__", table)
+# ==== 3D RoyaL Lab languages: end ====
+
+# Portuguese (Brazil). English as written in the code or page -> Portuguese. Keep technical names
+# (G-code, CFS, file and printer names) as they are. tests/test_language.py checks nothing is missing.
+PT_BR = {
+    "Model Library": "Biblioteca de modelos",
+    "Search file and folder names…": "Pesquisar nomes de arquivos e pastas…",
+    "Sort": "Ordenar",
+    "Name": "Nome",
+    "Newest file": "Arquivo mais novo",
+    "Oldest file": "Arquivo mais antigo",
+    "Recently found": "Encontrados recentemente",
+    "Largest": "Maiores",
+    "Smallest": "Menores",
+    "Folder": "Pasta",
+    "Recently loaded": "Carregados recentemente",
+    "Add selected to plate": "Adicionar selecionados à placa",
+    "Add {n} to plate": "Adicionar {n} à placa",
+    "Settings": "Configurações",
+    "⚙ Settings": "⚙ Configurações",
+    "Loading…": "Carregando…",
+    "Library": "Biblioteca",
+    "All models": "Todos os modelos",
+    "Favorites": "Favoritos",
+    "Selected": "Selecionados",
+    "Folders": "Pastas",
+    "Include subfolders": "Incluir subpastas",
+    "Clear selection": "Limpar seleção",
+    "Library settings": "Configurações da biblioteca",
+    "What to scan": "O que escanear",
+    "Only the folders I choose": "Só as pastas que eu escolher",
+    "Whole PC": "PC inteiro",
+    "Paste a folder path, e.g. D:\\3D Prints": "Cole o caminho de uma pasta, ex.: D:\\3D Prints",
+    "Add": "Adicionar",
+    "Browse…": "Procurar…",
+    "Skip folders named (one per line)": "Pular pastas com estes nomes (um por linha)",
+    "A plain name skips that folder wherever it is. A full path skips only that folder.": "Um nome simples pula essa pasta onde ela estiver. Um caminho completo pula só aquela pasta.",
+    "Look inside .zip files (downloads from Printables, Thingiverse…)": "Olhar dentro de arquivos .zip (downloads do Printables, Thingiverse…)",
+    "Skip hidden and system folders": "Pular pastas ocultas e do sistema",
+    "Skip program folders (any folder with .dll files, e.g. installed slicers and games)": "Pular pastas de programas (qualquer pasta com arquivos .dll, ex.: fatiadores e jogos instalados)",
+    "STEP previews for files up to": "Prévias de STEP para arquivos de até",
+    "any size": "qualquer tamanho",
+    "(big ones take a while)": "(os grandes demoram)",
+    "Check for new files every": "Procurar arquivos novos a cada",
+    "minutes while OrcaSlicer is open (0 = off)": "minutos enquanto o OrcaSlicer está aberto (0 = desligado)",
+    "Clear library": "Limpar biblioteca",
+    "Full rescan": "Escanear tudo de novo",
+    "Cancel": "Cancelar",
+    "Save": "Salvar",
+    "never": "nunca",
+    "just now": "agora mesmo",
+    "{n} min ago": "há {n} min",
+    "{n} h ago": "há {n} h",
+    "{n} d ago": "há {n} d",
+    "No folders yet. Open Settings to add some.": "Nenhuma pasta ainda. Abra as Configurações para adicionar.",
+    "Expand / collapse": "Expandir / recolher",
+    "Scanning… models will appear here as they are found.": "Escaneando… os modelos aparecem aqui conforme são encontrados.",
+    "No models match your search or filter.": "Nenhum modelo corresponde à sua pesquisa ou filtro.",
+    "No favorites yet. Click the ★ on a model to add it.": "Nenhum favorito ainda. Clique na ★ de um modelo para adicioná-lo.",
+    "Nothing loaded yet.": "Nada carregado ainda.",
+    "Nothing selected. Tick models to collect them here.": "Nada selecionado. Marque modelos para juntá-los aqui.",
+    "No models found here.": "Nenhum modelo encontrado aqui.",
+    "Select": "Selecionar",
+    "Favorite": "Favorito",
+    "☁ Cloud": "☁ Nuvem",
+    "Add to plate": "Adicionar à placa",
+    "Show in folder": "Mostrar na pasta",
+    "Sending {n} model(s) to the plate…": "Enviando {n} modelo(s) para a placa…",
+    "Previews are made one at a time and kept, so this only happens once per file.": "As prévias são feitas uma de cada vez e guardadas, então isso só acontece uma vez por arquivo.",
+    "Making previews: {done} of {total}": "Gerando prévias: {done} de {total}",
+    "Full scan": "Escaneamento completo",
+    "Checking for new files": "Procurando arquivos novos",
+    "Scanning": "Escaneando",
+    "{label}… {dirs} folders, {files} models": "{label}… {dirs} pastas, {files} modelos",
+    "{n} models indexed · updated {when}": "{n} modelos indexados · atualizado {when}",
+    "(last scan was cancelled)": "(o último escaneamento foi cancelado)",
+    "· offline: {drives}": "· desconectado: {drives}",
+    "↻ Restart OrcaSlicer once to scan {what}. When it starts, it asks one question to let the plugin read that folder: click Allow, then Refresh.": "↻ Reinicie o OrcaSlicer uma vez para escanear {what}. Ao abrir, ele faz uma pergunta para deixar o plugin ler essa pasta: clique em Permitir e depois em Atualizar.",
+    "⚠ OrcaSlicer blocked {n} folder(s) (hover to see which). Orca always protects some paths; their models are skipped.": "⚠ O OrcaSlicer bloqueou {n} pasta(s) (passe o mouse para ver quais). O Orca sempre protege alguns caminhos; os modelos deles são pulados.",
+    "⚠ OrcaSlicer protects {n} system folders (hover to see some). They hold no models, so they're skipped and won't be tried again.": "⚠ O OrcaSlicer protege {n} pastas do sistema (passe o mouse para ver algumas). Elas não têm modelos, então são puladas e não serão tentadas de novo.",
+    "Refresh": "Atualizar",
+    "Look for new, moved and deleted files": "Procurar arquivos novos, movidos e apagados",
+    "All your 3D models in one place": "Todos os seus modelos 3D num só lugar",
+    "Choose where to look. Models are grouped by the folders they are saved in, and one click puts them on the plate.": "Escolha onde procurar. Os modelos são agrupados pelas pastas onde estão salvos, e um clique os coloca na placa.",
+    "📁 Choose folders": "📁 Escolher pastas",
+    "Fastest. Pick the folders where you keep your models. You can add more later.": "O mais rápido. Escolha as pastas onde você guarda seus modelos. Dá para adicionar mais depois.",
+    "Paste a folder path": "Cole o caminho de uma pasta",
+    "💻 Scan whole PC": "💻 Escanear o PC inteiro",
+    "your drives": "seus discos",
+    "Finds everything on {drives}, skipping Windows, program and game folders.": "Encontra tudo em {drives}, pulando as pastas do Windows, de programas e de jogos.",
+    "Scan whole PC": "Escanear o PC inteiro",
+    "The first scan can take a while, from a few seconds for one folder to 10–30 minutes for a whole PC. You can browse while it runs. After that, refreshes only look at folders that changed, so they take seconds.": "O primeiro escaneamento pode demorar, de alguns segundos para uma pasta a 10–30 minutos para um PC inteiro. Você pode navegar enquanto ele roda. Depois disso, as atualizações só olham as pastas que mudaram, então levam segundos.",
+    "Index and thumbnails are stored in:": "O índice e as miniaturas ficam em:",
+    "No folders added yet.": "Nenhuma pasta adicionada ainda.",
+    "not scanned yet": "ainda não escaneada",
+    "Remove": "Remover",
+    "Saved. Scanning…": "Salvo. Escaneando…",
+    "Settings saved.": "Configurações salvas.",
+    "Click again to clear": "Clique de novo para limpar",
+    "Scan cancelled. What was found so far is kept.": "Escaneamento cancelado. O que foi encontrado até agora fica guardado.",
+    "Scan finished: {n} models in {s}s.": "Escaneamento concluído: {n} modelos em {s}s.",
+    "Library cleared. Run a scan to rebuild it.": "Biblioteca limpa. Faça um escaneamento para refazê-la.",
+    "Folder picker is Windows-only for now: paste the path instead.": "O seletor de pastas por enquanto só funciona no Windows: cole o caminho.",
+    "A scan is already running.": "Já há um escaneamento em andamento.",
+    "{action} failed: {err}": "{action} falhou: {err}",
+}
+# Whole paragraphs with links or code inside, for page elements marked data-i18n="key".
+PT_HTML = {
+}
 PLUGIN_NAME = "Local Model Library"
 
 MODEL_EXTS = (".stl", ".3mf", ".obj", ".step", ".stp", ".amf", ".ply")
@@ -2968,6 +3268,7 @@ nav button.on,nav button.active,.cat-tab.on,.cat-tab.active,.tab.on,.tab.active{
     </select>
     <div class="spacer"></div>
     <button class="btn primary" id="loadSel" disabled>Add selected to plate</button>
+    <span id="rlLangBox"></span>
     <button class="icon-btn" id="openSettings" title="Settings">&#9881; Settings</button>
   </div>
   <div class="status" id="status"><span class="cur" id="statusText">Loading&hellip;</span></div>
@@ -3035,13 +3336,204 @@ nav button.on,nav button.active,.cat-tab.on,.cat-tab.active,.tab.on,.tab.active{
 <div class="toast" id="toast"></div>
 
 <script>
+// ==== 3D RoyaL Lab languages: start (copied from _shared/i18n_block.js by _shared/apply_i18n.py; keep identical) ====
+// The page is written in English. RL_I18N.pt is the plugin's Portuguese (Brazil) table (PT_BR in the Python
+// file): English line -> Portuguese line, "{name}" marks a part that changes. Text is translated as it
+// appears on the page, so the page's own code and the plugin keep working in English. Inside elements with
+// translate="no" (names, files, codes) nothing is translated. An element with data-i18n="key" gets
+// RL_I18N.html[key] whole (paragraphs with links or code inside).
+// The Language box (id rlLangBox) shows Auto / English / Português; the plugin saves the choice.
+const RL_I18N = __RL_I18N__;
+let LANG = /^pt/i.test(navigator.language || "") ? "pt" : "en";
+const RL_FIELD = /\{(\w+)\}/g;
+const RL_SKIP = "script,style,textarea,code,pre,[translate=no],.notranslate,[contenteditable]";
+const RL_ATTRS = ["title", "placeholder", "alt", "aria-label", "label"];
+let rlPatterns = null;
+
+function rlEsc(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
+
+function rlGetPatterns() {
+    if (rlPatterns) return rlPatterns;
+    const found = [];
+    for (const en in RL_I18N.pt) {
+        if (en.indexOf("{") < 0 || !/\{\w+\}/.test(en)) continue;
+        let src = "", pos = 0; const names = [];
+        en.replace(RL_FIELD, (m, name, at) => {
+            src += rlEsc(en.slice(pos, at));
+            src += names.includes(name) ? "\\k<" + name + ">" : "(?<" + name + ">[\\s\\S]+?)";
+            if (!names.includes(name)) names.push(name);
+            pos = at + m.length;
+            return m;
+        });
+        src += rlEsc(en.slice(pos));
+        found.push([en.replace(RL_FIELD, "").length, new RegExp("^" + src + "$"), RL_I18N.pt[en], names]);
+    }
+    found.sort((a, b) => b[0] - a[0]);
+    rlPatterns = found.map(f => f.slice(1));
+    return rlPatterns;
+}
+
+function rlTr(text, depth) {
+    depth = depth || 0;
+    const core = text.trim();
+    if (!core) return text;
+    const lead = text.slice(0, text.length - text.trimStart().length);
+    const trail = text.slice(text.trimEnd().length);
+    if (Object.prototype.hasOwnProperty.call(RL_I18N.pt, core)) return lead + RL_I18N.pt[core] + trail;
+    for (const [rx, pt, names] of rlGetPatterns()) {
+        const m = rx.exec(core);
+        if (m) {
+            let out = pt;
+            for (const name of names) {
+                const part = m.groups[name];
+                out = out.split("{" + name + "}").join(depth < 2 ? rlTr(part, depth + 1) : part);
+            }
+            return lead + out + trail;
+        }
+    }
+    if (depth < 2) {
+        const bits = core.split(/(?<=[.!?])\s+/);
+        if (bits.length > 1) {
+            const done = bits.map(b => rlTr(b, depth + 1));
+            if (done.some((d, i) => d !== bits[i])) return lead + done.join(" ") + trail;
+        }
+    }
+    return text;
+}
+
+// T("English") -> the text in the language in use. L("Found {n}", {n: 3}) fills in the parts too.
+function T(s) { return (LANG === "pt" && typeof s === "string") ? rlTr(s) : s; }
+function L(s, vars) {
+    let t = T(s);
+    if (vars) for (const k in vars) t = t.split("{" + k + "}").join(String(vars[k]));
+    return t;
+}
+
+const rlText = new WeakMap();   // text node -> {en, out}
+const rlAttr = new WeakMap();   // element -> {attr: {en, out}}
+const rlHtml = new WeakMap();   // data-i18n element -> {en, out}
+
+function rlSkipped(el) { return !el || !!el.closest(RL_SKIP); }
+
+function rlDoText(n) {
+    if (rlSkipped(n.parentElement) || n.parentElement.closest("[data-i18n]")) return;
+    const cur = n.nodeValue, rec = rlText.get(n);
+    if (!rec && LANG === "en") return;
+    const en = (rec && cur === rec.out) ? rec.en : cur;
+    const out = LANG === "pt" ? rlTr(en) : en;
+    rlText.set(n, {en, out});
+    if (out === cur) return;
+    // An <option> without a value uses its text as the value: keep the English one for the page's code.
+    const opt = n.parentElement;
+    if (opt.tagName === "OPTION" && !opt.hasAttribute("value")) opt.setAttribute("value", opt.text.trim());
+    n.nodeValue = out;
+}
+
+function rlDoAttrs(el) {
+    // a text box's own hint (placeholder, title) is translated, its contents are not
+    if (el.tagName === "TEXTAREA" ? rlSkipped(el.parentElement) || el.matches("[translate=no],.notranslate")
+                                  : rlSkipped(el)) return;
+    let recs = rlAttr.get(el);
+    for (const a of RL_ATTRS) {
+        if (a === "label" && el.tagName !== "OPTGROUP" && el.tagName !== "OPTION") continue;
+        const cur = el.getAttribute(a);
+        if (cur === null || cur === "") continue;
+        const rec = recs && recs[a];
+        if (!rec && LANG === "en") continue;
+        const en = (rec && cur === rec.out) ? rec.en : cur;
+        const out = LANG === "pt" ? rlTr(en) : en;
+        if (!recs) { recs = {}; rlAttr.set(el, recs); }
+        recs[a] = {en, out};
+        if (out !== cur) el.setAttribute(a, out);
+    }
+}
+
+function rlDoHtml(el) {
+    const key = el.getAttribute("data-i18n"), cur = el.innerHTML, rec = rlHtml.get(el);
+    if (!rec && LANG === "en") return;
+    const en = (rec && cur === rec.out) ? rec.en : cur;
+    const out = (LANG === "pt" && RL_I18N.html[key]) ? RL_I18N.html[key] : en;
+    rlHtml.set(el, {en, out});
+    if (out !== cur) el.innerHTML = out;
+}
+
+function rlWalk(root) {
+    if (!root) return;
+    if (root.nodeType === 3) { rlDoText(root); return; }
+    if (root.nodeType !== 1 && root.nodeType !== 9 && root.nodeType !== 11) return;
+    if (root.nodeType === 1) {
+        if (root.hasAttribute("data-i18n")) rlDoHtml(root);
+        rlDoAttrs(root);
+    }
+    const tw = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+    for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+        if (n.nodeType === 3) rlDoText(n);
+        else {
+            if (n.hasAttribute("data-i18n")) rlDoHtml(n);
+            rlDoAttrs(n);
+        }
+    }
+}
+
+function rlApply(lang) {
+    LANG = lang === "pt" ? "pt" : "en";
+    document.documentElement.lang = LANG === "pt" ? "pt-BR" : "en";
+    rlWalk(document.body);
+}
+
+new MutationObserver(list => {
+    for (const m of list) {
+        if (m.type === "characterData") rlDoText(m.target);
+        else if (m.type === "attributes") rlDoAttrs(m.target);
+        else m.addedNodes.forEach(rlWalk);
+    }
+}).observe(document.documentElement, {subtree: true, childList: true, characterData: true,
+                                       attributes: true, attributeFilter: RL_ATTRS});
+
+// Browser pop-ups from the page's own code.
+(function () {
+    const a = window.alert, c = window.confirm, p = window.prompt;
+    window.alert = m => a.call(window, T(String(m)));
+    window.confirm = m => c.call(window, T(String(m)));
+    window.prompt = (m, d) => p.call(window, T(String(m)), d);
+})();
+
+function rlLangBox() {
+    const box = document.getElementById("rlLangBox");
+    if (!box || box.firstChild) return;
+    box.innerHTML = '<select id="RL_LANG" translate="no" title="Language / Idioma" '
+        + 'style="width:auto;flex:none;padding:3px 6px;font-size:12px;margin:0;">'
+        + '<option value="auto">🌐 Auto</option><option value="en">English</option>'
+        + '<option value="pt">Português</option></select>';
+    document.getElementById("RL_LANG").onchange = e => orca.postMessage(
+        {rl_i18n: "set_language", language: e.target.value, lang_hint: navigator.language || ""});
+}
+
+// Call first thing in the page's orca.onMessage: true means the message was the language block's.
+function rlI18nMessage(msg) {
+    if (!msg || msg.type !== "rl_language") return false;
+    const sel = document.getElementById("RL_LANG");
+    if (sel) sel.value = msg.setting || "auto";
+    if ((msg.lang === "pt" ? "pt" : "en") !== LANG) rlApply(msg.lang);
+    return true;
+}
+
+function rlStart() {
+    rlLangBox();
+    rlApply(LANG);
+    orca.postMessage({rl_i18n: "hello", lang_hint: navigator.language || ""});
+}
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", rlStart);
+else setTimeout(rlStart, 0);
+// ==== 3D RoyaL Lab languages: end ====
+
 "use strict";
 const $ = id => document.getElementById(id);
 function el(tag, cls, text){ const e=document.createElement(tag); if(cls) e.className=cls; if(text!=null) e.textContent=text; return e; }
 function send(o){ try{ orca.postMessage(o); }catch(e){ console.error(e); } }
 function fmtBytes(n){ if(n==null) return ""; const u=["B","KB","MB","GB"]; let i=0; while(n>=1024&&i<u.length-1){n/=1024;i++;} return (i?n.toFixed(n<10?1:0):n)+" "+u[i]; }
 function fmtNum(n){ return (n||0).toLocaleString(); }
-function ago(t){ if(!t) return "never"; const s=Date.now()/1000-t; if(s<60) return "just now"; if(s<3600) return Math.floor(s/60)+" min ago"; if(s<86400) return Math.floor(s/3600)+" h ago"; return Math.floor(s/86400)+" d ago"; }
+function ago(t){ if(!t) return "never"; const s=Date.now()/1000-t; if(s<60) return "just now"; if(s<3600) return `${Math.floor(s/60)} min ago`; if(s<86400) return `${Math.floor(s/3600)} h ago`; return `${Math.floor(s/86400)} d ago`; }
 function lsGet(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }
 function lsSet(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
 
@@ -3333,15 +3825,17 @@ function renderStatus(p){
   if(S.scanning && p){
     st.append(el("div","spin"));
     const label = p.full ? "Full scan" : (p.reason==="auto"||p.reason==="open" ? "Checking for new files" : "Scanning");
-    const txt=el("span","cur",`${label}\u2026 ${fmtNum(p.dirs)} folders, ${fmtNum(p.files)} models` + (p.current?` \u2014 ${p.current}`:""));
+    const txt=el("span","cur",`${label}\u2026 ${fmtNum(p.dirs)} folders, ${fmtNum(p.files)} models`);
+    if(p.current) txt.append(` \u2014 ${p.current}`);   // its own piece, so the line above translates whole
     txt.title=p.current||""; st.append(txt);
     const b=el("button","btn","Cancel"); b.onclick=()=>send({action:"cancel_scan"}); st.append(b);
   } else {
     const last=s.last_scan_stats;
-    let t = `${fmtNum(S.counts.total)} models indexed \u00B7 updated ${ago(s.last_scan_end)}`;
-    if(last && last.cancelled) t += " (last scan was cancelled)";
-    if(last && last.offline && last.offline.length) t += ` \u00B7 offline: ${last.offline.join(", ")}`;
-    st.append(el("span","cur",t));
+    // each piece is its own text, so each translates whole
+    const t=el("span","cur",`${fmtNum(S.counts.total)} models indexed \u00B7 updated ${ago(s.last_scan_end)}`);
+    if(last && last.cancelled) t.append(" (last scan was cancelled)");
+    if(last && last.offline && last.offline.length) t.append(` \u00B7 offline: ${last.offline.join(", ")}`);
+    st.append(t);
     if(last && last.needs_restart && last.needs_restart.length){
       const w=el("span","cur",`\u21BB Restart OrcaSlicer once to scan ${last.needs_restart.join(", ")}. When it starts, it asks one question to let the plugin read that folder: click Allow, then Refresh.`);
       w.style.color="var(--warn)"; st.append(w);
@@ -3440,6 +3934,7 @@ function applyState(st){
   if($("modalBg").classList.contains("open")) renderRoots();
 }
 orca.onMessage(msg=>{
+  if(rlI18nMessage(msg)) return;
   if(!msg||!msg.type) return;
   switch(msg.type){
     case "state": { const first=!S.state; applyState(msg); if(first) runQuery(); break; }
@@ -3493,9 +3988,11 @@ if orca is not None:
             return False
 
         def get_ui(self):
-            return PAGE_HTML.replace("__VERSION__", VERSION)
+            return i18n_page(PAGE_HTML.replace("__VERSION__", VERSION))
 
         def on_message(self, data):
+            if isinstance(data, dict) and i18n_on_message(self, data):
+                return
             App.get().handle(self, data)
 
         def on_unload(self):

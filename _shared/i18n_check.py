@@ -108,6 +108,21 @@ _SKIP_JS_BEFORE = re.compile(
 _JS_BLOCK = re.compile(r"// ==== 3D RoyaL Lab languages: start.*?// ==== 3D RoyaL Lab languages: end ====", re.S)
 
 
+_JS_ESC = re.compile(r"\\(u\{[0-9A-Fa-f]+\}|u[0-9A-Fa-f]{4}|x[0-9A-Fa-f]{2}|.)", re.S)
+
+
+def _js_unescape(text):
+    """A template literal's text as the page sees it: \\u2026 -> …, \\n -> new line, \\` -> `."""
+    def one(m):
+        e = m.group(1)
+        if e[0] == "u" and len(e) > 1:
+            return chr(int(e[2:-1] if e[1] == "{" else e[1:], 16))
+        if e[0] == "x" and len(e) == 3:
+            return chr(int(e[1:], 16))
+        return {"n": "\n", "t": "\t", "r": "\r", "0": "\0"}.get(e, e)
+    return _JS_ESC.sub(one, text)
+
+
 def _js_literals(code):
     """(text, code before it) for every string literal in a script. ${...} in a template becomes {x}."""
     out = []
@@ -169,7 +184,7 @@ def _js_literals(code):
             continue
         if ch == "`":
             text, j = template(i + 1)
-            text = text.replace("\\`", "`").replace("\\n", "\n")
+            text = _js_unescape(text)
             out.append((text, code[max(0, i - 80):i]))
             i = j; last_sig = "`"
             continue

@@ -4,7 +4,7 @@
 
 | | |
 | :--- | :--- |
-| **Version** | 1.0.0 (first public release) |
+| **Version** | 1.6.0 |
 | **Type** | Pages tab ("Model Library") |
 | **File** | `Local_Model_Library_any_any.py` |
 | **Orca Cloud** | [Plugin page](https://cloud.orcaslicer.com/app/plugins/shared-plugins/547349b5-7598-40ba-80dc-bc7ed65e0aad), published 2026-11-20, review: Low risk |
@@ -13,6 +13,7 @@
 - Indexes model files (STL, 3MF, OBJ, STEP, AMF, PLY, and models inside `.zip` files) on the whole PC or in folders you choose.
 - Shows them grouped by folder, with search, type filters, sorting, favourites and "recently loaded".
 - Adds one or many models to the plate. Show in folder opens Explorer on the file.
+- In English or Portuguese (Brazil), picked from OrcaSlicer's or the computer's language, or chosen in the language box (since 1.6.0).
 
 ## Install
 1. OrcaSlicer main menu (☰) → **Plugins**.
@@ -63,6 +64,7 @@ Even with Full access, Orca still blocks some paths it considers configuration, 
 | `Local_Model_Library_any_any.py` | The plugin: one file, standard library only. Needs a current OrcaSlicer Nightly. |
 | `DESCRIPTION.md` | Ready for the Orca Cloud description box |
 | `CHANGELOG.md` | Version history |
+| `tests/test_language.py` | Checks every text on the tab has Portuguese and English is unchanged |
 | `branding/logo.png` | Upload as the Orca Cloud plugin image |
 | `branding/mini_logo.svg` | Tab icon (already inside the `.py`) |
 | `dev/ui_preview.html` | The page UI with a fake Orca bridge, so it opens in a normal browser for UI tweaks. Rebuild it after changing `PAGE_HTML`. |
