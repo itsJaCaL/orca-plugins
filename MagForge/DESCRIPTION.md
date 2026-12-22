@@ -12,6 +12,7 @@
 | 🧱 **Plan pockets** | Press-fit, glue, sealed (auto pause) or side slot. Chamfer, crush ribs, glue channel, vents, patterns, mating pairs with N/S polarity, and a wall-thickness check. |
 | ⏸️ **Pause** | Each sealed magnet pauses right before the layer that covers it. Pockets on the same layer share one pause. Message on the printer, optional park, z-hop and purge. |
 | 📋 **Bill of materials** | Every magnet you need and which pause it goes in. CSV, text, or as G-code comments. |
+* **Em português:** in English or Portuguese (Brazil), picked from OrcaSlicer's or your computer's language, or chosen in the language box.
 
 ## 🚀 Getting Started
 
