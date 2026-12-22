@@ -6,9 +6,9 @@
 # name = "Model Browser for Creality Cloud"
 # description = "Browse and search Creality Cloud models in a full OrcaSlicer tab and put them on the build plate in one click. Unofficial, not affiliated with Creality."
 # author = "JaCaL"
-# version = "1.5.0"
+# version = "1.6.0"
 # ///
-"""Model Browser for Creality Cloud for OrcaSlicer (v1.5.0).
+"""Model Browser for Creality Cloud for OrcaSlicer (v1.6.0).
 
 Full-tab Creality Cloud model browser: keyword search, categories, model details
 and print-profile inspection, Creality Cloud sign-in, and one-click Download &
@@ -43,7 +43,7 @@ except ImportError:
     orca = None
 
 
-VERSION = "1.5.0"
+VERSION = "1.6.0"
 
 
 # ==== 3D RoyaL Lab languages: start (copied from _shared/i18n_block.py by _shared/apply_i18n.py; keep identical) ====
@@ -370,6 +370,11 @@ PT_BR = {
     "Sign in to Creality Cloud to see your G-code.": "Entre no Creality Cloud para ver seus G-codes.",
     "Print sent to the printer.": "Impressão enviada para a impressora.",
     "The printer didn't report any CFS filaments.": "A impressora não informou nenhum filamento no CFS.",
+    # The page the browser shows after signing in (shared sign-in, 1.6.0)
+    "Signed in to Creality Cloud": "Conectado à Creality Cloud",
+    "You can close this tab and go back to OrcaSlicer.": "Você pode fechar esta aba e voltar para o OrcaSlicer.",
+    "Sign-in didn't finish": "O login não terminou",
+    "Go back to OrcaSlicer and try again.": "Volte para o OrcaSlicer e tente de novo.",
 }
 # Whole paragraphs with links or code inside, for page elements marked data-i18n="key".
 PT_HTML = {
@@ -597,25 +602,47 @@ def gcode_filaments_from_url(url: str) -> list[dict]:
     return out
 
 
-def auto_match_cfs(filaments: list[dict], slots: list[dict]) -> dict:
-    """Same material type first, then the closest colour."""
+# >>> shared: cfs_match  (edit _shared/cfs_match_block.py, then run: python _shared/build_shared.py)
+# ---------------------------------------------------------
+# CFS SLOT MATCHING: the same in the Uploader, Workbench and the Model Browser.
+# For each filament in the file: a loaded slot with the same material first, then the closest colour
+# ("redmean" distance, close to what eyes see). With no slot of that material, the closest colour of any.
+# ---------------------------------------------------------
+def cfs_hex(c) -> str:
+    """CFS and slicer colours come as #AARRGGBB, #0RRGGBB, RRGGBB or #RGB: return #RRGGBB, or "" if unreadable."""
+    c = str(c or "").strip().lstrip("#")
+    if re.fullmatch(r"[0-9A-Fa-f]{3}", c):
+        c = "".join(ch * 2 for ch in c)
+    return ("#" + c[-6:].upper()) if len(c) >= 6 and re.fullmatch(r"[0-9A-Fa-f]+", c[-6:]) else ""
+
+
+def cfs_colour_distance(a, b) -> float:
     def rgb(h):
-        try:
-            return tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
-        except Exception:
-            return (128, 128, 128)
+        h = cfs_hex(h) or "#808080"
+        return tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
+    (r1, g1, b1), (r2, g2, b2) = rgb(a), rgb(b)
+    rm = (r1 + r2) / 2
+    return ((2 + rm / 256) * (r1 - r2) ** 2 + 4 * (g1 - g2) ** 2 + (2 + (255 - rm) / 256) * (b1 - b2) ** 2) ** 0.5
 
-    def dist(a, b):
-        (r1, g1, b1), (r2, g2, b2) = rgb(a), rgb(b)
-        rm = (r1 + r2) / 2
-        return ((2 + rm / 256) * (r1 - r2) ** 2 + 4 * (g1 - g2) ** 2 + (2 + (255 - rm) / 256) * (b1 - b2) ** 2) ** 0.5
 
-    picks = {}
+def cfs_pick(filaments: list[dict], slots: list[dict]) -> list[tuple[dict, dict]]:
+    """filaments: [{"index", "type", "color"}]; slots: [{"type", "color", ...}] (only loaded ones).
+    Returns [(filament, slot)] in filament order; a filament gets no pair only when there are no slots."""
+    slots = [s for s in slots if str(s.get("type") or "").strip()]
+    out = []
     for f in filaments:
-        same = [s for s in slots if s["type"].upper() == f["type"].upper()] or slots
+        ftype = str(f.get("type") or "").strip().upper()
+        same = [s for s in slots if str(s["type"]).strip().upper() == ftype] or slots
         if same:
-            picks[f["index"]] = min(same, key=lambda s: dist(f["color"], s["color"]))["slot"]
-    return picks
+            out.append((f, min(same, key=lambda s: cfs_colour_distance(f.get("color"), s.get("color")))))
+    return out
+# <<< shared: cfs_match
+
+
+def auto_match_cfs(filaments: list[dict], slots: list[dict]) -> dict:
+    """Same material type first, then the closest colour (the shared rule, the same as Workbench and the
+    Uploader). Returns {filament index: slot}."""
+    return {f["index"]: s["slot"] for f, s in cfs_pick(filaments, slots)}
 
 
 def gcode_tool_id(index: int) -> str:
@@ -831,9 +858,10 @@ def creality_email_login(email: str, password: str, duid: str) -> tuple[str, str
 
 
 
+# >>> shared: browser_login  (edit _shared/browser_login_block.py, then run: python _shared/build_shared.py)
 # ---------------------------------------------------------
 # BROWSER SIGN-IN (Google / Apple / Facebook / X / email)
-# Shared block: keep identical in the Uploader and the Cloud Browser.
+# Shared by the Uploader, Workbench and the Model Browser. Needs tr() (the plugin's translator).
 # The system browser opens Creality's own login page. After sign-in Creality
 # sends a one-time code to crealitycloud.com/oauth, which forwards it to a tiny
 # listener on this PC (127.0.0.1 only). The code is swapped for a token.
@@ -924,9 +952,9 @@ class BrowserLogin:
                 code = (urllib.parse.parse_qs(parsed.query).get("code") or [""])[0]
                 ok = bool(code) and not outer._finished.is_set()
                 page = _BL_DONE_PAGE % (
-                    ("#00e676", "Signed in to Creality Cloud", "You can close this tab and go back to OrcaSlicer.")
+                    ("#00e676", tr("Signed in to Creality Cloud"), tr("You can close this tab and go back to OrcaSlicer."))
                     if ok else
-                    ("#e74c3c", "Sign-in didn't finish", "Go back to OrcaSlicer and try again.")
+                    ("#e74c3c", tr("Sign-in didn't finish"), tr("Go back to OrcaSlicer and try again."))
                 )
                 data = page.encode("utf-8")
                 self.send_response(200)
@@ -989,6 +1017,7 @@ def open_in_system_browser(url: str) -> bool:
         return bool(webbrowser.open_new_tab(url))
     except Exception:
         return False
+# <<< shared: browser_login
 
 
 def fetch_cxy_user_profile(uid: str, token: str, duid: str) -> tuple[str, str]:

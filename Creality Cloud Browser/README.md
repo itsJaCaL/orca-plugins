@@ -4,7 +4,7 @@
 
 | | |
 | :--- | :--- |
-| **Version** | 1.5.0 |
+| **Version** | 1.6.0 |
 | **Type** | Pages tab ("Creality Cloud") |
 | **File** | `Creality_Cloud_Browser_any_any.py` |
 | **Orca Cloud** | [Plugin page](https://cloud.orcaslicer.com/app/plugins/shared-plugins/58125aac-0db4-4f11-891a-692891cb2708) |

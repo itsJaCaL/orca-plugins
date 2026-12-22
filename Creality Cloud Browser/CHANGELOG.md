@@ -3,6 +3,11 @@
 Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
 Paste the top entry into the Orca Cloud **Changelog** box when you publish.
 
+## 1.6.0 (not published yet)
+
+- CFS slot matching for G-code reprints and the browser sign-in now use the same shared code as Workbench and the Cloud Uploader, so all three pick slots the same way. Slots with nothing loaded are no longer picked.
+- The page your browser shows after signing in is now in Portuguese too.
+
 ## 1.5.0 (not published yet)
 
 - **Em português.** The tab, the sign-in window, the G-code reprint window and the messages are now in Portuguese (Brazil) as well as English. The plugin picks the language by itself from OrcaSlicer's or your computer's language. To choose it yourself, use the new language box next to Sign In (Auto, English or Português). Technical names like G-code stay as they are. Thanks @lenonmoreschi for asking.
