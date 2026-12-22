@@ -3,6 +3,62 @@
 Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
 Paste the top entry into the Orca Cloud **Changelog** box when you publish.
 
+## 1.8.0 (test build, not published yet)
+
+K1 cameras, a printers panel beside the slicer, camera zoom and snapshots, and preset sets.
+
+- **📹 K1, K1C and K1 Max cameras.** These cameras only send WebRTC video, so earlier versions couldn't show them. Type the printer's address in Network & mesh and its camera now plays in the printer window and on its card. The camera serves one viewer at a time: if Creality Print or the app is watching it, Workbench tries again every few seconds and says so after 15 seconds.
+- **🗔 Printers panel.** A small list of your printers with progress, time left, temps, queue count and one camera, docked on the right of OrcaSlicer's window or in its own window, so you can watch while you slice. Click a printer to pick it, click again to open it in Workbench. It can open by itself when OrcaSlicer starts. If OrcaSlicer ever closes while opening it, it won't try again by itself.
+- **Pop-ups with a "Show printer" link.** With 🔔 Alerts on, the finished/failed/paused pop-ups now have a Show printer link that opens that printer. A paused print gets an orange pop-up. Older OrcaSlicer versions show the plain pop-up as before.
+- **Camera zoom, pan and 📸 Snapshot.** In the printer window, scroll to zoom, drag to move, double-click to go back. Each printer remembers its zoom. 📸 Snapshot saves the picture in Pictures\Workbench snapshots.
+- **Preset sets in 📤 Send to printers.** Save OrcaSlicer's printer, process and filament presets for each printer model, then switch to them in one click with Use in Orca. Workbench also warns when a plate was sliced for a different nozzle size than the printer has. The nozzle size comes from Klipper, or from the preset set.
+- **Pictures of the files on Klipper printers.** In 📁 Files, printers on your network show each file's picture. These come from Moonraker or from CrealityBridge's picture server.
+- **Your queue and print log survive a reinstall.** They now live in `orca_plugins\creality_workbench_data` next to the plugins, instead of inside the plugin's own folder. They're moved there the first time 1.8.0 starts. Creality Cloud Uploader can add prints to the same queue.
+- Every new text has Portuguese too.
+
+## 1.7.0 (test build, not published yet)
+
+- **Em português.** The tab, its messages and the plugin's OrcaSlicer pop-ups are now in Portuguese (Brazil) as well as English. The plugin picks the language by itself from OrcaSlicer's or your computer's language. To choose it yourself, use the new language box in the top bar (Auto, English or Português). Technical names like G-code stay as they are. Thanks @lenonmoreschi for asking.
+- Printer names, file names and G-code stay as they are.
+- Nothing else changes: printing, the queue, controls and stats work exactly as in 1.6.0, and the log stays in English.
+
+## 1.6.0 (test build, not published yet)
+
+A print queue, filament costs, time-lapses and Print again.
+
+- **📋 Print queue for each printer.** Line up prints from the printer's own files (＋ Queue in 📁 Files), from your history (＋ Queue) or from 📤 Send to printers ("Add to each printer's queue"). Nothing starts by itself: when a print is done, the card shows "✓ Bed is clear: start next" and asks once more before it starts. Move prints up and down or remove them in the printer window's new 📋 Queue tab. The queue is saved, so it's still there after OrcaSlicer restarts. Printers with a CFS get their slots picked when the print starts, the same way Send does.
+- **↻ Print again from 🕘 History.** Uses the same file from your Creality Cloud files. Pick the printer (the one it printed on is picked for you), then start it or add it to that printer's queue. Prints that came from the printer's own files don't have a cloud file, so they say "from printer" instead.
+- **🧵 Filament used and what it cost, in 📊 Stats.** Grams, metres and cost for 7, 30 and 90 days, per printer and per month, plus the newest prints. Klipper printers you've set up on your network give the filament really used (cancelled prints too). Prints sent from Workbench use the slicer's figure. Prices come from your OrcaSlicer filament presets, and you can type your own price per filament or per material ("Any PLA") and your currency sign.
+- **🎞 Time-lapses tab in the printer window.** Lists the printer's time-lapses with a picture, plays them in Workbench and ⬇ Save opens them in your web browser. Works with moonraker-timelapse on Klipper printers you've set up on your network. Creality Cloud's own time-lapse list is tried too, but that hasn't been checked on a real printer yet.
+- **🔔 Alerts are now off unless you turn them on.** The new Alerts button above the cards switches the OrcaSlicer pop-ups for finished, failed and paused prints (a JKS prompt or a filament runout pauses too). With alerts on and a print queued, the "finished" pop-up says what's next. With alerts off, Workbench no longer checks the printers in the background.
+- **Sending to several printers is easier to find.** The tab is now "📤 Send to printers", there's a "📤 Send to several" button above the cards, and step 2 says you can tick one or several.
+
+## 1.5.0 (test build, not published yet)
+
+A camera on the dashboard and a tidier printer window.
+
+- **Small live camera on each printer card** (printers with a camera address on your network). A new picture every 1.5 seconds. It pauses when the Printers tab isn't on screen or a printer window is open, and says "Camera offline" when it can't reach the camera. Click it to open the printer. Turn them off with the 📹 Cameras button above the cards.
+- **New printer window layout.** On a wide window, the camera and status sit on the left and stay put while you scroll. Everything else is in tabs on the right: Controls, Temps/fans/speed, Files, Macros & G-code, and Network & mesh. On a narrow window it stacks.
+- **A bar under the printer's name** always shows nozzle, bed and chamber temps, progress, time left and finish time, with Pause and Cancel, whichever tab you're on.
+- **The camera fits its picture.** A camera turned 90° or 270° now gets a tall box instead of a small picture with big black bars either side. ⛶ Bigger makes the camera side wider.
+- **More than 60 files:** "Show 60 more" carries on reading older files from where it stopped (up to 2000). There's a "Find a file" box when the list is long.
+- **Clearer stats:** the per-printer table now shows failed and cancelled prints too. Prints Creality Cloud never got the end of count as "No result" instead of looking like failures, and a "Printing" record older than 4 days counts as "No result" too. Prints saved without a printer name show as "Raspberry Pi (CrealityBridge)", with a note explaining it. The History tab can filter on "No result".
+
+## 1.4.0 (test build, not published yet)
+
+More to see, more to control, and it feels quicker.
+
+- **Faster.** Cards refresh every 1.5 seconds for a few seconds after you press a control, every 3 seconds while printing, 7 seconds when idle and 20 seconds when everything is offline. The printer list is fetched once every 90 seconds instead of on every refresh. When you open the tab, the printers you saw last time show straight away ("Last known… updating") while the live status loads.
+- **More on each card:** finish time (like "done 14:35"), chamber target, and a 📹 mark when a camera is set up.
+- **More in the printer details:** target temperatures (now also on printers connected through CrealityBridge), flow, part/case/side fan speeds, light state, when the print started and filament used.
+- **New controls:** flow rate (50–150%), case and side fans, chamber heater (on printers that have one), and ❄ Cool down (nozzle and bed off). Light buttons show whether the light is on.
+- **Skip an object mid-print:** while printing, the details window lists the objects in the print. Press Skip on one (it asks first) and the printer stops printing just that object.
+- **All the files on a printer:** "⟳ Ask the printer" reads every page of the printer's file list, not just the first 5.
+- **📊 Stats tab:** prints, success rate, failed and cancelled, and hours for the last 7, 30 and 90 days, per printer, plus your most-printed files.
+- **History filters:** by printer, by result, and how many to show.
+- **Camera and Klipper extras on your own network (optional):** in a printer's details, type its address on your home network (like `192.168.1.50`, or a camera link). Workbench finds Moonraker and the webcam, then shows a live camera picture in the details window, Klipper messages, your bed mesh profiles as a coloured grid, and lifetime totals. Only addresses on your own network are accepted, and OrcaSlicer asks you once before Workbench talks to it. Nothing goes through Creality Cloud.
+- **📹 Creality Cloud ↗** opens Creality Cloud's own web workbench in your browser, for the camera on stock Creality printers.
+
 ## 1.3.4 (published 2026-12-20 via GitHub)
 
 - **Fixed: multi-colour (CFS) prints from the 📤 Send tab could pull filament from the wrong slot.** If a colour wasn't in the slot matching its place in the file, the printer ignored the match and used the slots in order, even an empty one. Workbench now tells the printer which filament in the file each slot is for, the same way Creality Print does. Thanks @lenonmoreschi.

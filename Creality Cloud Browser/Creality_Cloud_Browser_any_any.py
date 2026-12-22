@@ -6,9 +6,9 @@
 # name = "Model Browser for Creality Cloud"
 # description = "Browse and search Creality Cloud models in a full OrcaSlicer tab and put them on the build plate in one click. Unofficial, not affiliated with Creality."
 # author = "JaCaL"
-# version = "1.4.1"
+# version = "1.6.0"
 # ///
-"""Model Browser for Creality Cloud for OrcaSlicer (v1.4.1).
+"""Model Browser for Creality Cloud for OrcaSlicer (v1.6.0).
 
 Full-tab Creality Cloud model browser: keyword search, categories, model details
 and print-profile inspection, Creality Cloud sign-in, and one-click Download &
@@ -43,7 +43,342 @@ except ImportError:
     orca = None
 
 
-VERSION = "1.4.1"
+VERSION = "1.6.0"
+
+
+# ==== 3D RoyaL Lab languages: start (copied from _shared/i18n_block.py by _shared/apply_i18n.py; keep identical) ====
+# English is written in the code. PT_BR (each plugin's own table, just below this block) holds Portuguese
+# (Brazil): English line -> Portuguese line, where "{name}" stands for a part that changes (a number, a file
+# name, an error). The page gets the same table and translates itself as text appears (see the page's
+# language block), so the plugin's own code keeps sending English. Orca pop-ups go through tr().
+# The work the plugin does and its log stay in English.
+import json as _rl_json
+import os as _rl_os
+import re as _rl_re
+
+LANGUAGES = ("auto", "en", "pt")
+UI_LANG = "en"           # the language in use now: "en" or "pt"
+_RL_LANG_SETTING = None  # the saved Language setting, once read: "auto", "en" or "pt"
+_RL_FIELD = _rl_re.compile(r"\{(\w+)\}")
+_RL_SENTENCE = _rl_re.compile(r"(?<=[.!?])\s+")
+_RL_PATTERNS = None
+
+
+def _rl_patterns():
+    """Table lines that have changing parts, as anchored regexes, longest fixed text first."""
+    global _RL_PATTERNS
+    if _RL_PATTERNS is None:
+        found = []
+        for en, pt in PT_BR.items():
+            if not _RL_FIELD.search(en):
+                continue
+            parts, names, pos = [], [], 0
+            for m in _RL_FIELD.finditer(en):
+                parts.append(_rl_re.escape(en[pos:m.start()]))
+                name = m.group(1)
+                parts.append(f"(?P={name})" if name in names else f"(?P<{name}>.+?)")
+                if name not in names:
+                    names.append(name)
+                pos = m.end()
+            parts.append(_rl_re.escape(en[pos:]))
+            found.append((len(_RL_FIELD.sub("", en)), _rl_re.compile("".join(parts), _rl_re.S), pt, names))
+        found.sort(key=lambda r: -r[0])
+        _RL_PATTERNS = [r[1:] for r in found]
+    return _RL_PATTERNS
+
+
+def _rl_tr(text, depth=0):
+    core = text.strip()
+    if not core:
+        return text
+    lead, trail = text[:len(text) - len(text.lstrip())], text[len(text.rstrip()):]
+    hit = PT_BR.get(core)
+    if hit is not None:
+        return lead + hit + trail
+    for rx, pt, names in _rl_patterns():
+        m = rx.fullmatch(core)
+        if m:
+            out = pt
+            for name in names:
+                part = m.group(name)
+                out = out.replace("{" + name + "}", _rl_tr(part, depth + 1) if depth < 2 else part)
+            return lead + out + trail
+    if depth < 2:
+        bits = _RL_SENTENCE.split(core)
+        if len(bits) > 1:
+            done = [_rl_tr(b, depth + 1) for b in bits]
+            if done != bits:
+                return lead + " ".join(done) + trail
+    return text
+
+
+def tr(text, lang=None):
+    """Text in the chosen language. English, and anything not in the table, comes back unchanged."""
+    lang = lang or UI_LANG
+    if lang != "pt" or not isinstance(text, str):
+        return text
+    try:
+        return _rl_tr(text)
+    except Exception:
+        return text
+
+
+def _rl_lang_of(name) -> str:
+    """'pt_BR', 'pt-PT', 'Portuguese_Brazil' -> 'pt'; any other language -> 'en'; nothing usable -> ''."""
+    name = str(name or "").strip().lower()
+    if not name or name in ("c", "posix") or name.startswith("c."):
+        return ""
+    return "pt" if name.startswith(("pt", "portuguese", "portugu")) else "en"
+
+
+_RL_DETECTED: dict = {}
+
+
+def detect_language(hint: str = "") -> str:
+    """OrcaSlicer's own language if the host tells us, else the page's (the system's) language, else the
+    system locale. Only Portuguese has a translation, so everything else is English."""
+    if hint in _RL_DETECTED:
+        return _RL_DETECTED[hint]
+    found = ""
+    try:
+        info = orca.host.app_info()
+        for key in ("language", "lang", "locale", "ui_language"):
+            val = info.get(key) if isinstance(info, dict) else getattr(info, key, None)
+            if isinstance(val, str) and val:
+                found = _rl_lang_of(val)
+                break
+    except Exception:
+        pass
+    if not found:
+        found = _rl_lang_of(hint)
+    if not found:
+        try:
+            import locale
+            found = _rl_lang_of(locale.getlocale()[0] or "")
+        except Exception:
+            pass
+    for var in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        if not found:
+            found = _rl_lang_of(_rl_os.environ.get(var, ""))
+    _RL_DETECTED[hint] = found or "en"
+    return _RL_DETECTED[hint]
+
+
+def resolve_language(setting, hint: str = "") -> str:
+    """The Language setting (Auto / English / Português) -> "en" or "pt"."""
+    setting = str(setting or "auto")
+    return setting if setting in ("en", "pt") else detect_language(hint)
+
+
+def _set_ui_lang(lang: str) -> None:
+    global UI_LANG
+    UI_LANG = "pt" if lang == "pt" else "en"
+
+
+def _rl_read_setting(page) -> str:
+    """The Language setting saved in the page's own settings (key LANGUAGE), "auto" if none."""
+    global _RL_LANG_SETTING
+    try:
+        cfg = _rl_json.loads(page.get_config() or "{}")
+        val = cfg.get("LANGUAGE", "auto") if isinstance(cfg, dict) else "auto"
+        _RL_LANG_SETTING = val if val in LANGUAGES else "auto"
+    except Exception:
+        if _RL_LANG_SETTING is None:
+            _RL_LANG_SETTING = "auto"
+    return _RL_LANG_SETTING
+
+
+def _rl_save_setting(page, setting: str) -> None:
+    """Saves LANGUAGE next to the plugin's other settings, keeping everything else as it is."""
+    global _RL_LANG_SETTING
+    _RL_LANG_SETTING = setting
+    try:
+        cfg = _rl_json.loads(page.get_config() or "{}")
+        if not isinstance(cfg, dict):
+            cfg = {}
+    except Exception:
+        cfg = {}
+    cfg["LANGUAGE"] = setting
+    try:
+        page.save_config(_rl_json.dumps(cfg))
+    except Exception:
+        pass
+
+
+def i18n_on_message(page, data) -> bool:
+    """Call at the top of the page's on_message. Handles the language box and the page's hello, and keeps
+    UI_LANG up to date. Returns True when the message was the language block's own (nothing else to do)."""
+    if not isinstance(data, dict):
+        return False
+    hint = data.get("lang_hint")
+    if isinstance(hint, str) and hint:
+        page._rl_lang_hint = hint
+    hint = getattr(page, "_rl_lang_hint", "")
+    what = data.get("rl_i18n")
+    if what == "set_language":
+        setting = str(data.get("language") or "auto")
+        setting = setting if setting in LANGUAGES else "auto"
+        _rl_save_setting(page, setting)
+    else:
+        setting = _rl_read_setting(page)
+    _set_ui_lang(resolve_language(setting, hint))
+    if what:
+        try:
+            page.post_message({"type": "rl_language", "lang": UI_LANG, "setting": setting})
+        except Exception:
+            pass
+        return True
+    return False
+
+
+def i18n_page(html: str) -> str:
+    """The page with the translation table filled in."""
+    table = _rl_json.dumps({"pt": PT_BR, "html": PT_HTML}, ensure_ascii=False).replace("</", "<\\/")
+    return html.replace("__RL_I18N__", table)
+# ==== 3D RoyaL Lab languages: end ====
+
+# Portuguese (Brazil). English as written in the code or page -> Portuguese. Keep technical names
+# (G-code, CFS, file and printer names) as they are. tests/test_language.py checks nothing is missing.
+PT_BR = {
+    "Unofficial": "Não oficial",
+    "Search 3D models on Creality Cloud...": "Pesquisar modelos 3D no Creality Cloud...",
+    "Search": "Pesquisar",
+    "All": "Todos",
+    "Free": "Grátis",
+    "Paid": "Pago",
+    "Trending": "Em alta",
+    "Newest": "Mais novos",
+    "Models per page": "Modelos por página",
+    "{n} / page": "{n} / página",
+    "Reprint G-code you have uploaded to Creality Cloud": "Imprimir de novo um G-code que você enviou ao Creality Cloud",
+    "🖨 My G-code": "🖨 Meus G-codes",
+    "Sign In": "Entrar",
+    "My Account": "Minha conta",
+    "Model Tags": "Tags de modelos",
+    "Category": "Categoria",
+    "All Categories": "Todas as categorias",
+    "Loading models...": "Carregando modelos...",
+    "Previous": "Anterior",
+    "Page 1": "Página 1",
+    "Page {n}": "Página {n}",
+    "Page {n} of {m}": "Página {n} de {m}",
+    "Next": "Próxima",
+    "Model": "Modelo",
+    "Print Settings & Files": "Configurações de impressão e arquivos",
+    "Description": "Descrição",
+    "Select a file or print profile to import into OrcaSlicer.": "Escolha um arquivo ou perfil de impressão para importar no OrcaSlicer.",
+    "Open on Web": "Abrir na web",
+    "Download and Open": "Baixar e abrir",
+    "My G-code library": "Minha biblioteca de G-code",
+    "Loading…": "Carregando…",
+    "Pick a G-code on the left.": "Escolha um G-code à esquerda.",
+    "Printer": "Impressora",
+    "🎨 Use CFS (colour mapping)": "🎨 Usar o CFS (mapear cores)",
+    "Matched by material type and closest colour. Change any slot you like.": "Combinado pelo tipo de material e pela cor mais próxima. Troque qualquer slot que quiser.",
+    "🖨 Print": "🖨 Imprimir",
+    "Creality Cloud Sign In": "Entrar no Creality Cloud",
+    "🌐 Sign in with Google, Apple, Facebook, X or email": "🌐 Entrar com Google, Apple, Facebook, X ou e-mail",
+    "Opens Creality's login page in your web browser. Sign in there and come back.": "Abre a página de login da Creality no seu navegador. Entre lá e depois volte aqui.",
+    "Waiting for you to sign in in your browser…": "Esperando você entrar no navegador…",
+    "Cancel": "Cancelar",
+    "Browser didn't open? Copy this link into it:": "O navegador não abriu? Copie este link nele:",
+    "or sign in here": "ou entre aqui",
+    "Email": "E-mail",
+    "Password": "Senha",
+    "Your Creality Cloud password": "Sua senha do Creality Cloud",
+    "I have read and agree to": "Li e concordo com os",
+    "Creality Cloud's Terms of Service & Privacy Policy": "Termos de Serviço e Política de Privacidade do Creality Cloud",
+    "Sign Out": "Sair",
+    "Advanced: Sign in with UID & Token instead": "Avançado: entrar com UID e token",
+    "Creality UID (": "UID da Creality (",
+    "Creality Token (": "Token da Creality (",
+    "Paste model_token": "Cole o model_token",
+    "Verify & Save Token": "Verificar e salvar token",
+    "Multicolor on One Plate": "Multicolorido em uma placa",
+    "Commercial": "Comercial",
+    "Easy to Print": "Fácil de imprimir",
+    "Christmas": "Natal",
+    "Spotlight Model": "Modelo em destaque",
+    "3D Printers": "Impressoras 3D",
+    "Tech & Digital": "Tecnologia e digital",
+    "Art & Design": "Arte e design",
+    "Toys & Games": "Brinquedos e jogos",
+    "Hobbies & DIY": "Hobbies e faça você mesmo",
+    "Household": "Casa",
+    "Fashion": "Moda",
+    "Education": "Educação",
+    "Miniatures": "Miniaturas",
+    "Medical & Health": "Medicina e saúde",
+    "♥ Likes": "♥ Curtidas",
+    "🕘 Browsing History": "🕘 Histórico de navegação",
+    "⭐ All favourites": "⭐ Todos os favoritos",
+    "Public folder": "Pasta pública",
+    "Private folder": "Pasta privada",
+    "Folders didn't load (click to retry)": "As pastas não carregaram (clique para tentar de novo)",
+    "No models found. Try another keyword.": "Nenhum modelo encontrado. Tente outra palavra.",
+    "No description provided.": "Sem descrição.",
+    "Loading available print profiles and files...": "Carregando perfis de impressão e arquivos disponíveis...",
+    "No downloadable 3MF/STL files returned for this model.": "Nenhum arquivo 3MF/STL para baixar veio para este modelo.",
+    "No downloadable files found.": "Nenhum arquivo para baixar encontrado.",
+    "Ready to download and import into OrcaSlicer.": "Pronto para baixar e importar no OrcaSlicer.",
+    "Search Results": "Resultados da pesquisa",
+    "Search: \"{q}\"": "Pesquisa: \"{q}\"",
+    "Please tick the Creality Cloud Terms & Privacy agreement first.": "Marque primeiro a concordância com os Termos e a Privacidade do Creality Cloud.",
+    "Opening Creality's login page in your browser...": "Abrindo a página de login da Creality no seu navegador...",
+    "Enter both your email and password.": "Digite seu e-mail e sua senha.",
+    "Signing in to Creality Cloud...": "Entrando no Creality Cloud...",
+    "Verifying with Creality Cloud...": "Verificando com o Creality Cloud...",
+    "Sign in to Creality Cloud to download models.": "Entre no Creality Cloud para baixar modelos.",
+    "Select a file or print profile first.": "Escolha um arquivo ou perfil de impressão primeiro.",
+    "Downloading and importing into OrcaSlicer...": "Baixando e importando no OrcaSlicer...",
+    "Signed In": "Conectado",
+    "Page": "Página",
+    "No G-code in your Creality Cloud library yet.": "Ainda não há G-code na sua biblioteca do Creality Cloud.",
+    "Checking the printer's CFS…": "Verificando o CFS da impressora…",
+    "Filament {n}": "Filamento {n}",
+    "External spool · {type}": "Carretel externo · {type}",
+    "Pick a printer first.": "Escolha uma impressora primeiro.",
+    "Sending to the printer…": "Enviando para a impressora…",
+    "Showing {n} models": "Mostrando {n} modelos",
+    "Your browser opened Creality's login page. Sign in there, then come back here.": "Seu navegador abriu a página de login da Creality. Entre lá e depois volte aqui.",
+    "Couldn't open your browser automatically. Copy the link below into it.": "Não foi possível abrir o navegador sozinho. Copie o link abaixo nele.",
+    "Signed in!": "Conectado!",
+    "Signed out.": "Desconectado.",
+    "Signed in to Creality Cloud!": "Conectado ao Creality Cloud!",
+    "Done.": "Pronto.",
+    "{n} Coins": "{n} moedas",
+    "Could not verify Creality Cloud session after OAuth.": "Não foi possível verificar a sessão do Creality Cloud depois do login.",
+    "Creality API error ({code}): {msg}": "Erro da API da Creality ({code}): {msg}",
+    "Login succeeded but no UID/token was returned.": "O login deu certo, mas nenhum UID/token veio de volta.",
+    "Creality didn't return a login token.": "A Creality não devolveu um token de login.",
+    "HTTP {code} on {path}: {msg}": "HTTP {code} em {path}: {msg}",
+    "Login HTTP {code}: {msg}": "Erro HTTP {code} no login: {msg}",
+    "Couldn't open a local sign-in port ({err}).": "Não foi possível abrir uma porta local para o login ({err}).",
+    "Browser sign-in cancelled.": "Login pelo navegador cancelado.",
+    "Network permission declined: {what}": "Permissão de rede recusada: {what}",
+    "Signed in as {who}!": "Conectado como {who}!",
+    "Enter both email and password.": "Digite o e-mail e a senha.",
+    "Sign in failed: {err}": "Falha ao entrar: {err}",
+    "Enter both Creality UID and Token.": "Digite o UID e o token da Creality.",
+    "Signed in & verified!": "Conectado e verificado!",
+    "Auth check failed: {err}": "Falha na verificação do login: {err}",
+    "Sign in to see your Creality Cloud lists.": "Entre para ver suas listas do Creality Cloud.",
+    "Permission declined: {what}": "Permissão recusada: {what}",
+    "Unknown list.": "Lista desconhecida.",
+    "Imported {name} onto your OrcaSlicer build plate!": "{name} importado na placa do OrcaSlicer!",
+    "Downloaded to {path}, but plate import failed: {err}": "Baixado em {path}, mas a importação na placa falhou: {err}",
+    "Sign in to Creality Cloud to see your G-code.": "Entre no Creality Cloud para ver seus G-codes.",
+    "Print sent to the printer.": "Impressão enviada para a impressora.",
+    "The printer didn't report any CFS filaments.": "A impressora não informou nenhum filamento no CFS.",
+    # The page the browser shows after signing in (shared sign-in, 1.6.0)
+    "Signed in to Creality Cloud": "Conectado à Creality Cloud",
+    "You can close this tab and go back to OrcaSlicer.": "Você pode fechar esta aba e voltar para o OrcaSlicer.",
+    "Sign-in didn't finish": "O login não terminou",
+    "Go back to OrcaSlicer and try again.": "Volte para o OrcaSlicer e tente de novo.",
+}
+# Whole paragraphs with links or code inside, for page elements marked data-i18n="key".
+PT_HTML = {
+}
 BASE_URL = "https://www.crealitycloud.com"
 
 
@@ -267,25 +602,47 @@ def gcode_filaments_from_url(url: str) -> list[dict]:
     return out
 
 
-def auto_match_cfs(filaments: list[dict], slots: list[dict]) -> dict:
-    """Same material type first, then the closest colour."""
+# >>> shared: cfs_match  (edit _shared/cfs_match_block.py, then run: python _shared/build_shared.py)
+# ---------------------------------------------------------
+# CFS SLOT MATCHING: the same in the Uploader, Workbench and the Model Browser.
+# For each filament in the file: a loaded slot with the same material first, then the closest colour
+# ("redmean" distance, close to what eyes see). With no slot of that material, the closest colour of any.
+# ---------------------------------------------------------
+def cfs_hex(c) -> str:
+    """CFS and slicer colours come as #AARRGGBB, #0RRGGBB, RRGGBB or #RGB: return #RRGGBB, or "" if unreadable."""
+    c = str(c or "").strip().lstrip("#")
+    if re.fullmatch(r"[0-9A-Fa-f]{3}", c):
+        c = "".join(ch * 2 for ch in c)
+    return ("#" + c[-6:].upper()) if len(c) >= 6 and re.fullmatch(r"[0-9A-Fa-f]+", c[-6:]) else ""
+
+
+def cfs_colour_distance(a, b) -> float:
     def rgb(h):
-        try:
-            return tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
-        except Exception:
-            return (128, 128, 128)
+        h = cfs_hex(h) or "#808080"
+        return tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
+    (r1, g1, b1), (r2, g2, b2) = rgb(a), rgb(b)
+    rm = (r1 + r2) / 2
+    return ((2 + rm / 256) * (r1 - r2) ** 2 + 4 * (g1 - g2) ** 2 + (2 + (255 - rm) / 256) * (b1 - b2) ** 2) ** 0.5
 
-    def dist(a, b):
-        (r1, g1, b1), (r2, g2, b2) = rgb(a), rgb(b)
-        rm = (r1 + r2) / 2
-        return ((2 + rm / 256) * (r1 - r2) ** 2 + 4 * (g1 - g2) ** 2 + (2 + (255 - rm) / 256) * (b1 - b2) ** 2) ** 0.5
 
-    picks = {}
+def cfs_pick(filaments: list[dict], slots: list[dict]) -> list[tuple[dict, dict]]:
+    """filaments: [{"index", "type", "color"}]; slots: [{"type", "color", ...}] (only loaded ones).
+    Returns [(filament, slot)] in filament order; a filament gets no pair only when there are no slots."""
+    slots = [s for s in slots if str(s.get("type") or "").strip()]
+    out = []
     for f in filaments:
-        same = [s for s in slots if s["type"].upper() == f["type"].upper()] or slots
+        ftype = str(f.get("type") or "").strip().upper()
+        same = [s for s in slots if str(s["type"]).strip().upper() == ftype] or slots
         if same:
-            picks[f["index"]] = min(same, key=lambda s: dist(f["color"], s["color"]))["slot"]
-    return picks
+            out.append((f, min(same, key=lambda s: cfs_colour_distance(f.get("color"), s.get("color")))))
+    return out
+# <<< shared: cfs_match
+
+
+def auto_match_cfs(filaments: list[dict], slots: list[dict]) -> dict:
+    """Same material type first, then the closest colour (the shared rule, the same as Workbench and the
+    Uploader). Returns {filament index: slot}."""
+    return {f["index"]: s["slot"] for f, s in cfs_pick(filaments, slots)}
 
 
 def gcode_tool_id(index: int) -> str:
@@ -501,9 +858,10 @@ def creality_email_login(email: str, password: str, duid: str) -> tuple[str, str
 
 
 
+# >>> shared: browser_login  (edit _shared/browser_login_block.py, then run: python _shared/build_shared.py)
 # ---------------------------------------------------------
 # BROWSER SIGN-IN (Google / Apple / Facebook / X / email)
-# Shared block: keep identical in the Uploader and the Cloud Browser.
+# Shared by the Uploader, Workbench and the Model Browser. Needs tr() (the plugin's translator).
 # The system browser opens Creality's own login page. After sign-in Creality
 # sends a one-time code to crealitycloud.com/oauth, which forwards it to a tiny
 # listener on this PC (127.0.0.1 only). The code is swapped for a token.
@@ -594,9 +952,9 @@ class BrowserLogin:
                 code = (urllib.parse.parse_qs(parsed.query).get("code") or [""])[0]
                 ok = bool(code) and not outer._finished.is_set()
                 page = _BL_DONE_PAGE % (
-                    ("#00e676", "Signed in to Creality Cloud", "You can close this tab and go back to OrcaSlicer.")
+                    ("#00e676", tr("Signed in to Creality Cloud"), tr("You can close this tab and go back to OrcaSlicer."))
                     if ok else
-                    ("#e74c3c", "Sign-in didn't finish", "Go back to OrcaSlicer and try again.")
+                    ("#e74c3c", tr("Sign-in didn't finish"), tr("Go back to OrcaSlicer and try again."))
                 )
                 data = page.encode("utf-8")
                 self.send_response(200)
@@ -659,6 +1017,7 @@ def open_in_system_browser(url: str) -> bool:
         return bool(webbrowser.open_new_tab(url))
     except Exception:
         return False
+# <<< shared: browser_login
 
 
 def fetch_cxy_user_profile(uid: str, token: str, duid: str) -> tuple[str, str]:
@@ -1441,6 +1800,7 @@ nav button.on,nav button.active,.cat-tab.on,.cat-tab.active,.tab.on,.tab.active{
       </select>
     </div>
     <button id="libraryBtn" class="auth-btn" type="button" title="Reprint G-code you have uploaded to Creality Cloud">🖨 My G-code</button>
+    <span id="rlLangBox"></span>
     <button id="authBtn" class="auth-btn" type="button">Sign In</button>
   </header>
 
@@ -1590,6 +1950,197 @@ nav button.on,nav button.active,.cat-tab.on,.cat-tab.active,.tab.on,.tab.active{
 </div>
 
 <script>
+// ==== 3D RoyaL Lab languages: start (copied from _shared/i18n_block.js by _shared/apply_i18n.py; keep identical) ====
+// The page is written in English. RL_I18N.pt is the plugin's Portuguese (Brazil) table (PT_BR in the Python
+// file): English line -> Portuguese line, "{name}" marks a part that changes. Text is translated as it
+// appears on the page, so the page's own code and the plugin keep working in English. Inside elements with
+// translate="no" (names, files, codes) nothing is translated. An element with data-i18n="key" gets
+// RL_I18N.html[key] whole (paragraphs with links or code inside).
+// The Language box (id rlLangBox) shows Auto / English / Português; the plugin saves the choice.
+const RL_I18N = __RL_I18N__;
+let LANG = /^pt/i.test(navigator.language || "") ? "pt" : "en";
+const RL_FIELD = /\{(\w+)\}/g;
+const RL_SKIP = "script,style,textarea,code,pre,[translate=no],.notranslate,[contenteditable]";
+const RL_ATTRS = ["title", "placeholder", "alt", "aria-label", "label"];
+let rlPatterns = null;
+
+function rlEsc(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
+
+function rlGetPatterns() {
+    if (rlPatterns) return rlPatterns;
+    const found = [];
+    for (const en in RL_I18N.pt) {
+        if (en.indexOf("{") < 0 || !/\{\w+\}/.test(en)) continue;
+        let src = "", pos = 0; const names = [];
+        en.replace(RL_FIELD, (m, name, at) => {
+            src += rlEsc(en.slice(pos, at));
+            src += names.includes(name) ? "\\k<" + name + ">" : "(?<" + name + ">[\\s\\S]+?)";
+            if (!names.includes(name)) names.push(name);
+            pos = at + m.length;
+            return m;
+        });
+        src += rlEsc(en.slice(pos));
+        found.push([en.replace(RL_FIELD, "").length, new RegExp("^" + src + "$"), RL_I18N.pt[en], names]);
+    }
+    found.sort((a, b) => b[0] - a[0]);
+    rlPatterns = found.map(f => f.slice(1));
+    return rlPatterns;
+}
+
+function rlTr(text, depth) {
+    depth = depth || 0;
+    const core = text.trim();
+    if (!core) return text;
+    const lead = text.slice(0, text.length - text.trimStart().length);
+    const trail = text.slice(text.trimEnd().length);
+    if (Object.prototype.hasOwnProperty.call(RL_I18N.pt, core)) return lead + RL_I18N.pt[core] + trail;
+    for (const [rx, pt, names] of rlGetPatterns()) {
+        const m = rx.exec(core);
+        if (m) {
+            let out = pt;
+            for (const name of names) {
+                const part = m.groups[name];
+                out = out.split("{" + name + "}").join(depth < 2 ? rlTr(part, depth + 1) : part);
+            }
+            return lead + out + trail;
+        }
+    }
+    if (depth < 2) {
+        const bits = core.split(/(?<=[.!?])\s+/);
+        if (bits.length > 1) {
+            const done = bits.map(b => rlTr(b, depth + 1));
+            if (done.some((d, i) => d !== bits[i])) return lead + done.join(" ") + trail;
+        }
+    }
+    return text;
+}
+
+// T("English") -> the text in the language in use. L("Found {n}", {n: 3}) fills in the parts too.
+function T(s) { return (LANG === "pt" && typeof s === "string") ? rlTr(s) : s; }
+function L(s, vars) {
+    let t = T(s);
+    if (vars) for (const k in vars) t = t.split("{" + k + "}").join(String(vars[k]));
+    return t;
+}
+
+const rlText = new WeakMap();   // text node -> {en, out}
+const rlAttr = new WeakMap();   // element -> {attr: {en, out}}
+const rlHtml = new WeakMap();   // data-i18n element -> {en, out}
+
+function rlSkipped(el) { return !el || !!el.closest(RL_SKIP); }
+
+function rlDoText(n) {
+    if (rlSkipped(n.parentElement) || n.parentElement.closest("[data-i18n]")) return;
+    const cur = n.nodeValue, rec = rlText.get(n);
+    if (!rec && LANG === "en") return;
+    const en = (rec && cur === rec.out) ? rec.en : cur;
+    const out = LANG === "pt" ? rlTr(en) : en;
+    rlText.set(n, {en, out});
+    if (out === cur) return;
+    // An <option> without a value uses its text as the value: keep the English one for the page's code.
+    const opt = n.parentElement;
+    if (opt.tagName === "OPTION" && !opt.hasAttribute("value")) opt.setAttribute("value", opt.text.trim());
+    n.nodeValue = out;
+}
+
+function rlDoAttrs(el) {
+    // a text box's own hint (placeholder, title) is translated, its contents are not
+    if (el.tagName === "TEXTAREA" ? rlSkipped(el.parentElement) || el.matches("[translate=no],.notranslate")
+                                  : rlSkipped(el)) return;
+    let recs = rlAttr.get(el);
+    for (const a of RL_ATTRS) {
+        if (a === "label" && el.tagName !== "OPTGROUP" && el.tagName !== "OPTION") continue;
+        const cur = el.getAttribute(a);
+        if (cur === null || cur === "") continue;
+        const rec = recs && recs[a];
+        if (!rec && LANG === "en") continue;
+        const en = (rec && cur === rec.out) ? rec.en : cur;
+        const out = LANG === "pt" ? rlTr(en) : en;
+        if (!recs) { recs = {}; rlAttr.set(el, recs); }
+        recs[a] = {en, out};
+        if (out !== cur) el.setAttribute(a, out);
+    }
+}
+
+function rlDoHtml(el) {
+    const key = el.getAttribute("data-i18n"), cur = el.innerHTML, rec = rlHtml.get(el);
+    if (!rec && LANG === "en") return;
+    const en = (rec && cur === rec.out) ? rec.en : cur;
+    const out = (LANG === "pt" && RL_I18N.html[key]) ? RL_I18N.html[key] : en;
+    rlHtml.set(el, {en, out});
+    if (out !== cur) el.innerHTML = out;
+}
+
+function rlWalk(root) {
+    if (!root) return;
+    if (root.nodeType === 3) { rlDoText(root); return; }
+    if (root.nodeType !== 1 && root.nodeType !== 9 && root.nodeType !== 11) return;
+    if (root.nodeType === 1) {
+        if (root.hasAttribute("data-i18n")) rlDoHtml(root);
+        rlDoAttrs(root);
+    }
+    const tw = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+    for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+        if (n.nodeType === 3) rlDoText(n);
+        else {
+            if (n.hasAttribute("data-i18n")) rlDoHtml(n);
+            rlDoAttrs(n);
+        }
+    }
+}
+
+function rlApply(lang) {
+    LANG = lang === "pt" ? "pt" : "en";
+    document.documentElement.lang = LANG === "pt" ? "pt-BR" : "en";
+    rlWalk(document.body);
+}
+
+new MutationObserver(list => {
+    for (const m of list) {
+        if (m.type === "characterData") rlDoText(m.target);
+        else if (m.type === "attributes") rlDoAttrs(m.target);
+        else m.addedNodes.forEach(rlWalk);
+    }
+}).observe(document.documentElement, {subtree: true, childList: true, characterData: true,
+                                       attributes: true, attributeFilter: RL_ATTRS});
+
+// Browser pop-ups from the page's own code.
+(function () {
+    const a = window.alert, c = window.confirm, p = window.prompt;
+    window.alert = m => a.call(window, T(String(m)));
+    window.confirm = m => c.call(window, T(String(m)));
+    window.prompt = (m, d) => p.call(window, T(String(m)), d);
+})();
+
+function rlLangBox() {
+    const box = document.getElementById("rlLangBox");
+    if (!box || box.firstChild) return;
+    box.innerHTML = '<select id="RL_LANG" translate="no" title="Language / Idioma" '
+        + 'style="width:auto;flex:none;padding:3px 6px;font-size:12px;margin:0;">'
+        + '<option value="auto">🌐 Auto</option><option value="en">English</option>'
+        + '<option value="pt">Português</option></select>';
+    document.getElementById("RL_LANG").onchange = e => orca.postMessage(
+        {rl_i18n: "set_language", language: e.target.value, lang_hint: navigator.language || ""});
+}
+
+// Call first thing in the page's orca.onMessage: true means the message was the language block's.
+function rlI18nMessage(msg) {
+    if (!msg || msg.type !== "rl_language") return false;
+    const sel = document.getElementById("RL_LANG");
+    if (sel) sel.value = msg.setting || "auto";
+    if ((msg.lang === "pt" ? "pt" : "en") !== LANG) rlApply(msg.lang);
+    return true;
+}
+
+function rlStart() {
+    rlLangBox();
+    rlApply(LANG);
+    orca.postMessage({rl_i18n: "hello", lang_hint: navigator.language || ""});
+}
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", rlStart);
+else setTimeout(rlStart, 0);
+// ==== 3D RoyaL Lab languages: end ====
+
 const FALLBACK_CUBE_SVG = "data:image/svg+xml;utf8," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 90" fill="none">' +
   '<rect width="120" height="90" fill="none"/>' +
@@ -2105,6 +2656,7 @@ $l("libPrintBtn").onclick=()=>{
 };
 
 orca.onMessage(msg => {
+  if (rlI18nMessage(msg)) return;
   if (msg.type === "taxonomy") { applyTaxonomy(msg); return; }
   if (msg.type === "acct_folders") { state.folders = msg.folders || []; state.folderError = msg.error || ""; renderAccountLists(); return; }
   if (msg.type === "library") { renderLibrary(msg); return; }
@@ -2278,7 +2830,7 @@ if orca is not None:
             return False
 
         def get_ui(self):
-            return PAGE_HTML.replace("__VERSION__", VERSION)
+            return i18n_page(PAGE_HTML.replace("__VERSION__", VERSION))
 
         def _read_cfg(self) -> dict:
             try:
@@ -2292,6 +2844,8 @@ if orca is not None:
 
         def on_message(self, data):
             if not isinstance(data, dict):
+                return
+            if i18n_on_message(self, data):
                 return
             action = data.get("action")
             cfg = self._read_cfg()

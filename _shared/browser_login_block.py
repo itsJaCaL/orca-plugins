@@ -1,12 +1,11 @@
+# >>> shared: browser_login  (edit _shared/browser_login_block.py, then run: python _shared/build_shared.py)
 # ---------------------------------------------------------
 # BROWSER SIGN-IN (Google / Apple / Facebook / X / email)
-# Shared block: keep identical in the Uploader and the Cloud Browser.
+# Shared by the Uploader, Workbench and the Model Browser. Needs tr() (the plugin's translator).
 # The system browser opens Creality's own login page. After sign-in Creality
 # sends a one-time code to crealitycloud.com/oauth, which forwards it to a tiny
 # listener on this PC (127.0.0.1 only). The code is swapped for a token.
 # ---------------------------------------------------------
-import http.server
-import socketserver
 
 _BL_CLIENT_ID = "f9c302ecc29c59a0a6e921ff39a073ca"
 _BL_PORTS = (18765, 18766, 18767, 28765, 38765)
@@ -93,9 +92,9 @@ class BrowserLogin:
                 code = (urllib.parse.parse_qs(parsed.query).get("code") or [""])[0]
                 ok = bool(code) and not outer._finished.is_set()
                 page = _BL_DONE_PAGE % (
-                    ("#00e676", "Signed in to Creality Cloud", "You can close this tab and go back to OrcaSlicer.")
+                    ("#00e676", tr("Signed in to Creality Cloud"), tr("You can close this tab and go back to OrcaSlicer."))
                     if ok else
-                    ("#e74c3c", "Sign-in didn't finish", "Go back to OrcaSlicer and try again.")
+                    ("#e74c3c", tr("Sign-in didn't finish"), tr("Go back to OrcaSlicer and try again."))
                 )
                 data = page.encode("utf-8")
                 self.send_response(200)
@@ -158,3 +157,4 @@ def open_in_system_browser(url: str) -> bool:
         return bool(webbrowser.open_new_tab(url))
     except Exception:
         return False
+# <<< shared: browser_login
