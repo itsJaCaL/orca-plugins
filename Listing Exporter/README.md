@@ -4,8 +4,8 @@
 
 | | |
 | :--- | :--- |
-| **Version** | 1.0.0 (first public release; same code as 0.3.2) |
-| **Type** | Pages tab ("Listing Exporter") with two views: ✍️ Write and 🚀 Upload |
+| **Version** | 1.3.0 (not published yet) |
+| **Type** | Pages tab ("Listing Exporter") with three views: ✍️ Write, 🚀 Upload and 💲 Quote |
 | **File** | `Listing_Exporter_any_any.py` |
 | **Orca Cloud** | [Listing Exporter](https://cloud.orcaslicer.com/app/plugins/shared-plugins/56775fdc-ead0-45b8-84ab-c7bf9d11f8e8) (published 2026-11-29, rated Low risk) |
 
@@ -61,6 +61,19 @@ App settings: https://www.thingiverse.com/app:12531/edit (status: unpublished, b
 
 The sign-in token is stored in the plugin's config (`save_config`), never sent to the page, and removed by **Sign out**.
 
+## 💲 Quote (since 1.3.0)
+Works out a price for printing the loaded plate and saves it as a PDF quote.
+
+| Piece | Where it comes from |
+| :--- | :--- |
+| Print time, parts, grams per filament | The sliced plate's G-code (each object copy counts as a part) |
+| Filament price per kg | `filament_cost` from your OrcaSlicer filament presets; type a price to use your own |
+| Machine cost per hour | Typed, or worked out: (purchase price + maintenance) ÷ lifetime hours + watts ÷ 1000 × electricity price |
+| The rest | Labour per plate and per part, failed prints %, filament waste %, packaging, target margin, rounding |
+
+Sums: machine = hours × rate; filament waste = filament × waste %; failed prints = (machine + filament + waste + labour) × failure %; cost = all of that + packaging; price = cost ÷ (1 − margin %), rounded **up** to the chosen step. The margin is a share of the price and is capped at 95%.
+Quote numbers: the first PDF saved takes the next number (Q-0001…), **New revision** adds -R1, -R2…, **New quote** starts the next number. The PDF is a picture the page draws on a canvas, wrapped in a one-page PDF by the plugin (no PDF library). It goes to `plugin_data\quotes\Q-0001.pdf`, with the copy-summary text beside it as `Q-0001.txt`. The quote settings, business details and logo are saved with the plugin's settings.
+
 ## Why only Thingiverse posts automatically (checked 2026-11-29)
 | Site | Finding |
 | :--- | :--- |
@@ -69,6 +82,10 @@ The sign-in token is stored in the plugin's config (`save_config`), never sent t
 | MakerWorld | Terms of Use forbid reverse-engineering "any part of the Services". |
 | Printables | No public API. Prusa's general terms: you may not let "any other person" use your account. |
 | Creality Cloud | Not checked yet (terms and the model-publish call). |
+
+## Language
+
+English or Portuguese (Brazil) (since 1.2.0). Auto follows OrcaSlicer's language, else the computer's; the language box in the top bar lets you pick it yourself, and your choice is saved with the plugin's settings. The page your web browser shows after the Thingiverse sign-in uses the same language. Listings themselves stay in English.
 
 ## Install
 Plugins → arrow next to Install plugin → **Install local plugin** → pick the `.py` → **Activate** → allow the prompts.
@@ -89,6 +106,8 @@ Plugins → arrow next to Install plugin → **Install local plugin** → pick t
 | `Listing_Exporter_any_any.py` | The plugin |
 | `DESCRIPTION.md` | Ready for the Orca Cloud description box (starts with a plain-English note on what it can do on your PC) |
 | `CHANGELOG.md` | Version history |
+| `tests/test_quote.py` | Quote sums, rounding, quote numbers and revisions, the PDF file, reading time/grams/prices from a plate (`python tests/test_quote.py`) |
+| `tests/test_language.py` | Checks every text on the tab has Portuguese and English is unchanged (`python tests/test_language.py`) |
 | `branding/` | Orange logo and tab icon (from `_shared\make_logos.py`) |
 | `dev/make_preview.py` | Builds `dev/preview.html`: the real page with real plates and a stand-in `orca`. Open `preview.html#upload` or `#review` to land on those screens |
 
@@ -97,6 +116,7 @@ Plugins → arrow next to Install plugin → **Install local plugin** → pick t
 - G-code reading on real files from this PC (OrcaSlicer 2.5.0 / 2.5.3, SuperSlicer 2-filament).
 - The whole Thingiverse flow against a **fake Thingiverse server**: browser sign-in hand-off, token kept out of the page and kept when settings are saved, a 5 MB file sent in 2 MB pieces, unsafe file names cleaned, create → upload slot → storage upload → finish → publish, file names with spaces.
 - Page JavaScript syntax (Node) and the Write, Upload and review screens rendered in Edge.
+- Quote (1.3.0): the sums, rounding, quote numbers and revisions, the PDF file and reading time/grams/preset prices (`tests/test_quote.py`, 14 checks). The Quote view and its PDF picture were drawn in the browser preview from a real plate (1h 22m, 29.3 g ABS at the preset's $80/kg). Not yet tried inside OrcaSlicer: Save PDF, the logo picker, Copy summary and Show it.
 
 - Upload pages, found signed in on 2026-11-29: Printables `/model/create`, MakerWorld `/en/my/models/publish?type=original`, Creality Cloud `/create-model`. Cults3D `/creations/new` comes from Cults' own API page.
 
@@ -109,6 +129,7 @@ Plugins → arrow next to Install plugin → **Install local plugin** → pick t
 - Plate STLs from the **real** OrcaSlicer model (the API calls are the ones MagForge uses).
 - The helper through real **Tampermonkey**: install, and its request to `127.0.0.1` (Chrome asks normal pages for permission to reach this PC. Tampermonkey's requests should not need it, but this is unconfirmed).
 - Against the **real** Thingiverse (needs your app Client ID and a test upload, best as a draft first).
+- Portuguese (1.2.0) inside OrcaSlicer: only checked in a browser preview of the page.
 - Inside OrcaSlicer: the tab, permission prompts, the host-approval prompt for Thingiverse's storage server, Copy, Show in folder, opening the browser.
 
 ## Notes

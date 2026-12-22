@@ -12,6 +12,8 @@ Typing the same print settings into Printables, MakerWorld, Creality Cloud and T
 * **Print time, weight, layers and height**
 * **Preview picture** from the G-code
 * **Your licence, links and sign-off**, remembered for every listing
+* **Price quotes:** the 💲 Quote view works out a price from the plate's print time, grams and filament prices, plus your machine rate, labour, failures, waste, packaging and margin. It saves a numbered PDF quote (with your logo if you like) and copies a short summary.
+* **Em português:** in English or Portuguese (Brazil), picked from OrcaSlicer's or your computer's language, or chosen in the language box.
 
 ## 🚀 Getting Started
 1. Subscribe, then in OrcaSlicer open **Plugins**, click **Refresh**, tick **Activate** and allow the prompts.
