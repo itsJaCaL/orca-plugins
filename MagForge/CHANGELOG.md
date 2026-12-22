@@ -3,7 +3,7 @@
 Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
 Paste the top entry into the Orca Cloud **Changelog** box when you publish.
 
-## 1.2.0 (not published yet)
+## 1.2.0 (published 2026-12-22 via GitHub)
 
 - **Em português.** The tab, the side panel and Orca pop-ups are now in Portuguese (Brazil) as well as English. The plugin picks the language by itself from OrcaSlicer's or your computer's language. To choose it yourself, use the new language box at the top right of the MagForge tab (Auto, English or Português). Technical names like G-code stay as they are. Thanks @lenonmoreschi for asking.
 - The version number now shows next to the MagForge heading.

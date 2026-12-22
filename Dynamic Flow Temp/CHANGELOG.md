@@ -3,7 +3,7 @@
 Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
 Paste the top entry into the Orca Cloud **Changelog** box when you publish.
 
-## 1.5.0 (not published yet)
+## 1.5.0 (published 2026-12-22 via GitHub)
 
 - **Em português.** The Flow Temp tab, the Configure page in the process settings and the pop-ups are now in Portuguese (Brazil) as well as English. The plugin picks the language by itself from OrcaSlicer's or your computer's language. To choose it yourself, use the new language box at the top right of the tab (Auto, English or Português). Technical names like G-code stay as they are. Thanks @lenonmoreschi for asking.
 - Nothing else changes: the temperatures it writes are exactly the same, the G-code comments stay in English, and the log stays in English.

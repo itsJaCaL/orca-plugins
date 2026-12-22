@@ -1,8 +1,8 @@
 # Roadmap: Cloud Uploader for Creality
 
-Live: **1.8.4** (published 2026-12-20 via GitHub release).
+Live: **1.10.0** (published 2026-12-22 via GitHub release).
 
-## 1.9.0: in the repo, not published
+## 1.9.0: published 2026-12-22 (inside 1.10.0)
 
 Portuguese (Brazil) for @lenonmoreschi, who offered to correct the wording. English stays in the code; Portuguese is two tables: `PT_BR` in the Python (messages from the plugin, translated on the way to the tab, so the upload code is untouched) and `PT` in the page's script. Language: the setting (Auto / English / Português, saved as `LANGUAGE`); Auto takes OrcaSlicer's language if `orca.host.app_info()` gives one, else the tab's (browser/system) language, else the system locale. `tests/test_language.py` fails if a text on the page has no Portuguese line. Spanish would be one more table.
 
