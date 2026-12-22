@@ -4,7 +4,7 @@
 
 | | |
 | :--- | :--- |
-| **Version** | 1.4.0 (test build, not published yet) |
+| **Version** | 1.5.0 (test build, not published yet) |
 | **Type** | Pages tab ("Creality Cloud Workbench"). Folder and file keep the old name. |
 | **File** | `Workbench_for_Creality_Cloud_any_any.py` |
 | **Cloud calls** | See [CAPTURE.md](CAPTURE.md) |
@@ -13,7 +13,8 @@
 - Lists every printer on the account (`ctl/getAvailableDevices`, cached 90 s) and polls live status for all of them in one call (`devices/pollState`) while the tab is visible: 1.5 s for 12 s after a control, 3 s while printing, 7 s idle, 20 s all offline.
 - Targets come from `targetNozzleTemp`/`nozzleTemp2`, `targetBedTemp`/`bedTemp2`, `boxTemp2`; also reads `curFlowratePct`, `caseFanPct`, `auxiliaryFanPct`, `led_state`/`lightSw`, `printStartTime`, `FilamentLen`.
 - 📊 Stats: up to 15 pages of `v3/print/record/list`, summed for 7/30/90 days (cached 5 min).
-- Objects in the running print: `get printObjects`; skipping sends `excludeObjectIds`. Files: `reqGcodeFile` page by page (up to 12 pages).
+- Objects in the running print: `get printObjects`; skipping sends `excludeObjectIds`. Files: `reqGcodeFile` page by page, 12 pages per ask; "Show 60 more" carries on from the next page (stops at page 400).
+- History labels: `printState` 1–6; a record still Printing/Waiting after 4 days, or with an unknown state, is "No result". Records that can't be matched to a printer by `deviceName` or model show the model; CrealityBridge's "Raspberrypi" shows as "Raspberry Pi (CrealityBridge)".
 - Shows CFS slots (`boxsInfo`), the printer's own files (`retGcodeFileInfo`) and print history (`v3/print/record/list`).
 - Controls through `rpc/twoway/<tbId>` `set`:
   - `pause`, `stop`, `led`
@@ -22,7 +23,7 @@
   - `excludeObjectIds`, and cool down (`nozzleTemp` 0 then `bedTemp` 0)
   - One key per `set` call (stock printers expect that).
   - `gcodeCmd`, which carries homing, relative jogs, saved macros and typed G-code.
-- Optional LAN extras, no cloud: a private-network address (RFC 1918 / link-local / `.local`) is checked for Moonraker (`/server/info`, `/server/webcams/list`) or a plain camera. Shows the camera (MJPEG stream in the page, or snapshots through Python), Klipper messages, bed mesh profiles and `/server/history/totals`. Saved in plugin storage `lan_hosts.json`.
+- Optional LAN extras, no cloud: a private-network address (RFC 1918 / link-local / `.local`) is checked for Moonraker (`/server/info`, `/server/webcams/list`) or a plain camera. Shows the camera in the printer window (MJPEG stream in the page, or snapshots through Python) and a small snapshot camera on each card (every 1.5 s, only while the Printers tab is visible and no printer window is open), Klipper messages, bed mesh profiles and `/server/history/totals`. Saved in plugin storage `lan_hosts.json`.
 - Last printer list saved to plugin storage `last_printers.json` (at most every 2 min) so the tab fills at once next time.
 - Saved macros live in the plugin's own config (`MACROS`): `[{id, label, gcode, dn}]`, where `dn` "" means every printer.
 

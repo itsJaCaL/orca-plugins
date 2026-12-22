@@ -18,9 +18,9 @@
   * A jog pad for X, Y and Z (1, 10 or 50 mm).
 
   Moving and homing are switched off while a print is running.
-* **Printer details:** click a printer for full status, the same controls, nozzle and bed temps with one-click presets, part, case and side fan sliders, print speed, flow, chamber heater (if your printer has one), ❄ Cool down, every CFS slot (material, colour, % left, humidity) and the files stored on the printer.
+* **Printer details:** click a printer: camera and status on the left, tabs for controls, temps, files, macros and network on the right, and a bar with temps, progress, Pause and Cancel always on top. Full status, the same controls, nozzle and bed temps with one-click presets, part, case and side fan sliders, print speed, flow, chamber heater (if your printer has one), ❄ Cool down, every CFS slot (material, colour, % left, humidity) and the files stored on the printer.
 * **Skip an object mid-print:** the details list the objects in the running print; skip one that failed and the rest carry on.
-* **📹 Camera, Klipper messages and bed mesh (optional):** type a printer's address on your home network and the details window shows its camera, Klipper's messages and your bed mesh profiles as a colour grid. This goes straight to the printer, not through the cloud.
+* **📹 Camera, Klipper messages and bed mesh (optional):** type a printer's address on your home network and its card shows a small live camera, while the details window shows the camera full size, Klipper's messages and your bed mesh profiles as a colour grid. This goes straight to the printer, not through the cloud.
 * **Print what's already on a printer:** every file stored on the printer has a ▶ Print button (it asks first).
 * **📤 Send a sliced plate to one or many printers:** pick a plate you sliced in OrcaSlicer, tick the printers and press Print. It's uploaded to Creality Cloud once and started on every printer you ticked. Printers with a CFS get slots picked automatically (same material, closest colour). Printers that don't match the model the plate was sliced for are flagged before you send.
 * **Macros & G-code:**

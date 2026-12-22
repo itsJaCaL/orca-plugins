@@ -125,6 +125,26 @@ class PrinterLists(unittest.TestCase):
         self.assertEqual(len(res["files"]), 1)
         self.assertEqual(asked, [0, 1])
 
+    def test_show_more_carries_on(self):
+        # "Show 60 more": start at the page the last ask stopped at, and skip files already shown.
+        asked = []
+
+        def ask(p):
+            asked.append(p)
+            return {"fileinfo": f"/local:f{p}a.gcode:1:{1000 - p};/local:f{p}b.gcode:1:{999 - p};" if p < 15 else ""}
+
+        first = w.fetch_printer_files("u", "t", "d", "tb", ask=ask)
+        self.assertEqual((len(first["files"]), first["more"], first["next"]), (24, True, 12))
+        asked.clear()
+        rest = w.fetch_printer_files("u", "t", "d", "tb", ask=ask, start=first["next"], known=first["files"])
+        self.assertEqual(asked, [12, 13, 14, 15])
+        self.assertEqual((len(rest["files"]), rest["more"]), (6, False))
+
+    def test_show_more_has_an_end(self):
+        res = w.fetch_printer_files("u", "t", "d", "tb", start=99999,
+                                    ask=lambda p: {"fileinfo": f"/local:x{p}.gcode:1:1;"})
+        self.assertFalse(res["more"])
+
     def test_print_objects(self):
         real = w.printer_rpc
         w.printer_rpc = lambda *a: {"printObjects": [{"id": 0, "name": "Cube", "excluded": False},
@@ -157,6 +177,30 @@ class Stats(unittest.TestCase):
         self.assertEqual(st["90"]["printers"][0]["printer"], "Larry")
         self.assertEqual(st["30"]["files"][0], {"name": "Cube", "count": 4})
         self.assertEqual(st["7"]["hours"], 4.0)
+
+    def test_no_result_is_counted_apart(self):
+        items = [self.rec(1, "Done"), self.rec(1, "No result", "Raspberry Pi (CrealityBridge)", 12),
+                 self.rec(2, "No result", "Raspberry Pi (CrealityBridge)", 12)]
+        st = w.history_stats(items, self.NOW)["7"]
+        self.assertEqual((st["unknown"], st["success"]), (2, 100))
+        rpi = [p for p in st["printers"] if p["printer"].startswith("Raspberry")][0]
+        self.assertEqual((rpi["prints"], rpi["done"], rpi["unknown"], rpi["hours"]), (2, 0, 2, 24.0))
+
+    def test_history_labels_and_names(self):
+        now = w.time.time()
+        recs = [{"printState": 2, "printStartTime": int(now - 3600), "deviceName": "dn1", "printer": {"name": "K2 Plus"}},
+                {"printState": 1, "printStartTime": int(now - 3600), "deviceName": "", "printer": {"name": "Raspberrypi"}},
+                {"printState": 1, "printStartTime": int(now - 10 * 86400), "deviceName": "", "printer": {"name": "Raspberrypi"}},
+                {"printState": 0, "printStartTime": int(now - 3600), "deviceName": "", "printer": {"name": "Ender-3"}}]
+        real = w.cxy_post_json
+        w.cxy_post_json = lambda *a, **k: {"result": {"list": recs}}
+        try:
+            got = w.fetch_history("u", "t", "d", 1, {"dn1": "Chris", "model:Ender-3": "Larry"})["items"]
+        finally:
+            w.cxy_post_json = real
+        self.assertEqual([h["label"] for h in got], ["Done", "Printing", "No result", "No result"])
+        self.assertEqual([h["printer"] for h in got],
+                         ["Chris", "Raspberry Pi (CrealityBridge)", "Raspberry Pi (CrealityBridge)", "Larry"])
 
     def test_millisecond_times(self):
         st = w.history_stats([{"start": (self.NOW - 3600) * 1000, "label": "Done", "jobTime": 60}], self.NOW)

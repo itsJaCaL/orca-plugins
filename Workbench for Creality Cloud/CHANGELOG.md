@@ -3,6 +3,17 @@
 Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
 Paste the top entry into the Orca Cloud **Changelog** box when you publish.
 
+## 1.5.0 (test build, not published yet)
+
+A camera on the dashboard and a tidier printer window.
+
+- **Small live camera on each printer card** (printers with a camera address on your network). A new picture every 1.5 seconds. It pauses when the Printers tab isn't on screen or a printer window is open, and says "Camera offline" when it can't reach the camera. Click it to open the printer. Turn them off with the 📹 Cameras button above the cards.
+- **New printer window layout.** On a wide window, the camera and status sit on the left and stay put while you scroll. Everything else is in tabs on the right: Controls, Temps/fans/speed, Files, Macros & G-code, and Network & mesh. On a narrow window it stacks.
+- **A bar under the printer's name** always shows nozzle, bed and chamber temps, progress, time left and finish time, with Pause and Cancel, whichever tab you're on.
+- **The camera fits its picture.** A camera turned 90° or 270° now gets a tall box instead of a small picture with big black bars either side. ⛶ Bigger makes the camera side wider.
+- **More than 60 files:** "Show 60 more" carries on reading older files from where it stopped (up to 2000). There's a "Find a file" box when the list is long.
+- **Clearer stats:** the per-printer table now shows failed and cancelled prints too. Prints Creality Cloud never got the end of count as "No result" instead of looking like failures, and a "Printing" record older than 4 days counts as "No result" too. Prints saved without a printer name show as "Raspberry Pi (CrealityBridge)", with a note explaining it. The History tab can filter on "No result".
+
 ## 1.4.0 (test build, not published yet)
 
 More to see, more to control, and it feels quicker.
