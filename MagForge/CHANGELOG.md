@@ -3,6 +3,12 @@
 Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
 Paste the top entry into the Orca Cloud **Changelog** box when you publish.
 
+## 1.2.0 (not published yet)
+
+- **Em português.** The tab, the side panel and Orca pop-ups are now in Portuguese (Brazil) as well as English. The plugin picks the language by itself from OrcaSlicer's or your computer's language. To choose it yourself, use the new language box at the top right of the MagForge tab (Auto, English or Português). Technical names like G-code stay as they are. Thanks @lenonmoreschi for asking.
+- The version number now shows next to the MagForge heading.
+- Nothing else changes: detection, pockets and pauses work the same, the pause messages written into the G-code stay in English, as do Orca's own menu names in the instructions, and the log stays in English.
+
 ## 1.1.1 (published 2026-12-18 via GitHub)
 
 - 🔐 **Open folder is part of the one approval.** The file manager (Explorer, Finder or your desktop's) that **Open folder** uses is now asked for when the plugin loads, so clicking Open folder the first time no longer brings up a second prompt. It still only opens MagForge's own folders.

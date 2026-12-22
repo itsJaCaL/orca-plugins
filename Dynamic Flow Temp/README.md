@@ -4,7 +4,7 @@
 
 | | |
 | :--- | :--- |
-| **Version** | 1.4.4 (published 2026-12-15 via GitHub release) |
+| **Version** | 1.5.0 |
 | **Type** | Slicing pipeline step ("Dynamic Flow Temp Adjuster") + a **Flow Temp** tab (settings, materials, last export, viewer button). Tab icon: `branding/mini_logo.svg` (embedded in the .py). |
 | **File** | `Dynamic_Flow_Temp_any_any.py` |
 | **Orca Cloud** | [Plugin page](https://cloud.orcaslicer.com/app/plugins/shared-plugins/5e8d3425-234e-488e-8a09-c62d048597db) |
@@ -13,6 +13,7 @@
 - Runs after slicing, on export or print.
 - Works out the volumetric flow of each move from the G-code and the filament diameter.
 - Adds `M104` commands, with heating and cooling lookahead, a deadband, peak hold, and a first-layer bypass.
+- In English or Portuguese (Brazil), picked from OrcaSlicer's or the computer's language, or chosen in the language box (since 1.5.0).
 
 ## How the temperature is worked out
 Two straight lines that meet at the base point:
@@ -57,5 +58,6 @@ Two straight lines that meet at the base point:
 | `Dynamic_Flow_Temp_any_any.py` | The plugin |
 | `DESCRIPTION.md` | Paste into the Orca Cloud description box (keeps your 3 hosted screenshots) |
 | `CHANGELOG.md` | Version history |
+| `tests/test_language.py` | Checks every text on the tab has Portuguese and English is unchanged (`python tests/test_language.py`) |
 | `branding/logo.png` | Upload as the Orca Cloud plugin image |
 | `branding/original/` | Previous artwork |

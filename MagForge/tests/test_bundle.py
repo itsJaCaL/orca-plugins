@@ -83,6 +83,20 @@ text = open(gpath).read()
 out["pause_before"] = text.index("PAUSE\n") < text.index(";Z:9.2")
 class Ctx2: step = orca.slicing.Step.posSlice; gcode_path = None
 out["other_step"] = pipe_cls().execute(Ctx2()).status.name
+# language (1.2.0): the box on the tab switches the tab, the side panel and Orca's pop-ups
+box = {"cfg": json.dumps({"OTHER": 1})}
+page.get_config = lambda: box["cfg"]
+page.save_config = lambda v: box.__setitem__("cfg", v)
+page.on_message({"rl_i18n": "set_language", "language": "pt"})
+out["lang_reply"] = page.sent[-1]
+out["lang_saved"] = json.loads(box["cfg"])
+out["dock_lang"] = [m for m in R["docks"][0].sent if m.get("type") == "rl_language"][-1]["lang"]
+g["_mod_plugin"].OrcaHost().notify("info", "Pick a magnet first.")
+out["note_pt"] = R["notes"][-1][1]
+out["ui_has_table"] = "Escolha um ímã primeiro." in page.get_ui()
+page.on_message({"rl_i18n": "set_language", "language": "en"})
+g["_mod_plugin"].OrcaHost().notify("info", "Pick a magnet first.")
+out["note_en"] = R["notes"][-1][1]
 print("RESULT" + json.dumps(out))
 '''
 
@@ -115,6 +129,12 @@ class Bundle(unittest.TestCase):
         self.assertEqual(r["slice"][0], "Success", r["slice"])
         self.assertTrue(r["pause_before"])
         self.assertEqual(r["other_step"], "Skipped")
+        self.assertEqual(r["lang_reply"], {"type": "rl_language", "lang": "pt", "setting": "pt"})
+        self.assertEqual(r["lang_saved"], {"OTHER": 1, "LANGUAGE": "pt"})
+        self.assertEqual(r["dock_lang"], "pt")
+        self.assertEqual(r["note_pt"], "MagForge: Escolha um ímã primeiro.")
+        self.assertTrue(r["ui_has_table"])
+        self.assertEqual(r["note_en"], "MagForge: Pick a magnet first.")
 
 
 if __name__ == "__main__":

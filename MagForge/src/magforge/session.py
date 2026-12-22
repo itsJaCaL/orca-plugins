@@ -36,7 +36,7 @@ from .match import magnet_label, match as match_magnets, magnet_footprint
 from .meshio import Mesh, write_stl
 from .plan import Pocket, plan as plan_pocket, warning_text, snap_to_surface
 
-VERSION = "1.1.1"
+VERSION = "1.2.0"
 CHUNK = 192 * 1024
 
 DEFAULT_SETTINGS = {

@@ -9,6 +9,7 @@
 
 * **One click to print:** upload the G-code and start printing on the printer you pick. The plugin waits until the printer says it has started (and sends again if it doesn't). Or use **Save to Cloud** to keep it in your cloud files while the printer's busy.
 * **Send to Printer (don't print):** put the file in the printer's own file list without starting it, like the **Send** button in Creality Print. It's safe while another print is running, and shows the download progress.
+* **📋 Add to Workbench queue:** line the plate up in Creality Cloud Workbench's print queue for that printer, to start when the bed is clear.
 * **Orca pop-ups:** when a print starts, a file is sent or something goes wrong, OrcaSlicer shows a pop-up with your printer's name, so you don't have to sit on the plugin's tab.
 * **Cancel:** sent the wrong plate? Press **Cancel** while it uploads and it stops before anything reaches the printer. After the print is sent the button becomes **Stop waiting**, which stops the plugin waiting for the printer to start and sending the print again.
 * **CFS colour mapping:** on multi-colour printers (K2 series, Creality Hi, SPARKX i7) each filament is matched to a CFS slot by material and colour. You see what's loaded as colour swatches, and you can click one to change any slot.
@@ -22,6 +23,7 @@
 * **Slicer details:** print time, layer height, filament, infill and temperatures are read from the G-code automatically.
 * **Safe when offline:** if a printer is offline or busy, the file is still saved to your Creality Cloud library.
 * **Light, dark and contrast themes:** the tab follows OrcaSlicer's light or dark theme, and Windows contrast themes too.
+* **Em português:** in English or Portuguese (Brazil), picked from OrcaSlicer's or your computer's language, or chosen in the language box next to your account name.
 
 ## 🚀 Getting Started
 
@@ -41,6 +43,7 @@ One approval when OrcaSlicer loads the plugin, then no more prompts while you up
 * **OrcaSlicer's sliced-plate folder** (read and write): to read the sliced G-code and save the copy that's uploaded. Nothing else on your PC.
 * **Creality Cloud's web addresses**: to sign in, upload and start the print.
 * **A local-only address (127.0.0.1)**: for the browser sign-in. Only this PC can reach it.
+* **The `creality_workbench_data` folder next to the plugins**: only for 📋 Add to Workbench queue.
 * **Background threads**: so OrcaSlicer stays responsive while it uploads.
 
 ---

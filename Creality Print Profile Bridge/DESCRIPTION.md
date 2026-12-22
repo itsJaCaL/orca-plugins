@@ -13,6 +13,7 @@
 * **Edit safely:** change anything across the Machine, Filament and Process tabs. Nothing is written until you click **Save & Import**.
 * **See where each value came from:** 🟢 **Creality green** = from your Creality profile, 🔵 **Orca aqua** = mapped or inherited.
 * **Migration report:** lists every setting that was converted, kept or skipped.
+* **Em português:** in English or Portuguese (Brazil), picked from OrcaSlicer's or your computer's language, or chosen in the language box.
 
 ## 🚀 Getting Started
 

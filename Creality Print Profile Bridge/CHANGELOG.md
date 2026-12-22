@@ -3,6 +3,12 @@
 Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
 Paste the top entry into the Orca Cloud **Changelog** box when you publish.
 
+## 1.2.0 (not published yet)
+
+- **Em português.** The tab, every setting name, the migration report and the messages are now in Portuguese (Brazil) as well as English. The plugin picks the language by itself from OrcaSlicer's or your computer's language. To choose it yourself, use the new language box at the top, next to the folder box (Auto, English or Português). Technical names like G-code stay as they are. Thanks @lenonmoreschi for asking.
+- The version number now shows next to the plugin's name, and the settings filter also finds the Portuguese names.
+- Nothing else changes: scanning, the conversion and the presets it writes are exactly as in 1.1.1, and the log stays in English.
+
 ## 1.1.1 (published 2026-12-18 via GitHub)
 
 - 🔐 **One short approval.** When OrcaSlicer loads the plugin, it now asks for your Creality Print folder and everything inside it (two lines), instead of listing every profile file and asking again for folders it opens later. Nothing in the folder is read until you say yes.

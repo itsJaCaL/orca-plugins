@@ -9,8 +9,11 @@ from __future__ import annotations
 import os
 import re
 
-ORDER = ["assets", "meshio", "pocket", "solids", "clearance", "layers", "match", "library", "detect", "live",
+ORDER = ["i18n", "assets", "meshio", "pocket", "solids", "clearance", "layers", "match", "library", "detect", "live",
          "plan", "patterns", "bom", "coupon", "gcode_post", "session", "plugin"]
+# Modules that keep state in globals they change with `global` (the shared language block): they go at the
+# top level of the file, as written, and a small stand-in object reads and writes those globals.
+TOP_LEVEL = {"i18n"}
 FROM_DOT = re.compile(r"^(\s*)from \.(\w*) import (.+)$")
 
 
@@ -61,6 +64,23 @@ def build(src_dir: str, header: str, assets: list[str], footer: str) -> str:
         code = open(os.path.join(src_dir, name + ".py"), encoding="utf-8").read()
         body = convert(code)
         out.append(f"# {'=' * 98}\n# magforge/{name}.py\n# {'=' * 98}\n")
+        if name in TOP_LEVEL:
+            out.append(body)
+            out.append("")
+            out.append(f"class _TopLevel_{name}:")
+            out.append("    def __getattr__(self, key):")
+            out.append("        try:")
+            out.append("            return globals()[key]")
+            out.append("        except KeyError:")
+            out.append("            raise AttributeError(key) from None")
+            out.append("")
+            out.append("    def __setattr__(self, key, value):")
+            out.append("        globals()[key] = value")
+            out.append("")
+            out.append("")
+            out.append(f"_mod_{name} = _TopLevel_{name}()")
+            out.append("")
+            continue
         out.append(f"def _module_{name}():")
         for ln in body.splitlines():
             out.append(("    " + ln) if ln.strip() else "")

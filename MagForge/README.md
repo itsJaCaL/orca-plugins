@@ -7,7 +7,7 @@ The magnet tool for OrcaSlicer 2.5+. MagForge:
 - plans new or resized pockets,
 - adds the pause at the right layer so magnets get sealed in.
 
-**Version 1.1.0 (light, dark and contrast themes).** On Orca Cloud.
+**Version 1.2.0 (Portuguese (Brazil)).** 1.1.1 is on Orca Cloud.
 
 ![MagForge tab](docs/screenshot-tab.png) <!-- placeholder: add a screenshot -->
 ![Detect and match](docs/detect.gif) <!-- placeholder: add a GIF -->
@@ -78,6 +78,10 @@ When Orca adds a plugin API for adding parts, this becomes one click.
 - **Pauses on Orca's slider:** the pauses go into the exported G-code, so Orca's Preview slider doesn't show them. If you'd rather add them on the slider yourself, choose *Just tell me the layers* in BOM. MagForge still adds the message, and never pauses twice on one layer.
 - **Blocked:** sealed pockets are blocked when the print sequence is *by object* (MagForge warns at slicing too) or when a raft is on.
 
+## Language
+
+English or Portuguese (Brazil) (since 1.2.0). Auto follows OrcaSlicer's language, else the computer's; the language box at the top right of the MagForge tab lets you pick it yourself, and your choice is saved with the plugin's settings.
+
 ## Install (local testing)
 
 1. Build: `python tools/build.py` (makes `MagForge_any_any.py` and `dist/magforge-1.1.0-py3-none-any.whl`).
@@ -127,9 +131,9 @@ python tools/build.py                   # MagForge_any_any.py + wheel
 MagForge_any_any.py   built plugin (generated; edit src/, not this)
 src/magforge/         plugin.py (only file that imports orca), session.py, detect.py, match.py, plan.py,
                       pocket.py, solids.py, layers.py, clearance.py, gcode_post.py, live.py, library.py,
-                      patterns.py, bom.py, coupon.py, meshio.py, assets.py, data/, ui/
-tools/                build.py, build_catalogue.py, preview_server.py
-tests/                test_core.py, test_bundle.py, fake_host.py, fake_orca.py
+                      patterns.py, bom.py, coupon.py, meshio.py, assets.py, i18n.py (Portuguese table), data/, ui/
+tools/                build.py, amalgamate.py, build_catalogue.py, preview_server.py
+tests/                test_core.py, test_bundle.py, test_language.py, fake_host.py, fake_orca.py
 branding/             logo.svg, logo.png, mini_logo.svg (from _shared/make_logos.py)
 PLAN.md SOURCES.md DESCRIPTION.md CHANGELOG.md LICENSE
 ```

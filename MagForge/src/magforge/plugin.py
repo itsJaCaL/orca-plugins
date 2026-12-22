@@ -24,9 +24,10 @@ try:
 except ImportError:  # tests
     orca = None
 
-from . import assets, gcode_post, live
+from . import assets, gcode_post, i18n, live
 from .session import Session, safe_call, VERSION, CommandError
 
+i18n.orca = orca
 PLUGIN_NAME = "MagForge"
 TAB_ICON_SVG = assets.EMBEDDED.get("ui/icon.svg") or ""
 
@@ -130,7 +131,7 @@ class OrcaHost:
             lv = {"error": "ErrorNotificationLevel", "warning": "WarningNotificationLevel"}.get(
                 level, "RegularNotificationLevel")
             orca.host.ui.push_notification(getattr(orca.host.ui.NotificationLevel, lv,
-                                                   getattr(orca.host.ui, lv)), f"MagForge: {text}")
+                                                   getattr(orca.host.ui, lv)), f"MagForge: {i18n.tr(text)}")
         except Exception:
             log(f"{level}: {text}")
 
@@ -450,6 +451,10 @@ def push_dock():
     if panel is None:
         return
     try:
+        panel.post({"type": "rl_language", "lang": i18n.UI_LANG, "setting": i18n._RL_LANG_SETTING or "auto"})
+    except Exception:
+        pass
+    try:
         st = dock_state()
         if not st.get("ready"):
             log(f"dock state not ready: {st.get('error', 'no session')}")
@@ -476,7 +481,7 @@ def open_dock():
                 msg = json.loads(msg)
             if not isinstance(msg, dict):
                 return
-            if msg.get("type") == "hello":
+            if msg.get("rl_i18n") or msg.get("type") == "hello":
                 if _HOLD.get("s") is not None:
                     _HOLD["s"].refresh(full=False)
                 push_dock()
@@ -497,7 +502,7 @@ def open_dock():
 
     log("opening dock panel")
     try:
-        _DOCK["panel"] = orca.host.ui.create_dock_panel(html=assets.text("ui/dock.html"), title="MagForge",
+        _DOCK["panel"] = orca.host.ui.create_dock_panel(html=i18n.i18n_page(assets.text("ui/dock.html")), title="MagForge",
                                                         width=300, height=460, on_message=on_msg,
                                                         on_close=on_close, dock="right")
     except Exception:
@@ -531,12 +536,16 @@ if orca is not None:
             return False
 
         def get_ui(self):
-            return assets.text("ui/app.html")
+            return i18n.i18n_page(assets.text("ui/app.html"))
 
         def on_load(self):
             log(f"MagForge {VERSION} loading (Python {sys.version.split()[0]})")
             if self not in _PAGES:
                 _PAGES.append(self)
+            try:  # the saved Language setting, so the side panel opens in the right language
+                i18n._set_ui_lang(i18n.resolve_language(i18n._rl_read_setting(self)))
+            except Exception:
+                log(traceback.format_exc())
             try:
                 s = session()
                 if s.settings.get("dock_panel", True):
@@ -550,6 +559,11 @@ if orca is not None:
 
         def on_message(self, data):
             try:
+                if isinstance(data, str) and '"rl_i18n"' in data:
+                    data = json.loads(data)
+                if i18n.i18n_on_message(self, data):
+                    push_dock()  # the side panel follows the tab's language
+                    return
                 dispatch(self.post_message, data)
             except Exception:
                 log(traceback.format_exc())

@@ -14,6 +14,7 @@
 - Resolves inherited base profiles and maps Creality settings to OrcaSlicer keys.
 - Lets you review and edit every value in memory, colour-coded by origin.
 - Writes OrcaSlicer presets only when you click Save & Import.
+- In English or Portuguese (Brazil), picked from OrcaSlicer's or the computer's language, or chosen in the language box (since 1.2.0).
 
 ## Install
 - **From Orca Cloud:** subscribe, then OrcaSlicer → Plugins → **Refresh** → tick **Activate**.
