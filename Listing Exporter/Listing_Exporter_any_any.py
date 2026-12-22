@@ -240,6 +240,17 @@ def i18n_page(html: str) -> str:
 # Portuguese (Brazil). English as written in the code or page -> Portuguese. Keep technical names
 # (G-code, CFS, file and printer names) as they are. tests/test_language.py checks nothing is missing.
 PT_BR = {
+    "Thingiverse sign-in": "Entrar no Thingiverse",
+    "Finishing sign-in…": "Concluindo a entrada…",
+    "One moment.": "Só um momento.",
+    "Signed in to Thingiverse": "Conectado ao Thingiverse",
+    "Sign-in didn't finish": "A entrada não foi concluída",
+    "You can close this tab and go back to OrcaSlicer.": "Você pode fechar esta aba e voltar ao OrcaSlicer.",
+    "Go back to OrcaSlicer and try again.": "Volte ao OrcaSlicer e tente de novo.",
+    "Listing Exporter helper": "Ajudante do Listing Exporter",
+    "Listing Exporter is running": "O Listing Exporter está rodando",
+    "This address only works on this computer. It hands your listing to the": "Este endereço só funciona neste computador. Ele entrega o seu anúncio ao script de navegador",
+    "browser script.": ".",
     "✍️ Write": "✍️ Escrever",
     "🚀 Upload": "🚀 Publicar",
     "Look for new slices": "Procurar novos fatiamentos",
@@ -872,6 +883,16 @@ fetch("/token?" + new URLSearchParams({access_token: t || "", error: q.get("erro
                p.textContent = t ? "You can close this tab and go back to OrcaSlicer." : "Go back to OrcaSlicer and try again."; })
   .catch(() => { h.textContent = "Sign-in didn't finish"; p.textContent = "Go back to OrcaSlicer and try again."; });
 </script></body></html>"""
+_TV_DONE_TEXTS = ("Thingiverse sign-in", "Finishing sign-in…", "One moment.", "Signed in to Thingiverse",
+                  "Sign-in didn't finish", "You can close this tab and go back to OrcaSlicer.",
+                  "Go back to OrcaSlicer and try again.")
+
+
+def _in_ui_language(page: str, texts) -> str:
+    """A page served to the web browser, in the language the tab is using."""
+    for text in texts:
+        page = page.replace(text, tr(text))
+    return page
 
 
 class ThingiverseLogin:
@@ -906,7 +927,7 @@ class ThingiverseLogin:
             def do_GET(self):
                 parsed = urllib.parse.urlparse(self.path)
                 if parsed.path == "/":
-                    self._send(200, _TV_DONE_PAGE)
+                    self._send(200, _in_ui_language(_TV_DONE_PAGE, _TV_DONE_TEXTS))
                 elif parsed.path == "/token":
                     qs = urllib.parse.parse_qs(parsed.query)
                     token = (qs.get("access_token") or [""])[0]
@@ -1113,7 +1134,8 @@ class HelperServer:
                 if parsed.path == "/" + HELPER_SCRIPT_NAME:
                     return self._send(200, helper_userscript(), "text/javascript; charset=utf-8")
                 if parsed.path == "/":
-                    return self._send(200, _HELPER_INFO_PAGE, "text/html; charset=utf-8")
+                    return self._send(200, _in_ui_language(_HELPER_INFO_PAGE, _HELPER_INFO_TEXTS),
+                                      "text/html; charset=utf-8")
                 if not self.headers.get(HELPER_HEADER):
                     return self._send(403, '{"error":"helper only"}')
                 if parsed.path == "/hello":
@@ -1188,6 +1210,8 @@ _HELPER_INFO_PAGE = """<!doctype html><meta charset="utf-8"><title>Listing Expor
 <h2 style="color:#fb923c">Listing Exporter is running</h2>
 <p>This address only works on this computer. It hands your listing to the
 <a style="color:#fdba74" href="/listing-exporter-helper.user.js">Listing Exporter Helper</a> browser script.</p></body>"""
+_HELPER_INFO_TEXTS = ("Listing Exporter helper", "Listing Exporter is running",
+                      "This address only works on this computer. It hands your listing to the", "browser script.")
 
 
 # ---------------------------------------------------------------- page ⇄ Python

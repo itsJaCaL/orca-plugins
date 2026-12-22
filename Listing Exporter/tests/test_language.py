@@ -67,5 +67,30 @@ class ListingsStayEnglish(unittest.TestCase):
         self.assertIn('if (rlI18nMessage(msg)) { $("hint").innerHTML = T(PLATFORMS[PLATFORM].hint); return; }', src)
 
 
+class BrowserPagesFollowTheTab(unittest.TestCase):
+    """The pages Listing Exporter serves to the web browser (after the Thingiverse sign-in, and its helper
+    address) come out in the tab's language."""
+    mod = LanguageTests.module
+
+    def test_both_languages(self):
+        m = self.mod
+        pages = ((m._TV_DONE_PAGE, m._TV_DONE_TEXTS), (m._HELPER_INFO_PAGE, m._HELPER_INFO_TEXTS))
+        try:
+            m._set_ui_lang("pt")
+            for page, texts in pages:
+                out = m._in_ui_language(page, texts)
+                for t in texts:
+                    self.assertIn(t, page)
+                    self.assertNotEqual(m.tr(t, "pt"), t, t)
+                    self.assertNotIn(t, out)
+                self.assertNotIn('"', "".join(m.tr(t, "pt") for t in texts))  # they sit inside JS strings
+            self.assertIn("Conectado ao Thingiverse", m._in_ui_language(*pages[0]))
+            m._set_ui_lang("en")
+            for page, texts in pages:
+                self.assertEqual(m._in_ui_language(page, texts), page)
+        finally:
+            m._set_ui_lang("en")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

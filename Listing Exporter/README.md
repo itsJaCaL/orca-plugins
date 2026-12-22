@@ -72,7 +72,7 @@ The sign-in token is stored in the plugin's config (`save_config`), never sent t
 
 ## Language
 
-English or Portuguese (Brazil) (since 1.2.0). Auto follows OrcaSlicer's language, else the computer's; the language box in the top bar lets you pick it yourself, and your choice is saved with the plugin's settings.
+English or Portuguese (Brazil) (since 1.2.0). Auto follows OrcaSlicer's language, else the computer's; the language box in the top bar lets you pick it yourself, and your choice is saved with the plugin's settings. The page your web browser shows after the Thingiverse sign-in uses the same language. Listings themselves stay in English.
 
 ## Install
 Plugins → arrow next to Install plugin → **Install local plugin** → pick the `.py` → **Activate** → allow the prompts.
