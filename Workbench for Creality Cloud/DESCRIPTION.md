@@ -35,6 +35,7 @@
 * **Your account:** sign in through your browser with Google, Apple, Facebook, X or email, or with your email and password.
 
 Commands go through Creality Cloud, the same way Creality's own app sends them. Works with Creality cloud printers and with Klipper printers connected through CrealityBridge.
+* **Em português:** in English or Portuguese (Brazil), picked from OrcaSlicer's or your computer's language, or chosen in the language box.
 
 ## 🚀 Getting Started
 

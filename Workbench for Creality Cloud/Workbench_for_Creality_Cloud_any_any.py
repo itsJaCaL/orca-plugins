@@ -6,9 +6,9 @@
 # name = "Creality Cloud Workbench"
 # description = "All your Creality Cloud printers in one OrcaSlicer tab: live status, CFS colours, printer files, history, controls, macro buttons and G-code. Unofficial, not affiliated with Creality."
 # author = "JaCaL"
-# version = "1.6.0"
+# version = "1.7.0"
 # ///
-"""Creality Cloud Workbench for OrcaSlicer (v1.6.0).
+"""Creality Cloud Workbench for OrcaSlicer (v1.7.0).
 
 One tab for every printer on your Creality Cloud account: live status, temperatures,
 progress and time left, CFS slot colours, the files stored on each printer, your print
@@ -50,7 +50,633 @@ try:
 except ImportError:
     orca = None
 
-VERSION = "1.6.0"
+VERSION = "1.7.0"
+
+
+# ==== 3D RoyaL Lab languages: start (copied from _shared/i18n_block.py by _shared/apply_i18n.py; keep identical) ====
+# English is written in the code. PT_BR (each plugin's own table, just below this block) holds Portuguese
+# (Brazil): English line -> Portuguese line, where "{name}" stands for a part that changes (a number, a file
+# name, an error). The page gets the same table and translates itself as text appears (see the page's
+# language block), so the plugin's own code keeps sending English. Orca pop-ups go through tr().
+# The work the plugin does and its log stay in English.
+import json as _rl_json
+import os as _rl_os
+import re as _rl_re
+
+LANGUAGES = ("auto", "en", "pt")
+UI_LANG = "en"           # the language in use now: "en" or "pt"
+_RL_LANG_SETTING = None  # the saved Language setting, once read: "auto", "en" or "pt"
+_RL_FIELD = _rl_re.compile(r"\{(\w+)\}")
+_RL_SENTENCE = _rl_re.compile(r"(?<=[.!?])\s+")
+_RL_PATTERNS = None
+
+
+def _rl_patterns():
+    """Table lines that have changing parts, as anchored regexes, longest fixed text first."""
+    global _RL_PATTERNS
+    if _RL_PATTERNS is None:
+        found = []
+        for en, pt in PT_BR.items():
+            if not _RL_FIELD.search(en):
+                continue
+            parts, names, pos = [], [], 0
+            for m in _RL_FIELD.finditer(en):
+                parts.append(_rl_re.escape(en[pos:m.start()]))
+                name = m.group(1)
+                parts.append(f"(?P={name})" if name in names else f"(?P<{name}>.+?)")
+                if name not in names:
+                    names.append(name)
+                pos = m.end()
+            parts.append(_rl_re.escape(en[pos:]))
+            found.append((len(_RL_FIELD.sub("", en)), _rl_re.compile("".join(parts), _rl_re.S), pt, names))
+        found.sort(key=lambda r: -r[0])
+        _RL_PATTERNS = [r[1:] for r in found]
+    return _RL_PATTERNS
+
+
+def _rl_tr(text, depth=0):
+    core = text.strip()
+    if not core:
+        return text
+    lead, trail = text[:len(text) - len(text.lstrip())], text[len(text.rstrip()):]
+    hit = PT_BR.get(core)
+    if hit is not None:
+        return lead + hit + trail
+    for rx, pt, names in _rl_patterns():
+        m = rx.fullmatch(core)
+        if m:
+            out = pt
+            for name in names:
+                part = m.group(name)
+                out = out.replace("{" + name + "}", _rl_tr(part, depth + 1) if depth < 2 else part)
+            return lead + out + trail
+    if depth < 2:
+        bits = _RL_SENTENCE.split(core)
+        if len(bits) > 1:
+            done = [_rl_tr(b, depth + 1) for b in bits]
+            if done != bits:
+                return lead + " ".join(done) + trail
+    return text
+
+
+def tr(text, lang=None):
+    """Text in the chosen language. English, and anything not in the table, comes back unchanged."""
+    lang = lang or UI_LANG
+    if lang != "pt" or not isinstance(text, str):
+        return text
+    try:
+        return _rl_tr(text)
+    except Exception:
+        return text
+
+
+def _rl_lang_of(name) -> str:
+    """'pt_BR', 'pt-PT', 'Portuguese_Brazil' -> 'pt'; any other language -> 'en'; nothing usable -> ''."""
+    name = str(name or "").strip().lower()
+    if not name or name in ("c", "posix") or name.startswith("c."):
+        return ""
+    return "pt" if name.startswith(("pt", "portuguese", "portugu")) else "en"
+
+
+_RL_DETECTED: dict = {}
+
+
+def detect_language(hint: str = "") -> str:
+    """OrcaSlicer's own language if the host tells us, else the page's (the system's) language, else the
+    system locale. Only Portuguese has a translation, so everything else is English."""
+    if hint in _RL_DETECTED:
+        return _RL_DETECTED[hint]
+    found = ""
+    try:
+        info = orca.host.app_info()
+        for key in ("language", "lang", "locale", "ui_language"):
+            val = info.get(key) if isinstance(info, dict) else getattr(info, key, None)
+            if isinstance(val, str) and val:
+                found = _rl_lang_of(val)
+                break
+    except Exception:
+        pass
+    if not found:
+        found = _rl_lang_of(hint)
+    if not found:
+        try:
+            import locale
+            found = _rl_lang_of(locale.getlocale()[0] or "")
+        except Exception:
+            pass
+    for var in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        if not found:
+            found = _rl_lang_of(_rl_os.environ.get(var, ""))
+    _RL_DETECTED[hint] = found or "en"
+    return _RL_DETECTED[hint]
+
+
+def resolve_language(setting, hint: str = "") -> str:
+    """The Language setting (Auto / English / Português) -> "en" or "pt"."""
+    setting = str(setting or "auto")
+    return setting if setting in ("en", "pt") else detect_language(hint)
+
+
+def _set_ui_lang(lang: str) -> None:
+    global UI_LANG
+    UI_LANG = "pt" if lang == "pt" else "en"
+
+
+def _rl_read_setting(page) -> str:
+    """The Language setting saved in the page's own settings (key LANGUAGE), "auto" if none."""
+    global _RL_LANG_SETTING
+    try:
+        cfg = _rl_json.loads(page.get_config() or "{}")
+        val = cfg.get("LANGUAGE", "auto") if isinstance(cfg, dict) else "auto"
+        _RL_LANG_SETTING = val if val in LANGUAGES else "auto"
+    except Exception:
+        if _RL_LANG_SETTING is None:
+            _RL_LANG_SETTING = "auto"
+    return _RL_LANG_SETTING
+
+
+def _rl_save_setting(page, setting: str) -> None:
+    """Saves LANGUAGE next to the plugin's other settings, keeping everything else as it is."""
+    global _RL_LANG_SETTING
+    _RL_LANG_SETTING = setting
+    try:
+        cfg = _rl_json.loads(page.get_config() or "{}")
+        if not isinstance(cfg, dict):
+            cfg = {}
+    except Exception:
+        cfg = {}
+    cfg["LANGUAGE"] = setting
+    try:
+        page.save_config(_rl_json.dumps(cfg))
+    except Exception:
+        pass
+
+
+def i18n_on_message(page, data) -> bool:
+    """Call at the top of the page's on_message. Handles the language box and the page's hello, and keeps
+    UI_LANG up to date. Returns True when the message was the language block's own (nothing else to do)."""
+    if not isinstance(data, dict):
+        return False
+    hint = data.get("lang_hint")
+    if isinstance(hint, str) and hint:
+        page._rl_lang_hint = hint
+    hint = getattr(page, "_rl_lang_hint", "")
+    what = data.get("rl_i18n")
+    if what == "set_language":
+        setting = str(data.get("language") or "auto")
+        setting = setting if setting in LANGUAGES else "auto"
+        _rl_save_setting(page, setting)
+    else:
+        setting = _rl_read_setting(page)
+    _set_ui_lang(resolve_language(setting, hint))
+    if what:
+        try:
+            page.post_message({"type": "rl_language", "lang": UI_LANG, "setting": setting})
+        except Exception:
+            pass
+        return True
+    return False
+
+
+def i18n_page(html: str) -> str:
+    """The page with the translation table filled in."""
+    table = _rl_json.dumps({"pt": PT_BR, "html": PT_HTML}, ensure_ascii=False).replace("</", "<\\/")
+    return html.replace("__RL_I18N__", table)
+# ==== 3D RoyaL Lab languages: end ====
+
+# Portuguese (Brazil). English as written in the code or page -> Portuguese. Keep technical names
+# (G-code, CFS, file and printer names) as they are. tests/test_language.py checks nothing is missing.
+PT_BR = {
+    # The tab
+    "Made by JaCaL. Not made by, or affiliated with, Creality.": "Feito por JaCaL. Não é feito pela Creality nem tem ligação com ela.",
+    "Unofficial": "Não oficial",
+    "🖨 Printers": "🖨 Impressoras",
+    "Send one sliced plate to one printer or several at once, or add it to their queues": "Envie uma placa fatiada para uma ou várias impressoras de uma vez, ou coloque-a nas filas delas",
+    "📤 Send to printers": "📤 Enviar às impressoras",
+    "🕘 History": "🕘 Histórico",
+    "📊 Stats": "📊 Estatísticas",
+    "Refresh now": "Atualizar agora",
+    "⟳ Refresh": "⟳ Atualizar",
+    "Sign In": "Entrar",
+    "1 · Sliced plate": "1 · Placa fatiada",
+    "⟳ Find plates": "⟳ Procurar placas",
+    "Slice in OrcaSlicer first. Workbench sends the G-code Orca made. If you use post-processing plugins, send with Cloud Uploader instead.": "Fatie no OrcaSlicer primeiro. O Workbench envia o G-code que o Orca gerou. Se você usa plugins de pós-processamento, envie com o Cloud Uploader.",
+    "2 · Printers": "2 · Impressoras",
+    "· tick one or several: it's uploaded once and sent to all of them": "· marque uma ou várias: o arquivo é enviado uma vez e vai para todas",
+    "Print straight away, or line it up in each printer's queue": "Imprimir na hora ou colocar na fila de cada impressora",
+    "Print now": "Imprimir agora",
+    "Add to each printer's queue": "Adicionar à fila de cada impressora",
+    "Tick every ready match": "Marcar todas as prontas compatíveis",
+    "Clear": "Limpar",
+    'Only online, ready printers can be ticked. "Tick every ready match" picks the ones whose model matches the plate.': 'Só dá para marcar impressoras on-line e prontas. "Marcar todas as prontas compatíveis" escolhe as que têm o modelo da placa.',
+    "3 · Print": "3 · Imprimir",
+    "File name": "Nome do arquivo",
+    "Print": "Imprimir",
+    "Cancel": "Cancelar",
+    "Every printer": "Todas as impressoras",
+    "Every result": "Todos os resultados",
+    "Done": "Concluída",
+    "Failed": "Falhou",
+    "Cancelled": "Cancelada",
+    "Printing": "Imprimindo",
+    "Idle": "Livre",
+    "Problem": "Problema",
+    "Waiting": "Aguardando",
+    "No result": "Sem resultado",
+    "State {n}": "Estado {n}",
+    "Load more": "Carregar mais",
+    "Loading…": "Carregando…",
+    "Controls go to the printer through Creality Cloud, the same way Creality's app sends them. Unofficial, not affiliated with Creality.": "Os comandos vão para a impressora pela Creality Cloud, do mesmo jeito que o app da Creality os envia. Não oficial, sem ligação com a Creality.",
+    "Opens Creality Cloud's own printer page in your web browser. Its live view works there for printers with a Creality camera or CrealityBridge video.": "Abre a página da impressora na própria Creality Cloud, no seu navegador. A imagem ao vivo funciona lá para impressoras com câmera da Creality ou vídeo do CrealityBridge.",
+    "Creality Cloud account": "Conta da Creality Cloud",
+    "Sign in with Google, Apple, Facebook, X or email": "Entrar com Google, Apple, Facebook, X ou e-mail",
+    "Waiting for you to finish signing in in your web browser… If it didn't open, copy this link into it:": "Aguardando você terminar de entrar no navegador… Se ele não abriu, copie este link nele:",
+    "or with your Creality password": "ou com a sua senha da Creality",
+    "Email": "E-mail",
+    "Password": "Senha",
+    "Sign in": "Entrar",
+    "Sign out": "Sair",
+    # Printer cards
+    "All": "Todos",
+    "Signed in": "Conectado",
+    "Signed in.": "Conectado.",
+    "Signed in as {name}.": "Conectado como {name}.",
+    "Sign in to see your printers": "Entre para ver suas impressoras",
+    "Use the same Creality Cloud account as the Creality app.": "Use a mesma conta da Creality Cloud do app da Creality.",
+    "CFS slots": "Slots do CFS",
+    "Paused": "Pausada",
+    "Error": "Erro",
+    "Error code {code}": "Erro código {code}",
+    "Complete": "Concluída",
+    "Offline": "Off-line",
+    "Camera on your network: open the printer to watch": "Câmera na sua rede: abra a impressora para assistir",
+    "Open {name}": "Abrir {name}",
+    "Chamber": "Câmara",
+    "Nozzle": "Bico",
+    "Bed": "Mesa",
+    "{n} file{s} on the printer": "{n} arquivo{s} na impressora",
+    "{n} file on the printer": "{n} arquivo na impressora",
+    "Run during print?": "Executar durante a impressão?",
+    "This printer": "Esta impressora",
+    "All printers": "Todas as impressoras",
+    "Delete": "Excluir",
+    "No macros yet. Add one below and it shows as a button on this printer's card (in Control) and in this window.": "Nenhuma macro ainda. Adicione uma abaixo e ela aparece como botão no cartão desta impressora (em Controle) e nesta janela.",
+    "Any G-code or macro name, one per line. For example: G28, M105, CLEAN_NOZZLE": "Qualquer G-code ou nome de macro, um por linha. Por exemplo: G28, M105, CLEAN_NOZZLE",
+    "Button name, e.g. Clean nozzle": "Nome do botão, ex.: Limpar bico",
+    "G-code or macro, one command per line": "G-code ou macro, um comando por linha",
+    "Send to {name}": "Enviar para {name}",
+    "Nothing comes back from the printer: Creality Cloud only confirms it got the command.": "A impressora não responde nada: a Creality Cloud só confirma que recebeu o comando.",
+    "Saved macros": "Macros salvas",
+    "Only {name}": "Só {name}",
+    "Save macro": "Salvar macro",
+    "Put back in the box": "Devolver à caixa",
+    "▶ Resume": "▶ Retomar",
+    "⏸ Pause": "⏸ Pausar",
+    "Really cancel?": "Cancelar mesmo?",
+    "✖ Cancel": "✖ Cancelar",
+    "Moving and homing are off while a print is running.": "Mover e fazer home ficam desligados enquanto uma impressão está rodando.",
+    "Nozzle {a} · Bed {b}": "Bico {a} · Mesa {b}",
+    "Z up (nozzle away from bed)": "Z para cima (bico longe da mesa)",
+    "Z down (nozzle toward bed)": "Z para baixo (bico perto da mesa)",
+    "Light on": "Luz acesa",
+    "Light off": "Luz apagada",
+    "Turn the nozzle and bed heaters off": "Desligar o aquecimento do bico e da mesa",
+    "Off": "Desligar",
+    "Heat": "Aquecer",
+    "❄ Cool down": "❄ Esfriar",
+    "⌂ All": "⌂ Todos",
+    "Step (mm)": "Passo (mm)",
+    "Set": "Definir",
+    "Case fan": "Ventoinha do gabinete",
+    "Side fan": "Ventoinha lateral",
+    "Temperature, fan and speed": "Temperatura, ventoinha e velocidade",
+    "Part fan": "Ventoinha da peça",
+    "Print speed": "Velocidade de impressão",
+    "Flow": "Fluxo",
+    "Sending…": "Enviando…",
+    "Send during print?": "Enviar durante a impressão?",
+    "Send to": "Enviar para",
+    "Asking the printer…": "Perguntando à impressora…",
+    "Skipping": "Pulando",
+    "Asking the printer for its files…": "Pedindo à impressora a lista de arquivos…",
+    "Asking for older files…": "Pedindo arquivos mais antigos…",
+    "Start {name} now?": "Iniciar {name} agora?",
+    "✓ Bed is clear: start next": "✓ Mesa livre: iniciar a próxima",
+    "📋 Queue": "📋 Fila",
+    "· next:": "· próxima:",
+    "Waits for you after this print.": "Espera por você depois desta impressão.",
+    "From your Creality Cloud files": "Dos seus arquivos na Creality Cloud",
+    "On the printer": "Na impressora",
+    "✕ Remove": "✕ Remover",
+    "Printing now. When it's done and the bed is clear, press start here or on the card.": "Imprimindo agora. Quando terminar e a mesa estiver livre, clique em iniciar aqui ou no cartão.",
+    "The printer is offline.": "A impressora está off-line.",
+    "Nothing queued. Add prints with": "Nada na fila. Adicione impressões com",
+    "＋ Queue": "＋ Fila",
+    "in 📁 Files or in 🕘 History, or pick “Add to each printer's queue” in 📤 Send to printers.": "em 📁 Arquivos ou em 🕘 Histórico, ou escolha “Adicionar à fila de cada impressora” em 📤 Enviar às impressoras.",
+    "Queue": "Fila",
+    "Nothing starts by itself: the next print starts only when you confirm the bed is clear. The queue is saved, so it's still here after Orca restarts.": "Nada começa sozinho: a próxima impressão só começa quando você confirma que a mesa está livre. A fila fica salva, então continua aqui depois que o Orca reinicia.",
+    "⬇ Save (opens in your browser)": "⬇ Salvar (abre no navegador)",
+    "Close": "Fechar",
+    "Look again": "Procurar de novo",
+    "Look for time-lapses": "Procurar timelapses",
+    "Looking…": "Procurando…",
+    "Klipper's moonraker-timelapse videos on your network, and Creality Cloud's list.": "Vídeos do moonraker-timelapse do Klipper na sua rede e a lista da Creality Cloud.",
+    "Time-lapses": "Timelapses",
+    "Opens it in your web browser, where you can save it": "Abre no navegador, onde você pode salvar",
+    "▶ Play": "▶ Reproduzir",
+    "⬇ Save": "⬇ Salvar",
+    "No time-lapses found for this printer.": "Nenhum timelapse encontrado para esta impressora.",
+    "Klipper printers: set the printer's address in 📡 Network & mesh to see its moonraker-timelapse videos here.": "Impressoras Klipper: informe o endereço da impressora em 📡 Rede e malha para ver aqui os vídeos do moonraker-timelapse.",
+    "Orca's page can't play this video here. Press ⬇ Save to watch it in your web browser.": "A página do Orca não consegue reproduzir este vídeo aqui. Clique em ⬇ Salvar para assistir no navegador.",
+    "Starting…": "Iniciando…",
+    "the printer": "a impressora",
+    "Starting {name} on {printer}…": "Iniciando {name} em {printer}…",
+    "Ready": "Pronta",
+    "Show controls on every printer": "Mostrar os controles em todas as impressoras",
+    "Control": "Controle",
+    "Small camera pictures on the cards (printers with a camera on your network)": "Imagens pequenas da câmera nos cartões (impressoras com câmera na sua rede)",
+    "Cameras": "Câmeras",
+    "On: pop-ups inside Orca's window when a print finishes, fails or pauses (a JKS prompt or a filament runout pauses too). Workbench checks once a minute while this is on, even with this tab closed.": "Ligado: avisos dentro da janela do Orca quando uma impressão termina, falha ou pausa (um aviso do JKS ou o fim do filamento também pausam). O Workbench verifica uma vez por minuto enquanto isto estiver ligado, mesmo com esta aba fechada.",
+    "Off: pop-ups inside Orca's window when a print finishes, fails or pauses (a JKS prompt or a filament runout pauses too). Workbench checks once a minute while this is on, even with this tab closed.": "Desligado: avisos dentro da janela do Orca quando uma impressão termina, falha ou pausa (um aviso do JKS ou o fim do filamento também pausam). O Workbench verifica uma vez por minuto enquanto isto estiver ligado, mesmo com esta aba fechada.",
+    "{state}: pop-ups inside Orca's window when a print finishes, fails or pauses (a JKS prompt or a filament runout pauses too). Workbench checks once a minute while this is on, even with this tab closed.": "{state}: avisos dentro da janela do Orca quando uma impressão termina, falha ou pausa (um aviso do JKS ou o fim do filamento também pausam). O Workbench verifica uma vez por minuto enquanto isto estiver ligado, mesmo com esta aba fechada.",
+    "Alerts on": "Alertas ligados",
+    "Alerts off": "Alertas desligados",
+    "Alerts {state}": "Alertas {state}",
+    "Send one sliced plate to several printers at once, or line it up in their queues": "Envie uma placa fatiada para várias impressoras de uma vez, ou coloque-a nas filas delas",
+    "Send to several": "Enviar para várias",
+    "No printers here": "Nenhuma impressora aqui",
+    "No printers on this account": "Nenhuma impressora nesta conta",
+    "Pick another filter above.": "Escolha outro filtro acima.",
+    "Add a printer in the Creality Cloud app first.": "Adicione uma impressora no app da Creality Cloud primeiro.",
+    "Status": "Situação",
+    "Smaller": "Menor",
+    "⛶ Bigger": "⛶ Maior",
+    "Camera": "Câmera",
+    "Camera · {name}": "Câmera · {name}",
+    "Connecting…": "Conectando…",
+    "From your network. Away from home, use 📹 Creality Cloud ↗ at the top.": "Da sua rede. Fora de casa, use 📹 Creality Cloud ↗ no topo.",
+    "Controls": "Controles",
+    "Really skip it?": "Pular mesmo?",
+    "Skip": "Pular",
+    "The printer didn't list any objects (it needs Klipper's exclude_object or a K1/K2).": "A impressora não listou nenhum objeto (precisa do exclude_object do Klipper ou de uma K1/K2).",
+    "Skip one failed part and keep printing the rest.": "Pule uma peça que falhou e continue imprimindo o resto.",
+    "List objects": "Listar objetos",
+    "Objects in this print": "Objetos nesta impressão",
+    "CFS (not connected)": "CFS (não conectado)",
+    "(not connected)": "(não conectado)",
+    "Humidity {n}%": "Umidade {n}%",
+    "Loaded": "Carregado",
+    "Empty": "Vazio",
+    "Box {n}": "Caixa {n}",
+    "Print this file": "Imprimir este arquivo",
+    "The printer must be online and not printing": "A impressora precisa estar on-line e sem imprimir",
+    "Start print?": "Iniciar impressão?",
+    "▶ Print": "▶ Imprimir",
+    "Add to the end of this printer's queue": "Adicionar ao fim da fila desta impressora",
+    "Find a file": "Procurar um arquivo",
+    "Reads 60 files at a time, 5 per trip through the cloud.": "Lê 60 arquivos por vez, 5 por viagem pela nuvem.",
+    "The printer hasn't reported any files.": "A impressora não informou nenhum arquivo.",
+    "Offline.": "Off-line.",
+    "Show 60 more": "Mostrar mais 60",
+    "Older files, 5 per trip: about a minute.": "Arquivos mais antigos, 5 por viagem: cerca de um minuto.",
+    "Files on the printer ({n})": "Arquivos na impressora ({n})",
+    "⟳ Ask the printer": "⟳ Perguntar à impressora",
+    "🎮 Controls": "🎮 Controles",
+    "🌡 Temps, fans, speed": "🌡 Temperaturas, ventoinhas, velocidade",
+    "📁 Files": "📁 Arquivos",
+    "🎞 Time-lapses": "🎞 Timelapses",
+    "⌨ Macros & G-code": "⌨ Macros e G-code",
+    "📡 Network & mesh": "📡 Rede e malha",
+    "set up": "configurar",
+    "On your network (optional)": "Na sua rede (opcional)",
+    "Type the address you use for Fluidd, Mainsail or the printer's web page to add its camera, bed mesh and Klipper's messages here. Only this PC talks to it, read-only. Stock K1 camera: add": "Digite o endereço que você usa no Fluidd, no Mainsail ou na página web da impressora para trazer aqui a câmera, a malha da mesa e as mensagens do Klipper. Só este PC fala com ela, apenas para leitura. Câmera original da K1: adicione",
+    "Connect": "Conectar",
+    "Forget": "Esquecer",
+    "Prints": "Impressões",
+    "Print time": "Tempo de impressão",
+    "Filament": "Filamento",
+    "Longest": "Mais longa",
+    "No bed mesh saved on this printer.": "Nenhuma malha da mesa salva nesta impressora.",
+    "(in use)": "(em uso)",
+    "Front": "Frente",
+    "Range": "Variação",
+    "Looking for Klipper and a camera…": "Procurando o Klipper e uma câmera…",
+    "📷 Camera offline": "📷 Câmera off-line",
+    "Live": "Ao vivo",
+    "Camera:": "Câmera:",
+    "Pictures every second or so": "Uma imagem a cada segundo, mais ou menos",
+    "{a} of {b} loaded": "{a} de {b} carregados",
+    # History
+    "again on": "de novo em",
+    "▶ The bed is clear: start now": "▶ A mesa está livre: iniciar agora",
+    "📋 Add to its queue": "📋 Adicionar à fila dela",
+    "Uses the same file from your Creality Cloud files. CFS slots are picked again by material and colour, the way 📤 Send does.": "Usa o mesmo arquivo dos seus arquivos na Creality Cloud. Os slots do CFS são escolhidos de novo por material e cor, como o 📤 Enviar faz.",
+    "Print the same cloud file again": "Imprimir de novo o mesmo arquivo da nuvem",
+    "↻ Print again": "↻ Imprimir de novo",
+    "Printed from the printer's own files: use ＋ Queue or ▶ Print in the printer's 📁 Files": "Impresso a partir dos arquivos da própria impressora: use ＋ Fila ou ▶ Imprimir em 📁 Arquivos da impressora",
+    "from printer": "da impressora",
+    "Nothing matches": "Nada corresponde",
+    "No prints yet": "Nenhuma impressão ainda",
+    "Change the filters above, or load more.": "Mude os filtros acima ou carregue mais.",
+    "Reading your print history…": "Lendo seu histórico de impressões…",
+    # Stats
+    "The printer never reported how these ended": "A impressora nunca informou como estas terminaram",
+    ": Creality Cloud never got the end of these prints, so they count as neither finished nor failed. Hours are what the cloud recorded.": ": a Creality Cloud nunca recebeu o fim destas impressões, então elas não contam como concluídas nem como falhas. As horas são as que a nuvem registrou.",
+    ": prints Creality Cloud saved without the printer's name, so Workbench can't tell which of your CrealityBridge printers made them.": ": impressões que a Creality Cloud salvou sem o nome da impressora, então o Workbench não sabe qual das suas impressoras com CrealityBridge as fez.",
+    "Printer": "Impressora",
+    "Finished": "Concluídas",
+    "Hours": "Horas",
+    "Printed most": "Mais impresso",
+    "Times": "Vezes",
+    ", back to": ", desde",
+    "Only the newest prints were read, so the 90-day numbers may be low.": "Só as impressões mais recentes foram lidas, então os números de 90 dias podem estar baixos.",
+    "From your Creality Cloud print history ({n} prints read).": "Do seu histórico de impressões na Creality Cloud ({n} impressões lidas).",
+    "From your Creality Cloud print history ({n} prints read, back to {date}).": "Do seu histórico de impressões na Creality Cloud ({n} impressões lidas, desde {date}).",
+    "Updated {t}.": "Atualizado às {t}.",
+    "Couldn't add up filament:": "Não foi possível somar o filamento:",
+    "Adding up filament…": "Somando o filamento…",
+    "🧵 Filament": "🧵 Filamento",
+    "Workbench (slicer's figure)": "Workbench (valor do fatiador)",
+    "Any": "Qualquer",
+    "Any PLA": "Qualquer PLA",
+    "{w} has no price yet, so it isn't in the cost. Add prices below.": "{w} ainda não tem preço, então não entra no custo. Adicione os preços abaixo.",
+    "Length": "Comprimento",
+    "Cost": "Custo",
+    "No filament figures for these days yet.": "Ainda não há números de filamento para estes dias.",
+    "From {source}": "De {source}",
+    "Newest prints": "Impressões mais recentes",
+    "When": "Quando",
+    "Result": "Resultado",
+    ", and ≈ marks {n} print worked out from length (1.75 mm, usual density) because the file had no weight": ", e ≈ marca {n} impressão calculada pelo comprimento (1,75 mm, densidade comum) porque o arquivo não tinha o peso",
+    ", and ≈ marks {n} prints worked out from length (1.75 mm, usual density) because the file had no weight": ", e ≈ marca {n} impressões calculadas pelo comprimento (1,75 mm, densidade comum) porque o arquivo não tinha o peso",
+    "Month": "Mês",
+    "Filament prices, per kg": "Preços do filamento, por kg",
+    "Type": "Tipo",
+    "Used, 90 days": "Usado, 90 dias",
+    "From Orca": "Do Orca",
+    "Your price": "Seu preço",
+    "Currency sign": "Símbolo da moeda",
+    "Your price wins over Orca's preset price. “Any PLA” is used for PLA with no price of its own. Leave a box empty to use Orca's.": "O seu preço vale mais que o preço do perfil do Orca. “Qualquer PLA” é usado para PLA sem preço próprio. Deixe um campo vazio para usar o do Orca.",
+    "Where the numbers come from:": "De onde vêm os números:",
+    "printers you set up in 📡 Network & mesh give the filament really used, cancelled prints included.": "as impressoras configuradas em 📡 Rede e malha informam o filamento realmente usado, incluindo impressões canceladas.",
+    "Other printers count prints sent from Workbench, using the slicer's figure for the whole file.": "As outras impressoras contam as impressões enviadas pelo Workbench, usando o valor do fatiador para o arquivo inteiro.",
+    "Other printers count prints sent from Workbench, using the slicer's figure for the whole file{more}.": "As outras impressoras contam as impressões enviadas pelo Workbench, usando o valor do fatiador para o arquivo inteiro{more}.",
+    "Creality Cloud's history is used when a record has a weight.": "O histórico da Creality Cloud é usado quando um registro tem o peso.",
+    # Send to printers
+    "Plate": "Placa",
+    "No sliced plates found. Slice in OrcaSlicer, then press Find plates.": "Nenhuma placa fatiada encontrada. Fatie no OrcaSlicer e depois clique em Procurar placas.",
+    "unknown printer": "impressora desconhecida",
+    "Plate says “{model}”. Only tick it if this plate was sliced for this printer.": "A placa diz “{model}”. Só marque se esta placa foi fatiada para esta impressora.",
+    "No printers yet.": "Nenhuma impressora ainda.",
+    "Add to queue": "Adicionar à fila",
+    "Add to {n} queue": "Adicionar a {n} fila",
+    "Add to {n} queue{s}": "Adicionar a {n} fila{s}",
+    "({n} not the sliced-for model)": "({n} não é o modelo do fatiamento)",
+    "Really start {n} print?": "Iniciar {n} impressão mesmo?",
+    "Really start {n} prints?": "Iniciar {n} impressões mesmo?",
+    "Really start {n} print? {more}": "Iniciar {n} impressão mesmo? {more}",
+    "Really start {n} prints? {more}": "Iniciar {n} impressões mesmo? {more}",
+    "Print on printers": "Imprimir nas impressoras",
+    "Print on {n} printer": "Imprimir em {n} impressora",
+    "Print on {n} printer{s}": "Imprimir em {n} impressora{s}",
+    "Tick every match": "Marcar todas as compatíveis",
+    "Any printer can be ticked, busy or offline: the print waits in its queue until you say the bed is clear.": "Qualquer impressora pode ser marcada, ocupada ou off-line: a impressão espera na fila até você dizer que a mesa está livre.",
+    "Alerts on: Orca pops up a note when a print finishes, fails or pauses.": "Alertas ligados: o Orca mostra um aviso quando uma impressão termina, falha ou pausa.",
+    "Alerts off.": "Alertas desligados.",
+    # Sign-in and loading
+    "Opening your browser…": "Abrindo o navegador…",
+    "Signing in…": "Entrando…",
+    "Loading your printers…": "Carregando suas impressoras…",
+    "Last known": "Último estado conhecido",
+    "· updating…": "· atualizando…",
+    "Updated": "Atualizado",
+    "Your Creality Cloud sign-in may have expired. Sign in again.": "Seu login na Creality Cloud pode ter expirado. Entre de novo.",
+    "Couldn't reach Creality Cloud:": "Não foi possível falar com a Creality Cloud:",
+    "Stop waiting": "Parar de esperar",
+    "Couldn't read your print history:": "Não foi possível ler seu histórico de impressões:",
+    "Couldn't ask the printer:": "Não foi possível perguntar à impressora:",
+    "so far (newest first)": "até agora (mais recentes primeiro)",
+    "{n} files, read {t}.": "{n} arquivos, lidos às {t}.",
+    "{n} files so far (newest first), read {t}.": "{n} arquivos até agora (mais recentes primeiro), lidos às {t}.",
+    "Your browser opened Creality's login page. Sign in there, then come back here.": "Seu navegador abriu a página de login da Creality. Entre lá e depois volte aqui.",
+    "Couldn't open your browser. Copy the link above into it.": "Não foi possível abrir o navegador. Copie o link acima nele.",
+    # Messages from the plugin
+    "Added to the queue on {names}. Each one starts when you press “Bed is clear: start next” on its card.": "Adicionado à fila em {names}. Cada uma começa quando você clica em “Mesa livre: iniciar a próxima” no cartão dela.",
+    "{what} failed: {err}": "{what} falhou: {err}",
+    "A send is already running. Wait for it to finish, or cancel it.": "Já tem um envio em andamento. Espere terminar ou cancele.",
+    "Network permission declined: {err}": "Permissão de rede negada: {err}",
+    "Forgotten.": "Esquecido.",
+    "Found {what}.": "Encontrado: {what}.",
+    "Klipper (Moonraker) and a camera": "Klipper (Moonraker) e uma câmera",
+    "a camera": "uma câmera",
+    ". Next in the queue: {name}. Clear the bed, then press Start next.": ". Próxima na fila: {name}. Libere a mesa e depois clique em Iniciar a próxima.",
+    "print finished": "impressão concluída",
+    "printer error": "erro na impressora",
+    "print paused": "impressão pausada",
+    "Added to the queue.": "Adicionado à fila.",
+    "Already starting a print on this printer.": "Já está iniciando uma impressão nesta impressora.",
+    "Browser sign-in cancelled.": "Login pelo navegador cancelado.",
+    "Browser sign-in failed: {err}": "Falha ao entrar pelo navegador: {err}",
+    "Checking the printer…": "Verificando a impressora…",
+    "Could not verify Creality Cloud session after OAuth.": "Não foi possível verificar a sessão da Creality Cloud depois do login.",
+    "Couldn't open a local sign-in port ({err}).": "Não foi possível abrir uma porta local para o login ({err}).",
+    "Creality API error ({code}): {msg}": "Erro da API da Creality ({code}): {msg}",
+    "Creality Cloud didn't answer, so the print may or may not have started. Check the printer before trying again.": "A Creality Cloud não respondeu, então a impressão pode ter começado ou não. Confira a impressora antes de tentar de novo.",
+    "Creality Cloud didn't give an upload key.": "A Creality Cloud não deu uma chave de envio.",
+    "Creality Cloud didn't keep the file for this print, so it can't be printed again.": "A Creality Cloud não guardou o arquivo desta impressão, então não dá para imprimir de novo.",
+    "Creality Cloud didn't say where to upload the file.": "A Creality Cloud não disse para onde enviar o arquivo.",
+    "Creality Cloud doesn't have this file any more (it may have been deleted from your cloud files), so it can't be printed again.": "A Creality Cloud não tem mais este arquivo (ele pode ter sido apagado dos seus arquivos na nuvem), então não dá para imprimir de novo.",
+    "Creality Cloud saved the file but didn't return its ID.": "A Creality Cloud salvou o arquivo, mas não devolveu o ID dele.",
+    "Creality didn't return a login token.": "A Creality não devolveu um token de login.",
+    "Enter both email and password.": "Digite o e-mail e a senha.",
+    "Fan must be 0 to 100%.": "A ventoinha precisa ficar entre 0 e 100%.",
+    "Flow must be 50 to 150%.": "O fluxo precisa ficar entre 50 e 150%.",
+    "Getting the file from Creality Cloud…": "Pegando o arquivo na Creality Cloud…",
+    "HTTP {code} on {url}: {msg}": "HTTP {code} em {url}: {msg}",
+    "Login succeeded but no UID/token was returned.": "O login deu certo, mas nenhum UID/token foi devolvido.",
+    "No camera picture at that address.": "Nenhuma imagem de câmera nesse endereço.",
+    "No printer can take this plate.": "Nenhuma impressora pode receber esta placa.",
+    "No printer is ready for this plate.": "Nenhuma impressora está pronta para esta placa.",
+    "Not a picture.": "Não é uma imagem.",
+    "Not a time-lapse picture.": "Não é uma imagem de timelapse.",
+    "Not an address on your own network.": "Não é um endereço da sua própria rede.",
+    "Nothing answered at that address. Check the printer is on, and the address is the one you use for Fluidd, Mainsail or the printer's web page.": "Nada respondeu nesse endereço. Confira se a impressora está ligada e se o endereço é o que você usa no Fluidd, no Mainsail ou na página web da impressora.",
+    "Nothing useful answered at that address.": "Nada útil respondeu nesse endereço.",
+    "Nothing was started. Creality Cloud didn't accept the file (check state {s}). Please send this message to the plugin author, along with the printer profile you sliced with.": "Nada foi iniciado. A Creality Cloud não aceitou o arquivo (estado da verificação {s}). Envie esta mensagem ao autor do plugin, junto com o perfil de impressora que você usou para fatiar.",
+    "Nothing was started. Creality Cloud didn't accept the file (check state {s}, {why}). Please send this message to the plugin author, along with the printer profile you sliced with.": "Nada foi iniciado. A Creality Cloud não aceitou o arquivo (estado da verificação {s}, {why}). Envie esta mensagem ao autor do plugin, junto com o perfil de impressora que você usou para fatiar.",
+    "Nothing was started. Creality Cloud didn't give a download link for the file. It's in your Creality Cloud files.": "Nada foi iniciado. A Creality Cloud não deu um link de download para o arquivo. Ele está nos seus arquivos da Creality Cloud.",
+    "Nothing was started. Creality Cloud is limiting how often files can be saved, and still said no after 2 minutes. Wait a few minutes, then press Print once.": "Nada foi iniciado. A Creality Cloud está limitando quantas vezes dá para salvar arquivos e ainda recusou depois de 2 minutos. Espere alguns minutos e clique em Imprimir uma vez.",
+    "Nothing was started. Creality Cloud says it checked the file (state {s}) but didn't give a download link for the printers. The file is in your Creality Cloud files.": "Nada foi iniciado. A Creality Cloud diz que verificou o arquivo (estado {s}), mas não deu um link de download para as impressoras. O arquivo está nos seus arquivos da Creality Cloud.",
+    "Pick a chamber temperature from 0 to 70°C.": "Escolha uma temperatura da câmara entre 0 e 70°C.",
+    "Pick a temperature from 0 to {n}°C.": "Escolha uma temperatura entre 0 e {n}°C.",
+    "Reading the file's colours for the CFS…": "Lendo as cores do arquivo para o CFS…",
+    "Sent {name} to {printer}.": "{name} enviado para {printer}.",
+    "Sent {name} to {printer} · CFS {slots}.": "{name} enviado para {printer} · CFS {slots}.",
+    "Sent {name} to {printer}{cfs}.": "{name} enviado para {printer}{cfs}.",
+    "Sign in failed: {err}": "Falha ao entrar: {err}",
+    "Signed in as {name}!": "Conectado como {name}!",
+    "Signed in to Creality Cloud!": "Conectado à Creality Cloud!",
+    "Signed out.": "Desconectado.",
+    "Speed must be 10 to 300%.": "A velocidade precisa ficar entre 10 e 300%.",
+    "That can't go in the queue.": "Isso não pode entrar na fila.",
+    "That isn't a G-code file.": "Isso não é um arquivo G-code.",
+    "That isn't an address on your own network (like 192.168.1.50 or printer.local).": "Isso não é um endereço da sua própria rede (como 192.168.1.50 ou printer.local).",
+    "That macro isn't saved any more.": "Essa macro não está mais salva.",
+    "That plate's G-code is gone (it may have been re-sliced). Press Find plates.": "O G-code dessa placa sumiu (talvez ela tenha sido fatiada de novo). Clique em Procurar placas.",
+    "That port number isn't right.": "Esse número de porta não está certo.",
+    "That print isn't in the queue any more.": "Essa impressão não está mais na fila.",
+    "That printer isn't on your account any more.": "Essa impressora não está mais na sua conta.",
+    "That's too long (max {n} characters).": "Está longo demais (máximo de {n} caracteres).",
+    "The answer was too big.": "A resposta veio grande demais.",
+    "The camera didn't send a picture.": "A câmera não enviou uma imagem.",
+    "The file is too big to read.": "O arquivo é grande demais para ler.",
+    "The file's link isn't on Creality Cloud.": "O link do arquivo não é da Creality Cloud.",
+    "The printer is downloading the file…": "A impressora está baixando o arquivo…",
+    "The printer is downloading the file {pct}…": "A impressora está baixando o arquivo {pct}…",
+    "The printer is downloading the file{pct}…": "A impressora está baixando o arquivo{pct}…",
+    "The printer said no (HTTP {code}). In Moonraker, add this PC's network to trusted_clients.": "A impressora recusou (HTTP {code}). No Moonraker, adicione a rede deste PC em trusted_clients.",
+    "The queue is full ({n} prints).": "A fila está cheia ({n} impressões).",
+    "This printer has no cloud ID yet.": "Esta impressora ainda não tem um ID na nuvem.",
+    "Type some G-code first.": "Digite algum G-code primeiro.",
+    "Type the printer's address, like 192.168.1.50.": "Digite o endereço da impressora, como 192.168.1.50.",
+    "Unknown command.": "Comando desconhecido.",
+    "Unknown home option.": "Opção de home desconhecida.",
+    "Unknown move.": "Movimento desconhecido.",
+    "Unknown object.": "Objeto desconhecido.",
+    "Unknown printer folder.": "Pasta da impressora desconhecida.",
+    "Upload failed (HTTP {code}).": "O envio falhou (HTTP {code}).",
+    "Use an address like 192.168.1.50 or http://192.168.1.50:8080/?action=stream.": "Use um endereço como 192.168.1.50 ou http://192.168.1.50:8080/?action=stream.",
+    "no reply": "sem resposta",
+    "{msg} Use the email & password boxes instead.": "{msg} Use os campos de e-mail e senha.",
+    "{name} isn't ready ({state}). Nothing was started.": "{name} não está pronta ({state}). Nada foi iniciado.",
+    "{name} isn't ready any more. Nothing was started.": "{name} não está mais pronta. Nada foi iniciado.",
+    "offline": "off-line",
+    # Printer commands (what the card says after a button)
+    "Homing all axes": "Fazendo home de todos os eixos",
+    "Homing X and Y": "Fazendo home de X e Y",
+    "Homing Z": "Fazendo home de Z",
+    "Moving {axis} {step} mm": "Movendo {axis} {step} mm",
+    "Pausing": "Pausando",
+    "Resuming": "Retomando",
+    "Cancelling the print": "Cancelando a impressão",
+    "Nozzle to {t}°C": "Bico em {t}°C",
+    "Bed to {t}°C": "Mesa em {t}°C",
+    "Chamber to {t}°C": "Câmara em {t}°C",
+    "Nozzle heater off": "Aquecimento do bico desligado",
+    "Bed heater off": "Aquecimento da mesa desligado",
+    "Chamber heater off": "Aquecimento da câmara desligado",
+    "Nozzle and bed heaters off": "Aquecimento do bico e da mesa desligado",
+    "Part fan {n}%": "Ventoinha da peça {n}%",
+    "Case fan {n}%": "Ventoinha do gabinete {n}%",
+    "Side fan {n}%": "Ventoinha lateral {n}%",
+    "Speed {n}%": "Velocidade {n}%",
+    "Flow {n}%": "Fluxo {n}%",
+    "Starting {name}": "Iniciando {name}",
+    "Skipping {name}": "Pulando {name}",
+}
+# Whole paragraphs with links or code inside, for page elements marked data-i18n="key".
+PT_HTML = {
+}
 BASE_URL = "https://www.crealitycloud.com"
 
 DEFAULT_ALLOWED_HOSTS = [
@@ -506,9 +1132,10 @@ class StateWatcher:
                 if prev is None or prev[0] == label or label not in NOTIFY_STATES:
                     continue
                 level, what = NOTIFY_STATES[label]
+                what = tr(what)   # the pop-up follows the tab's language; names and file names stay
                 if label == "Error" and p.get("error"):
                     what += f" {p['error']}"
-                notes.append((level, f"{p.get('name') or 'Printer'}: {what}"
+                notes.append((level, f"{p.get('name') or tr('Printer')}: {what}"
                                      + (f" ({file_name})" if file_name else "") + (self._extra(dn, label) or "")))
         if not self._enabled():
             return []
@@ -2671,6 +3298,7 @@ button{font:inherit;}
     </div>
     <div class="spacer"></div>
     <span class="updated" id="updated"></span>
+    <span id="rlLangBox"></span>
     <button class="icon-btn" id="refreshBtn" title="Refresh now">⟳ Refresh</button>
     <button class="auth-btn" id="authBtn">Sign In</button>
   </div>
@@ -2766,6 +3394,197 @@ button{font:inherit;}
 </div>
 
 <script>
+// ==== 3D RoyaL Lab languages: start (copied from _shared/i18n_block.js by _shared/apply_i18n.py; keep identical) ====
+// The page is written in English. RL_I18N.pt is the plugin's Portuguese (Brazil) table (PT_BR in the Python
+// file): English line -> Portuguese line, "{name}" marks a part that changes. Text is translated as it
+// appears on the page, so the page's own code and the plugin keep working in English. Inside elements with
+// translate="no" (names, files, codes) nothing is translated. An element with data-i18n="key" gets
+// RL_I18N.html[key] whole (paragraphs with links or code inside).
+// The Language box (id rlLangBox) shows Auto / English / Português; the plugin saves the choice.
+const RL_I18N = __RL_I18N__;
+let LANG = /^pt/i.test(navigator.language || "") ? "pt" : "en";
+const RL_FIELD = /\{(\w+)\}/g;
+const RL_SKIP = "script,style,textarea,code,pre,[translate=no],.notranslate,[contenteditable]";
+const RL_ATTRS = ["title", "placeholder", "alt", "aria-label", "label"];
+let rlPatterns = null;
+
+function rlEsc(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
+
+function rlGetPatterns() {
+    if (rlPatterns) return rlPatterns;
+    const found = [];
+    for (const en in RL_I18N.pt) {
+        if (en.indexOf("{") < 0 || !/\{\w+\}/.test(en)) continue;
+        let src = "", pos = 0; const names = [];
+        en.replace(RL_FIELD, (m, name, at) => {
+            src += rlEsc(en.slice(pos, at));
+            src += names.includes(name) ? "\\k<" + name + ">" : "(?<" + name + ">[\\s\\S]+?)";
+            if (!names.includes(name)) names.push(name);
+            pos = at + m.length;
+            return m;
+        });
+        src += rlEsc(en.slice(pos));
+        found.push([en.replace(RL_FIELD, "").length, new RegExp("^" + src + "$"), RL_I18N.pt[en], names]);
+    }
+    found.sort((a, b) => b[0] - a[0]);
+    rlPatterns = found.map(f => f.slice(1));
+    return rlPatterns;
+}
+
+function rlTr(text, depth) {
+    depth = depth || 0;
+    const core = text.trim();
+    if (!core) return text;
+    const lead = text.slice(0, text.length - text.trimStart().length);
+    const trail = text.slice(text.trimEnd().length);
+    if (Object.prototype.hasOwnProperty.call(RL_I18N.pt, core)) return lead + RL_I18N.pt[core] + trail;
+    for (const [rx, pt, names] of rlGetPatterns()) {
+        const m = rx.exec(core);
+        if (m) {
+            let out = pt;
+            for (const name of names) {
+                const part = m.groups[name];
+                out = out.split("{" + name + "}").join(depth < 2 ? rlTr(part, depth + 1) : part);
+            }
+            return lead + out + trail;
+        }
+    }
+    if (depth < 2) {
+        const bits = core.split(/(?<=[.!?])\s+/);
+        if (bits.length > 1) {
+            const done = bits.map(b => rlTr(b, depth + 1));
+            if (done.some((d, i) => d !== bits[i])) return lead + done.join(" ") + trail;
+        }
+    }
+    return text;
+}
+
+// T("English") -> the text in the language in use. L("Found {n}", {n: 3}) fills in the parts too.
+function T(s) { return (LANG === "pt" && typeof s === "string") ? rlTr(s) : s; }
+function L(s, vars) {
+    let t = T(s);
+    if (vars) for (const k in vars) t = t.split("{" + k + "}").join(String(vars[k]));
+    return t;
+}
+
+const rlText = new WeakMap();   // text node -> {en, out}
+const rlAttr = new WeakMap();   // element -> {attr: {en, out}}
+const rlHtml = new WeakMap();   // data-i18n element -> {en, out}
+
+function rlSkipped(el) { return !el || !!el.closest(RL_SKIP); }
+
+function rlDoText(n) {
+    if (rlSkipped(n.parentElement) || n.parentElement.closest("[data-i18n]")) return;
+    const cur = n.nodeValue, rec = rlText.get(n);
+    if (!rec && LANG === "en") return;
+    const en = (rec && cur === rec.out) ? rec.en : cur;
+    const out = LANG === "pt" ? rlTr(en) : en;
+    rlText.set(n, {en, out});
+    if (out === cur) return;
+    // An <option> without a value uses its text as the value: keep the English one for the page's code.
+    const opt = n.parentElement;
+    if (opt.tagName === "OPTION" && !opt.hasAttribute("value")) opt.setAttribute("value", opt.text.trim());
+    n.nodeValue = out;
+}
+
+function rlDoAttrs(el) {
+    // a text box's own hint (placeholder, title) is translated, its contents are not
+    if (el.tagName === "TEXTAREA" ? rlSkipped(el.parentElement) || el.matches("[translate=no],.notranslate")
+                                  : rlSkipped(el)) return;
+    let recs = rlAttr.get(el);
+    for (const a of RL_ATTRS) {
+        if (a === "label" && el.tagName !== "OPTGROUP" && el.tagName !== "OPTION") continue;
+        const cur = el.getAttribute(a);
+        if (cur === null || cur === "") continue;
+        const rec = recs && recs[a];
+        if (!rec && LANG === "en") continue;
+        const en = (rec && cur === rec.out) ? rec.en : cur;
+        const out = LANG === "pt" ? rlTr(en) : en;
+        if (!recs) { recs = {}; rlAttr.set(el, recs); }
+        recs[a] = {en, out};
+        if (out !== cur) el.setAttribute(a, out);
+    }
+}
+
+function rlDoHtml(el) {
+    const key = el.getAttribute("data-i18n"), cur = el.innerHTML, rec = rlHtml.get(el);
+    if (!rec && LANG === "en") return;
+    const en = (rec && cur === rec.out) ? rec.en : cur;
+    const out = (LANG === "pt" && RL_I18N.html[key]) ? RL_I18N.html[key] : en;
+    rlHtml.set(el, {en, out});
+    if (out !== cur) el.innerHTML = out;
+}
+
+function rlWalk(root) {
+    if (!root) return;
+    if (root.nodeType === 3) { rlDoText(root); return; }
+    if (root.nodeType !== 1 && root.nodeType !== 9 && root.nodeType !== 11) return;
+    if (root.nodeType === 1) {
+        if (root.hasAttribute("data-i18n")) rlDoHtml(root);
+        rlDoAttrs(root);
+    }
+    const tw = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+    for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+        if (n.nodeType === 3) rlDoText(n);
+        else {
+            if (n.hasAttribute("data-i18n")) rlDoHtml(n);
+            rlDoAttrs(n);
+        }
+    }
+}
+
+function rlApply(lang) {
+    LANG = lang === "pt" ? "pt" : "en";
+    document.documentElement.lang = LANG === "pt" ? "pt-BR" : "en";
+    rlWalk(document.body);
+}
+
+new MutationObserver(list => {
+    for (const m of list) {
+        if (m.type === "characterData") rlDoText(m.target);
+        else if (m.type === "attributes") rlDoAttrs(m.target);
+        else m.addedNodes.forEach(rlWalk);
+    }
+}).observe(document.documentElement, {subtree: true, childList: true, characterData: true,
+                                       attributes: true, attributeFilter: RL_ATTRS});
+
+// Browser pop-ups from the page's own code.
+(function () {
+    const a = window.alert, c = window.confirm, p = window.prompt;
+    window.alert = m => a.call(window, T(String(m)));
+    window.confirm = m => c.call(window, T(String(m)));
+    window.prompt = (m, d) => p.call(window, T(String(m)), d);
+})();
+
+function rlLangBox() {
+    const box = document.getElementById("rlLangBox");
+    if (!box || box.firstChild) return;
+    box.innerHTML = '<select id="RL_LANG" translate="no" title="Language / Idioma" '
+        + 'style="width:auto;flex:none;padding:3px 6px;font-size:12px;margin:0;">'
+        + '<option value="auto">🌐 Auto</option><option value="en">English</option>'
+        + '<option value="pt">Português</option></select>';
+    document.getElementById("RL_LANG").onchange = e => orca.postMessage(
+        {rl_i18n: "set_language", language: e.target.value, lang_hint: navigator.language || ""});
+}
+
+// Call first thing in the page's orca.onMessage: true means the message was the language block's.
+function rlI18nMessage(msg) {
+    if (!msg || msg.type !== "rl_language") return false;
+    const sel = document.getElementById("RL_LANG");
+    if (sel) sel.value = msg.setting || "auto";
+    if ((msg.lang === "pt" ? "pt" : "en") !== LANG) rlApply(msg.lang);
+    return true;
+}
+
+function rlStart() {
+    rlLangBox();
+    rlApply(LANG);
+    orca.postMessage({rl_i18n: "hello", lang_hint: navigator.language || ""});
+}
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", rlStart);
+else setTimeout(rlStart, 0);
+// ==== 3D RoyaL Lab languages: end ====
+
 const $ = id => document.getElementById(id);
 const S = {signedIn:false, tab:"printers", printers:[], filter:"All", hist:[], histPage:1, timer:null, openDn:null, at:0,
   control:false, step:10, msg:{}, msgOk:{}, confirm:{}, tuneFor:null, macros:[], recent:{}, macroFor:null,
@@ -3447,6 +4266,7 @@ $("emailLoginBtn").onclick=()=>{ $("emailLoginBtn").disabled=true; $("loginStatu
 $("logoutBtn").onclick=()=>orca.postMessage({action:"logout"});
 
 orca.onMessage(msg=>{
+  if(rlI18nMessage(msg)) return;
   if(msg.type==="init"){ $("ver").textContent=msg.version?"v"+msg.version:"";
     S.macros=msg.macros||[]; S.control=!!msg.control; S.lan=msg.lan||{}; S.alerts=!!msg.alerts; S.queue=msg.queue||{};
     renderAuth(msg.signedIn, msg.nickname, msg.avatar);
@@ -3630,7 +4450,7 @@ if orca is not None:
             return False
 
         def get_ui(self):
-            return PAGE_HTML
+            return i18n_page(PAGE_HTML)
 
         def _read_cfg(self) -> dict:
             try:
@@ -3660,7 +4480,7 @@ if orca is not None:
         def _queue_hint(self, dn, label):
             nxt = clean_queue(read_store(QUEUE_FILE, {})).get(dn)
             if label == "Complete" and nxt:
-                return f". Next in the queue: {nxt[0]['name']}. Clear the bed, then press Start next."
+                return tr(f". Next in the queue: {nxt[0]['name']}. Clear the bed, then press Start next.")
             return ""
 
         def _start_watch(self):
@@ -4016,6 +4836,8 @@ if orca is not None:
 
         def on_message(self, data):
             if not isinstance(data, dict):
+                return
+            if i18n_on_message(self, data):
                 return
             action = data.get("action")
             cfg = self._read_cfg()

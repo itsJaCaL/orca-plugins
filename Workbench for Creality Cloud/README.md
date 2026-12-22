@@ -4,7 +4,7 @@
 
 | | |
 | :--- | :--- |
-| **Version** | 1.6.0 (test build, not published yet) |
+| **Version** | 1.7.0 (test build, not published yet) |
 | **Type** | Pages tab ("Creality Cloud Workbench"). Folder and file keep the old name. |
 | **File** | `Workbench_for_Creality_Cloud_any_any.py` |
 | **Cloud calls** | See [CAPTURE.md](CAPTURE.md) |
@@ -31,6 +31,7 @@
 - Time-lapses: Moonraker `/server/files/list?root=timelapse` (covers fetched through Python), and `/api/cxy/v2/device/localRecordVideoList` (not confirmed; the reply is logged). ⬇ Save opens only Moonraker timelapse URLs on saved addresses or https Creality/Aliyun hosts.
 - Alerts (config `ALERTS`, off by default): the once-a-minute background check runs only while they're on.
 - Saved macros live in the plugin's own config (`MACROS`): `[{id, label, gcode, dn}]`, where `dn` "" means every printer.
+- In English or Portuguese (Brazil), picked from OrcaSlicer's or the computer's language, or chosen in the language box (since 1.7.0).
 
 ## Install
 - **Local test:** Plugins → arrow next to Install plugin → **Install local plugin** → pick the `.py` → Activate.

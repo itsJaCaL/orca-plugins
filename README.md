@@ -9,7 +9,7 @@ OrcaSlicer plugins by JaCaL (3D RoyaL Lab). Every plugin lives in its own folder
 | [Model Browser for Creality Cloud](Creality%20Cloud%20Browser/README.md) | 1.5.0 | Pages tab | [Open](https://cloud.orcaslicer.com/app/plugins/shared-plugins/58125aac-0db4-4f11-891a-692891cb2708) |
 | [Cloud Uploader for Creality](Creality%20Cloud%20Uploader/README.md) | 1.9.0 | Pages tab + slicing pipeline | [Open](https://cloud.orcaslicer.com/app/plugins/shared-plugins/56485060-8704-482c-bc19-b7a6ab3368df) |
 | [Profile Bridge for Creality Print](Creality%20Print%20Profile%20Bridge/README.md) | 1.2.0 | Pages tab | [Open](https://cloud.orcaslicer.com/app/plugins/shared-plugins/52f6c3bb-a15e-40a9-9d78-bc07eaa9778f) |
-| [Creality Cloud Workbench](Workbench%20for%20Creality%20Cloud/README.md) | 1.3.4 | Pages tab | [Open](https://cloud.orcaslicer.com/app/plugins/shared-plugins/5f958c86-6a2e-4998-b31f-57b3d1ced411) |
+| [Creality Cloud Workbench](Workbench%20for%20Creality%20Cloud/README.md) | 1.7.0 | Pages tab | [Open](https://cloud.orcaslicer.com/app/plugins/shared-plugins/5f958c86-6a2e-4998-b31f-57b3d1ced411) |
 | [Dynamic Flow Temp](Dynamic%20Flow%20Temp/README.md) | 1.5.0 | Slicing pipeline | [Open](https://cloud.orcaslicer.com/app/plugins/shared-plugins/5e8d3425-234e-488e-8a09-c62d048597db) |
 | [Local Model Library](Local%20Model%20Library/README.md) | 1.6.0 | Pages tab | [Open](https://cloud.orcaslicer.com/app/plugins/shared-plugins/547349b5-7598-40ba-80dc-bc7ed65e0aad) |
 | [Orca Mega Debugger](Orca%20Mega%20Debugger/README.md) | 1.3.0 | Pages tab + slicing pipeline | [Open](https://cloud.orcaslicer.com/app/plugins/shared-plugins/58199527-b821-47ba-abe8-401b34c98155) |

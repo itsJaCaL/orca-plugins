@@ -51,7 +51,7 @@ PLUGINS = [
                  "the title, summary, description, print settings and tags for each model site.\n"
                  "Upload to all: posts to Thingiverse through its official API after you confirm; an\n"
                  "optional browser helper fills the Printables, MakerWorld, Creality Cloud and Cults3D forms."),
-    dict(folder="Workbench for Creality Cloud", name="Creality Cloud Workbench", version="1.3.4", kind="Pages tab",
+    dict(folder="Workbench for Creality Cloud", name="Creality Cloud Workbench", version="1.7.0", kind="Pages tab",
          description="All your Creality Cloud printers in one OrcaSlicer tab: live status, CFS colours, printer files, history, controls, macro buttons and G-code. Unofficial, not affiliated with Creality.",
          summary=None),
 ]

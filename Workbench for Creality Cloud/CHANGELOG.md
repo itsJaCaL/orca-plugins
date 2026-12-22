@@ -3,6 +3,12 @@
 Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
 Paste the top entry into the Orca Cloud **Changelog** box when you publish.
 
+## 1.7.0 (test build, not published yet)
+
+- **Em português.** The tab, its messages and the plugin's OrcaSlicer pop-ups are now in Portuguese (Brazil) as well as English. The plugin picks the language by itself from OrcaSlicer's or your computer's language. To choose it yourself, use the new language box in the top bar (Auto, English or Português). Technical names like G-code stay as they are. Thanks @lenonmoreschi for asking.
+- Printer names, file names and G-code stay as they are.
+- Nothing else changes: printing, the queue, controls and stats work exactly as in 1.6.0, and the log stays in English.
+
 ## 1.6.0 (test build, not published yet)
 
 A print queue, filament costs, time-lapses and Print again.
