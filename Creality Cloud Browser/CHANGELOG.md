@@ -3,6 +3,11 @@
 Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
 Paste the top entry into the Orca Cloud **Changelog** box when you publish.
 
+## 1.5.0 (not published yet)
+
+- **Em português.** The tab, the sign-in window, the G-code reprint window and the messages are now in Portuguese (Brazil) as well as English. The plugin picks the language by itself from OrcaSlicer's or your computer's language. To choose it yourself, use the new language box next to Sign In (Auto, English or Português). Technical names like G-code stay as they are. Thanks @lenonmoreschi for asking.
+- Nothing else changes: searching, downloads and reprints work the same, model names and descriptions from Creality Cloud stay as Creality sends them, and the log stays in English.
+
 ## 1.4.1 (published 2026-12-20 via GitHub)
 
 - **Fixed: multi-colour (CFS) prints from My G-code library could pull filament from the wrong slot.** If a colour wasn't in the slot matching its place in the file, the printer ignored your choice and used the slots in order, even an empty one. The plugin now tells the printer which filament in the file each slot is for, the same way Creality Print does. Thanks @lenonmoreschi, who found this in Cloud Uploader.

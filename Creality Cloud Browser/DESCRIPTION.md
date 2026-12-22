@@ -14,6 +14,7 @@
 * **One click to plate:** it downloads the file and opens it straight onto your current build plate.
 * **My G-code library:** reprint anything you've uploaded to Creality Cloud on any of your printers, with **CFS colour mapping** for multi-colour printers.
 * **Your account:** sign in through your browser with Google, Apple, Facebook, X or email, or type your email and password, to get your own lists and VIP downloads.
+* **Em português:** in English or Portuguese (Brazil), picked from OrcaSlicer's or your computer's language, or chosen in the language box.
 
 ## 🚀 Getting Started
 

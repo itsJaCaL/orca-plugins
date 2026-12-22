@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 AUTHOR = "JaCaL"
 
 PLUGINS = [
-    dict(folder="Creality Cloud Browser", name="Model Browser for Creality Cloud", version="1.4.1", kind="Pages tab",
+    dict(folder="Creality Cloud Browser", name="Model Browser for Creality Cloud", version="1.5.0", kind="Pages tab",
          description="Browse and search Creality Cloud models in a full OrcaSlicer tab and put them on the build plate in one click. Unofficial, not affiliated with Creality.",
          summary="Full-tab Creality Cloud model browser: keyword search, categories, model details\n"
                  "and print-profile inspection, Creality Cloud sign-in, and one-click Download &\n"
