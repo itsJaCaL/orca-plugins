@@ -4,7 +4,7 @@
 
 | | |
 | :--- | :--- |
-| **Version** | 1.0.0 (first public release; same code as 0.3.2) |
+| **Version** | 1.2.0 |
 | **Type** | Pages tab ("Listing Exporter") with two views: ✍️ Write and 🚀 Upload |
 | **File** | `Listing_Exporter_any_any.py` |
 | **Orca Cloud** | [Listing Exporter](https://cloud.orcaslicer.com/app/plugins/shared-plugins/56775fdc-ead0-45b8-84ab-c7bf9d11f8e8) (published 2026-11-29, rated Low risk) |
@@ -70,6 +70,10 @@ The sign-in token is stored in the plugin's config (`save_config`), never sent t
 | Printables | No public API. Prusa's general terms: you may not let "any other person" use your account. |
 | Creality Cloud | Not checked yet (terms and the model-publish call). |
 
+## Language
+
+English or Portuguese (Brazil) (since 1.2.0). Auto follows OrcaSlicer's language, else the computer's; the language box in the top bar lets you pick it yourself, and your choice is saved with the plugin's settings.
+
 ## Install
 Plugins → arrow next to Install plugin → **Install local plugin** → pick the `.py` → **Activate** → allow the prompts.
 
@@ -89,6 +93,7 @@ Plugins → arrow next to Install plugin → **Install local plugin** → pick t
 | `Listing_Exporter_any_any.py` | The plugin |
 | `DESCRIPTION.md` | Ready for the Orca Cloud description box (starts with a plain-English note on what it can do on your PC) |
 | `CHANGELOG.md` | Version history |
+| `tests/test_language.py` | Checks every text on the tab has Portuguese and English is unchanged (`python tests/test_language.py`) |
 | `branding/` | Orange logo and tab icon (from `_shared\make_logos.py`) |
 | `dev/make_preview.py` | Builds `dev/preview.html`: the real page with real plates and a stand-in `orca`. Open `preview.html#upload` or `#review` to land on those screens |
 
@@ -109,6 +114,7 @@ Plugins → arrow next to Install plugin → **Install local plugin** → pick t
 - Plate STLs from the **real** OrcaSlicer model (the API calls are the ones MagForge uses).
 - The helper through real **Tampermonkey**: install, and its request to `127.0.0.1` (Chrome asks normal pages for permission to reach this PC. Tampermonkey's requests should not need it, but this is unconfirmed).
 - Against the **real** Thingiverse (needs your app Client ID and a test upload, best as a draft first).
+- Portuguese (1.2.0) inside OrcaSlicer: only checked in a browser preview of the page.
 - Inside OrcaSlicer: the tab, permission prompts, the host-approval prompt for Thingiverse's storage server, Copy, Show in folder, opening the browser.
 
 ## Notes

@@ -2443,7 +2443,9 @@ function rlDoText(n) {
 }
 
 function rlDoAttrs(el) {
-    if (rlSkipped(el)) return;
+    // a text box's own hint (placeholder, title) is translated, its contents are not
+    if (el.tagName === "TEXTAREA" ? rlSkipped(el.parentElement) || el.matches("[translate=no],.notranslate")
+                                  : rlSkipped(el)) return;
     let recs = rlAttr.get(el);
     for (const a of RL_ATTRS) {
         if (a === "label" && el.tagName !== "OPTGROUP" && el.tagName !== "OPTION") continue;

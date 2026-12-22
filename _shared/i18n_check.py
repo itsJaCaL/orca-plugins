@@ -84,12 +84,12 @@ def looks_like_text(s: str) -> bool:
         return False
     if _CODEY.search(s):
         return False
-    words = re.findall(r"[A-Za-zÀ-ÿ']{2,}", bare)
+    words = re.findall(r"[A-Za-zÀ-ÿ'](?:[A-Za-zÀ-ÿ']|-(?=[a-zà-ÿ]))+", bare)  # Sign-off is one word
     if " " in bare.strip() and len(words) >= 2:
         return True
     # one word: screen text when it starts with a capital and goes on in small letters (Cancel, Printer:,
     # Enabled (1)), or ends like a sentence
-    if len(words) == 1 and re.fullmatch(r"[A-Z][a-zà-ÿ]{2,}[a-zà-ÿ'’]*", words[0]) and \
+    if len(words) == 1 and re.fullmatch(r"[A-Z][a-zà-ÿ]{2,}[a-zà-ÿ'’]*(-[a-zà-ÿ]+)*", words[0]) and \
             not re.search(r"[A-Za-z_]", bare.replace(words[0], "", 1)):
         return True
     return bool(re.search(r"[A-Za-z]\W*[.!?…:]$", bare)) and not re.search(r"[_.]\w", bare)
@@ -225,6 +225,9 @@ class _Page(html.parser.HTMLParser):
         no = tag in ("style", "code", "pre", "textarea") or a.get("translate") == "no" or \
             "notranslate" in (a.get("class") or "").split() or "data-i18n" in a
         if self.skip or no:
+            if tag == "textarea" and not self.skip and not (a.get("translate") == "no" or "data-i18n" in a):
+                # a text box's own hint (placeholder, title) is translated, its contents are not
+                self.texts += [a[k] for k in ("title", "placeholder", "aria-label") if a.get(k)]
             if tag not in ("br", "img", "input", "meta", "hr", "link", "source", "wbr"):
                 self.skip.append(tag)
             return

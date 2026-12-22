@@ -12,6 +12,7 @@ Typing the same print settings into Printables, MakerWorld, Creality Cloud and T
 * **Print time, weight, layers and height**
 * **Preview picture** from the G-code
 * **Your licence, links and sign-off**, remembered for every listing
+* **Em português:** in English or Portuguese (Brazil), picked from OrcaSlicer's or your computer's language, or chosen in the language box.
 
 ## 🚀 Getting Started
 1. Subscribe, then in OrcaSlicer open **Plugins**, click **Refresh**, tick **Activate** and allow the prompts.

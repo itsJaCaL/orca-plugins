@@ -3,6 +3,11 @@
 Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
 Paste the top entry into the Orca Cloud **Changelog** box when you publish.
 
+## 1.2.0 (not published yet)
+
+- **Em português.** The tab and its messages are now in Portuguese (Brazil) as well as English. The plugin picks the language by itself from OrcaSlicer's or your computer's language. To choose it yourself, use the new language box in the top bar (Auto, English or Português). Technical names like G-code stay as they are. Thanks @lenonmoreschi for asking.
+- Nothing else changes: the listings you copy or post are still written in English, uploads work the same, and the log stays in English.
+
 ## 1.1.1 (published 2026-12-18 via GitHub)
 
 - 🔐 **No extra prompts for your sliced plates.** OrcaSlicer's sliced-plate folder is now asked for together with everything inside it, in the one approval when the plugin loads. Before, OrcaSlicer asked again for each plate folder and file the first time.

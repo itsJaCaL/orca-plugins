@@ -6,9 +6,9 @@
 # name = "Listing Exporter"
 # description = "Write your model listing from the sliced plate, post it to Thingiverse, and fill the upload forms on every other site."
 # author = "JaCaL"
-# version = "1.1.1"
+# version = "1.2.0"
 # ///
-"""Listing Exporter for OrcaSlicer (v1.1.1).
+"""Listing Exporter for OrcaSlicer (v1.2.0).
 
 Reads the sliced plate (preview picture, print time, filament, settings) and writes
 the title, summary, description, print settings and tags for each model site.
@@ -43,7 +43,377 @@ try:
 except ImportError:  # tests and the preview server run without OrcaSlicer
     orca = None
 
-VERSION = "1.1.1"
+VERSION = "1.2.0"
+
+
+# ==== 3D RoyaL Lab languages: start (copied from _shared/i18n_block.py by _shared/apply_i18n.py; keep identical) ====
+# English is written in the code. PT_BR (each plugin's own table, just below this block) holds Portuguese
+# (Brazil): English line -> Portuguese line, where "{name}" stands for a part that changes (a number, a file
+# name, an error). The page gets the same table and translates itself as text appears (see the page's
+# language block), so the plugin's own code keeps sending English. Orca pop-ups go through tr().
+# The work the plugin does and its log stay in English.
+import json as _rl_json
+import os as _rl_os
+import re as _rl_re
+
+LANGUAGES = ("auto", "en", "pt")
+UI_LANG = "en"           # the language in use now: "en" or "pt"
+_RL_LANG_SETTING = None  # the saved Language setting, once read: "auto", "en" or "pt"
+_RL_FIELD = _rl_re.compile(r"\{(\w+)\}")
+_RL_SENTENCE = _rl_re.compile(r"(?<=[.!?])\s+")
+_RL_PATTERNS = None
+
+
+def _rl_patterns():
+    """Table lines that have changing parts, as anchored regexes, longest fixed text first."""
+    global _RL_PATTERNS
+    if _RL_PATTERNS is None:
+        found = []
+        for en, pt in PT_BR.items():
+            if not _RL_FIELD.search(en):
+                continue
+            parts, names, pos = [], [], 0
+            for m in _RL_FIELD.finditer(en):
+                parts.append(_rl_re.escape(en[pos:m.start()]))
+                name = m.group(1)
+                parts.append(f"(?P={name})" if name in names else f"(?P<{name}>.+?)")
+                if name not in names:
+                    names.append(name)
+                pos = m.end()
+            parts.append(_rl_re.escape(en[pos:]))
+            found.append((len(_RL_FIELD.sub("", en)), _rl_re.compile("".join(parts), _rl_re.S), pt, names))
+        found.sort(key=lambda r: -r[0])
+        _RL_PATTERNS = [r[1:] for r in found]
+    return _RL_PATTERNS
+
+
+def _rl_tr(text, depth=0):
+    core = text.strip()
+    if not core:
+        return text
+    lead, trail = text[:len(text) - len(text.lstrip())], text[len(text.rstrip()):]
+    hit = PT_BR.get(core)
+    if hit is not None:
+        return lead + hit + trail
+    for rx, pt, names in _rl_patterns():
+        m = rx.fullmatch(core)
+        if m:
+            out = pt
+            for name in names:
+                part = m.group(name)
+                out = out.replace("{" + name + "}", _rl_tr(part, depth + 1) if depth < 2 else part)
+            return lead + out + trail
+    if depth < 2:
+        bits = _RL_SENTENCE.split(core)
+        if len(bits) > 1:
+            done = [_rl_tr(b, depth + 1) for b in bits]
+            if done != bits:
+                return lead + " ".join(done) + trail
+    return text
+
+
+def tr(text, lang=None):
+    """Text in the chosen language. English, and anything not in the table, comes back unchanged."""
+    lang = lang or UI_LANG
+    if lang != "pt" or not isinstance(text, str):
+        return text
+    try:
+        return _rl_tr(text)
+    except Exception:
+        return text
+
+
+def _rl_lang_of(name) -> str:
+    """'pt_BR', 'pt-PT', 'Portuguese_Brazil' -> 'pt'; any other language -> 'en'; nothing usable -> ''."""
+    name = str(name or "").strip().lower()
+    if not name or name in ("c", "posix") or name.startswith("c."):
+        return ""
+    return "pt" if name.startswith(("pt", "portuguese", "portugu")) else "en"
+
+
+_RL_DETECTED: dict = {}
+
+
+def detect_language(hint: str = "") -> str:
+    """OrcaSlicer's own language if the host tells us, else the page's (the system's) language, else the
+    system locale. Only Portuguese has a translation, so everything else is English."""
+    if hint in _RL_DETECTED:
+        return _RL_DETECTED[hint]
+    found = ""
+    try:
+        info = orca.host.app_info()
+        for key in ("language", "lang", "locale", "ui_language"):
+            val = info.get(key) if isinstance(info, dict) else getattr(info, key, None)
+            if isinstance(val, str) and val:
+                found = _rl_lang_of(val)
+                break
+    except Exception:
+        pass
+    if not found:
+        found = _rl_lang_of(hint)
+    if not found:
+        try:
+            import locale
+            found = _rl_lang_of(locale.getlocale()[0] or "")
+        except Exception:
+            pass
+    for var in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        if not found:
+            found = _rl_lang_of(_rl_os.environ.get(var, ""))
+    _RL_DETECTED[hint] = found or "en"
+    return _RL_DETECTED[hint]
+
+
+def resolve_language(setting, hint: str = "") -> str:
+    """The Language setting (Auto / English / Português) -> "en" or "pt"."""
+    setting = str(setting or "auto")
+    return setting if setting in ("en", "pt") else detect_language(hint)
+
+
+def _set_ui_lang(lang: str) -> None:
+    global UI_LANG
+    UI_LANG = "pt" if lang == "pt" else "en"
+
+
+def _rl_read_setting(page) -> str:
+    """The Language setting saved in the page's own settings (key LANGUAGE), "auto" if none."""
+    global _RL_LANG_SETTING
+    try:
+        cfg = _rl_json.loads(page.get_config() or "{}")
+        val = cfg.get("LANGUAGE", "auto") if isinstance(cfg, dict) else "auto"
+        _RL_LANG_SETTING = val if val in LANGUAGES else "auto"
+    except Exception:
+        if _RL_LANG_SETTING is None:
+            _RL_LANG_SETTING = "auto"
+    return _RL_LANG_SETTING
+
+
+def _rl_save_setting(page, setting: str) -> None:
+    """Saves LANGUAGE next to the plugin's other settings, keeping everything else as it is."""
+    global _RL_LANG_SETTING
+    _RL_LANG_SETTING = setting
+    try:
+        cfg = _rl_json.loads(page.get_config() or "{}")
+        if not isinstance(cfg, dict):
+            cfg = {}
+    except Exception:
+        cfg = {}
+    cfg["LANGUAGE"] = setting
+    try:
+        page.save_config(_rl_json.dumps(cfg))
+    except Exception:
+        pass
+
+
+def i18n_on_message(page, data) -> bool:
+    """Call at the top of the page's on_message. Handles the language box and the page's hello, and keeps
+    UI_LANG up to date. Returns True when the message was the language block's own (nothing else to do)."""
+    if not isinstance(data, dict):
+        return False
+    hint = data.get("lang_hint")
+    if isinstance(hint, str) and hint:
+        page._rl_lang_hint = hint
+    hint = getattr(page, "_rl_lang_hint", "")
+    what = data.get("rl_i18n")
+    if what == "set_language":
+        setting = str(data.get("language") or "auto")
+        setting = setting if setting in LANGUAGES else "auto"
+        _rl_save_setting(page, setting)
+    else:
+        setting = _rl_read_setting(page)
+    _set_ui_lang(resolve_language(setting, hint))
+    if what:
+        try:
+            page.post_message({"type": "rl_language", "lang": UI_LANG, "setting": setting})
+        except Exception:
+            pass
+        return True
+    return False
+
+
+def i18n_page(html: str) -> str:
+    """The page with the translation table filled in."""
+    table = _rl_json.dumps({"pt": PT_BR, "html": PT_HTML}, ensure_ascii=False).replace("</", "<\\/")
+    return html.replace("__RL_I18N__", table)
+# ==== 3D RoyaL Lab languages: end ====
+
+# Portuguese (Brazil). English as written in the code or page -> Portuguese. Keep technical names
+# (G-code, CFS, file and printer names) as they are. tests/test_language.py checks nothing is missing.
+PT_BR = {
+    "✍️ Write": "✍️ Escrever",
+    "🚀 Upload": "🚀 Publicar",
+    "Look for new slices": "Procurar novos fatiamentos",
+    "⟳ Refresh": "⟳ Atualizar",
+    "Your words": "Seu texto",
+    "Title": "Título",
+    "Name of the model": "Nome do modelo",
+    "One-line summary": "Resumo de uma linha",
+    "What it is, in one sentence": "O que é, em uma frase",
+    "About this model": "Sobre este modelo",
+    "Print tips": "Dicas de impressão",
+    "What it's for, why you made it, how it goes together…": "Para que serve, por que você fez, como se monta…",
+    "One tip per line, e.g. Print it on its back.": "Uma dica por linha, ex.: Imprima deitado de costas.",
+    "Sign-off": "Despedida",
+    "Tags (comma separated)": "Tags (separadas por vírgula)",
+    "Every listing": "Todos os anúncios",
+    "Category (picked for you on Thingiverse, MakerWorld and Creality Cloud)": "Categoria (escolhida para você no Thingiverse, MakerWorld e Creality Cloud)",
+    "Licence": "Licença",
+    "CC0 (public domain)": "CC0 (domínio público)",
+    "Standard Digital File License": "Licença padrão de arquivo digital",
+    "All rights reserved": "Todos os direitos reservados",
+    "(leave out)": "(não incluir)",
+    "Links (one per line, e.g. Ko-fi, shop, Discord)": "Links (um por linha, ex.: Ko-fi, loja, Discord)",
+    "e.g. Happy printing! – 3D RoyaL Lab": "ex.: Boas impressões! – 3D RoyaL Lab",
+    "Emoji headings": "Títulos com emoji",
+    "Slice a plate in OrcaSlicer, then press ⟳ Refresh.": "Fatie uma placa no OrcaSlicer e depois clique em ⟳ Atualizar.",
+    "Copy everything": "Copiar tudo",
+    "Save as Markdown + picture": "Salvar como Markdown + imagem",
+    "1. Model files": "1. Arquivos do modelo",
+    "Make the STLs and copy the saved 3MF again (after you change or save the project)": "Gerar os STLs e copiar o 3MF salvo de novo (depois de alterar ou salvar o projeto)",
+    "⟳ From the plate": "⟳ Da placa",
+    "＋ Add files": "＋ Adicionar arquivos",
+    "Add your 3MF and/or STL files (and any extra photos).": "Adicione seus arquivos 3MF e/ou STL (e fotos extras, se quiser).",
+    "Include the slicer preview picture": "Incluir a imagem de prévia do fatiador",
+    "2. Where to post it": "2. Onde publicar",
+    "Review & upload…": "Revisar e publicar…",
+    "Nothing is posted until you check every listing and click": "Nada é publicado até você conferir cada anúncio e clicar em",
+    "Confirm": "Confirmar",
+    "Check before posting": "Confira antes de publicar",
+    "Cancel": "Cancelar",
+    "Confirm & upload": "Confirmar e publicar",
+    "Printables: paste the <b>Summary</b> and <b>Description</b> into their boxes. The print settings block goes at the end of the description.": "Printables: cole o <b>Resumo</b> e a <b>Descrição</b> nas caixas correspondentes. O bloco de configurações de impressão vai no fim da descrição.",
+    "MakerWorld reads the print profile from your 3MF, so the description stays short. MakerWorld only accepts Bambu Studio 3MF files: save a Bambu-compatible copy first (the <b>MakerWorld Export</b> plugin does this).": "O MakerWorld lê o perfil de impressão do seu 3MF, então a descrição fica curta. O MakerWorld só aceita arquivos 3MF do Bambu Studio: salve antes uma cópia compatível com Bambu (o plugin <b>MakerWorld Export</b> faz isso).",
+    "Creality Cloud: paste the <b>Description</b> into the model description. Tags go in one at a time.": "Creality Cloud: cole a <b>Descrição</b> na descrição do modelo. As tags entram uma de cada vez.",
+    "Thingiverse: the description takes Markdown. The <b>Print settings fields</b> match the boxes in Thingiverse's Print Settings section. You can also post it for real from the 🚀 Upload view.": "Thingiverse: a descrição aceita Markdown. Os <b>Campos de configurações de impressão</b> correspondem às caixas da seção Print Settings do Thingiverse. Você também pode publicar de verdade pela aba 🚀 Publicar.",
+    "Cults3D: paste the <b>Description</b>. The print settings are included in it.": "Cults3D: cole a <b>Descrição</b>. As configurações de impressão já estão nela.",
+    "Plain Markdown for GitHub, Discord, Reddit or your own site.": "Markdown simples para GitHub, Discord, Reddit ou o seu próprio site.",
+    "Summary": "Resumo",
+    "Description": "Descrição",
+    "Print settings fields": "Campos de configurações de impressão",
+    "Print settings": "Configurações de impressão",
+    "Links": "Links",
+    "Tags": "Tags",
+    "Filament": "Filamento",
+    "Objects": "Objetos",
+    "Time": "Tempo",
+    "Printer": "Impressora",
+    "The New Model page opens (sign in first if asked).": "A página New Model abre (entre na conta antes, se pedir).",
+    "The Publish Model page opens (sign in first if asked). MakerWorld needs a Bambu Studio 3MF.": "A página Publish Model abre (entre na conta antes, se pedir). O MakerWorld precisa de um 3MF do Bambu Studio.",
+    "The Upload 3D Models page opens (sign in first if asked).": "A página Upload 3D Models abre (entre na conta antes, se pedir).",
+    "Sign in. The upload page opens directly.": "Entre na conta. A página de envio abre direto.",
+    "3D printer parts": "Peças de impressora 3D",
+    "3D printer accessories": "Acessórios de impressora 3D",
+    "Test & calibration": "Teste e calibração",
+    "Art": "Arte",
+    "Cosplay & props": "Cosplay e adereços",
+    "Education": "Educação",
+    "Fashion & jewellery": "Moda e joias",
+    "Gadgets": "Gadgets",
+    "Hobby & DIY": "Hobby e faça você mesmo",
+    "Household": "Casa",
+    "Miniatures & models": "Miniaturas e maquetes",
+    "Organisers & storage": "Organizadores e armazenamento",
+    "Tools": "Ferramentas",
+    "Toys & games": "Brinquedos e jogos",
+    "Other (pick it on each site)": "Outra (escolha em cada site)",
+    "Copied.": "Copiado.",
+    "Copy failed: select the text and press Ctrl+C.": "Falha ao copiar: selecione o texto e pressione Ctrl+C.",
+    "No sliced plate found. Slice a plate in OrcaSlicer, then press ⟳ Refresh.": "Nenhuma placa fatiada encontrada. Fatie uma placa no OrcaSlicer e depois clique em ⟳ Atualizar.",
+    "Copy": "Copiar",
+    "{n} characters": "{n} caracteres",
+    "No preview picture in this G-code": "Sem imagem de prévia neste G-code",
+    "Getting the models from the plate…": "Pegando os modelos da placa…",
+    "Slice a plate: its models are added here as STLs, plus your saved 3MF. Add photos or other files with ＋ Add files.": "Fatie uma placa: os modelos dela entram aqui como STLs, junto com o seu 3MF salvo. Adicione fotos ou outros arquivos com ＋ Adicionar arquivos.",
+    "Remove": "Remover",
+    "Posts for you": "Publica para você",
+    "Signed in{who}. Creates the listing, uploads your files and publishes it.": "Conectado{who}. Cria o anúncio, envia seus arquivos e publica.",
+    "Sign out": "Sair",
+    "Sign in once to let this plugin post to your Thingiverse account.": "Entre uma vez para deixar este plugin publicar na sua conta do Thingiverse.",
+    "Needs a one-time setup (Thingiverse app), then sign in.": "Precisa de uma configuração única (app do Thingiverse) e depois entrar na conta.",
+    "Sign in": "Entrar",
+    "Thingiverse setup and options": "Configuração e opções do Thingiverse",
+    "Client ID": "Client ID",
+    "Options": "Opções",
+    "Publish straight away (untick to keep it as a draft on Thingiverse)": "Publicar na hora (desmarque para deixar como rascunho no Thingiverse)",
+    "Your own Thingiverse app": "Seu próprio app do Thingiverse",
+    "(optional: the plugin has one built in)": "(opcional: o plugin já tem um embutido)",
+    "Create one at": "Crie um em",
+    "with the Callback URL": "com a Callback URL",
+    ", then paste its": "e depois cole o",
+    "You post it": "Você publica",
+    "Opens the upload page with your files and each text box ready to copy. No sign-in stored.": "Abre a página de envio com seus arquivos e cada caixa de texto pronta para copiar. Nenhum login fica salvo.",
+    "Open it": "Abrir",
+    "Slice a plate first.": "Fatie uma placa primeiro.",
+    "Tick at least one site.": "Marque pelo menos um site.",
+    "Still reading your files, one moment.": "Ainda lendo seus arquivos, um momento.",
+    "No files added. The listings will have no model files.": "Nenhum arquivo adicionado. Os anúncios ficarão sem arquivos de modelo.",
+    "posted publicly to your account": "publicado publicamente na sua conta",
+    "saved as a draft on your account": "salvo como rascunho na sua conta",
+    "you post it yourself": "você mesmo publica",
+    "Not signed in to Thingiverse. Sign in or untick it.": "Você não entrou no Thingiverse. Entre na conta ou desmarque-o.",
+    "no licence": "sem licença",
+    "Thingiverse doesn't offer \"{lic}\". Pick another licence on the left (for example CC BY-NC-SA 4.0).": "O Thingiverse não oferece \"{lic}\". Escolha outra licença à esquerda (por exemplo CC BY-NC-SA 4.0).",
+    "Category: {cat} · Licence code: {lic} · Files: {files}": "Categoria: {cat} · Código da licença: {lic} · Arquivos: {files}",
+    "Files to drag in: {files}": "Arquivos para arrastar: {files}",
+    "none": "nenhum",
+    "Fix the warnings above first.": "Corrija os avisos acima primeiro.",
+    "Starting…": "Iniciando…",
+    "Opening… the helper fills the form.": "Abrindo… o assistente preenche o formulário.",
+    "Opening the upload page…": "Abrindo a página de envio…",
+    "🪄 Browser helper": "🪄 Assistente do navegador",
+    "Connected": "Conectado",
+    "Open & fill puts your files, title, summary, description and tags into each site's form. You still check it and click Publish.": "Abrir e preencher coloca seus arquivos, título, resumo, descrição e tags no formulário de cada site. Você ainda confere e clica em Publish.",
+    "Reinstall / update helper": "Reinstalar / atualizar assistente",
+    "Optional": "Opcional",
+    "Let the plugin fill the upload forms for you (files, title, description, tags). Set up once:": "Deixe o plugin preencher os formulários de envio por você (arquivos, título, descrição, tags). Configure uma vez:",
+    "Add the free Tampermonkey extension to your browser. In Chrome or Edge, also turn on Allow User Scripts on its Details page (Extensions → Tampermonkey → Details).": "Adicione a extensão gratuita Tampermonkey ao seu navegador. No Chrome ou Edge, ative também Allow User Scripts na página de detalhes dela (Extensões → Tampermonkey → Detalhes).",
+    "Get Tampermonkey": "Obter o Tampermonkey",
+    "Install the helper script and click Install in the tab that opens.": "Instale o script do assistente e clique em Install na aba que abrir.",
+    "Install helper": "Instalar assistente",
+    "Click Open & fill below. This card shows Connected once the helper has run.": "Clique em Abrir e preencher abaixo. Este cartão mostra Conectado depois que o assistente rodar.",
+    "Post these yourself": "Publique estes você mesmo",
+    "Done": "Feito",
+    "Posted (you marked it done).": "Publicado (você marcou como feito).",
+    "Open & fill": "Abrir e preencher",
+    "Opens the upload page and the helper fills it in.": "Abre a página de envio e o assistente a preenche.",
+    "Opens the upload page.": "Abre a página de envio.",
+    "The upload page opens directly.": "A página de envio abre direto.",
+    "Choose the category and licence, check everything, then click the site's own Publish button.": "Escolha a categoria e a licença, confira tudo e clique no botão Publish do próprio site.",
+    "Anything not filled?": "Algo não foi preenchido?",
+    "Show files to drag in": "Mostrar arquivos para arrastar",
+    "Getting the files ready…": "Preparando os arquivos…",
+    "Copy {what}": "Copiar {what}",
+    "Nothing to copy yet.": "Nada para copiar ainda.",
+    "Nothing to save yet.": "Nada para salvar ainda.",
+    "No sliced plates yet": "Nenhuma placa fatiada ainda",
+    "Saved.": "Salvo.",
+    "Show in folder": "Mostrar na pasta",
+    "Browser helper connected.": "Assistente do navegador conectado.",
+    "Posted on Thingiverse.": "Publicado no Thingiverse.",
+    "Saved as a draft on Thingiverse.": "Salvo como rascunho no Thingiverse.",
+    "Thingiverse: done.": "Thingiverse: feito.",
+    "Failed:": "Falhou:",
+    "Failed: {why}": "Falhou: {why}",
+    "Thingiverse upload failed.": "Falha no envio ao Thingiverse.",
+    "Thingiverse didn't return a thing id: {reply}": "O Thingiverse não devolveu um id do modelo: {reply}",
+    "{code} from {site}: {msg}": "{code} de {site}: {msg}",
+    "Thingiverse didn't give an upload address for {name}.": "O Thingiverse não deu um endereço de envio para {name}.",
+    "{name} is over {mb} MB.": "{name} passa de {mb} MB.",
+    "Unknown site: {site}": "Site desconhecido: {site}",
+    "Add your Thingiverse app's Client ID first (Upload → Thingiverse → Setup).": "Adicione primeiro o Client ID do seu app do Thingiverse (Publicar → Thingiverse → Configuração).",
+    "Port {port} is busy, so Thingiverse can't send you back ({err}). Close whatever uses it and try again.": "A porta {port} está ocupada, então o Thingiverse não consegue te mandar de volta ({err}). Feche o que estiver usando a porta e tente de novo.",
+    "Port {port} is busy, so the browser helper can't start ({err}). Close other OrcaSlicer windows running Listing Exporter, or restart OrcaSlicer.": "A porta {port} está ocupada, então o assistente do navegador não consegue iniciar ({err}). Feche outras janelas do OrcaSlicer com o Listing Exporter abertas ou reinicie o OrcaSlicer.",
+    "Sign in to Thingiverse first.": "Entre no Thingiverse primeiro.",
+    "Signed in to Thingiverse{who}.": "Conectado ao Thingiverse{who}.",
+    "Couldn't open your browser. Open this address yourself: {url}": "Não foi possível abrir o seu navegador. Abra este endereço você mesmo: {url}",
+    "Couldn't make {name}.stl: {err}": "Não foi possível gerar {name}.stl: {err}",
+    "Creating the listing…": "Criando o anúncio…",
+    "Uploading {name} ({i}/{n})…": "Enviando {name} ({i}/{n})…",
+    "Publishing…": "Publicando…",
+}
+# Whole paragraphs with links or code inside, for page elements marked data-i18n="key".
+PT_HTML = {
+}
 
 TAB_ICON_SVG = """<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 1024 1024"><rect width="1024" height="1024" rx="224" fill="#1a1d21"/><rect x="232" y="150" width="560" height="724" rx="70" fill="none" stroke="#fb923c" stroke-width="62"/><path d="M340 330H684" stroke="#fdba74" stroke-width="62" stroke-linecap="round"/><path d="M340 450H684" stroke="#fdba74" stroke-width="62" stroke-linecap="round"/><path d="M340 570H560" stroke="#fdba74" stroke-width="62" stroke-linecap="round"/><path d="M560 700l70 70 130-150" fill="none" stroke="#fdba74" stroke-width="62" stroke-linecap="round" stroke-linejoin="round"/></svg>"""
 
@@ -1726,6 +2096,7 @@ a{color:var(--accent-hi);cursor:pointer}
     <div class="brand">Listing Exporter<small id="ver"></small></div>
     <div class="seg"><button id="vWrite" class="on">✍️ Write</button><button id="vUpload">🚀 Upload</button></div>
     <div class="spacer"></div>
+    <span id="rlLangBox"></span>
     <select id="plate" style="max-width:480px"></select>
     <button class="btn" id="refresh" title="Look for new slices">⟳ Refresh</button>
   </div>
@@ -1791,6 +2162,197 @@ a{color:var(--accent-hi);cursor:pointer}
 </div></div>
 <div class="toast" id="toast"></div>
 <script>
+// ==== 3D RoyaL Lab languages: start (copied from _shared/i18n_block.js by _shared/apply_i18n.py; keep identical) ====
+// The page is written in English. RL_I18N.pt is the plugin's Portuguese (Brazil) table (PT_BR in the Python
+// file): English line -> Portuguese line, "{name}" marks a part that changes. Text is translated as it
+// appears on the page, so the page's own code and the plugin keep working in English. Inside elements with
+// translate="no" (names, files, codes) nothing is translated. An element with data-i18n="key" gets
+// RL_I18N.html[key] whole (paragraphs with links or code inside).
+// The Language box (id rlLangBox) shows Auto / English / Português; the plugin saves the choice.
+const RL_I18N = __RL_I18N__;
+let LANG = /^pt/i.test(navigator.language || "") ? "pt" : "en";
+const RL_FIELD = /\{(\w+)\}/g;
+const RL_SKIP = "script,style,textarea,code,pre,[translate=no],.notranslate,[contenteditable]";
+const RL_ATTRS = ["title", "placeholder", "alt", "aria-label", "label"];
+let rlPatterns = null;
+
+function rlEsc(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
+
+function rlGetPatterns() {
+    if (rlPatterns) return rlPatterns;
+    const found = [];
+    for (const en in RL_I18N.pt) {
+        if (en.indexOf("{") < 0 || !/\{\w+\}/.test(en)) continue;
+        let src = "", pos = 0; const names = [];
+        en.replace(RL_FIELD, (m, name, at) => {
+            src += rlEsc(en.slice(pos, at));
+            src += names.includes(name) ? "\\k<" + name + ">" : "(?<" + name + ">[\\s\\S]+?)";
+            if (!names.includes(name)) names.push(name);
+            pos = at + m.length;
+            return m;
+        });
+        src += rlEsc(en.slice(pos));
+        found.push([en.replace(RL_FIELD, "").length, new RegExp("^" + src + "$"), RL_I18N.pt[en], names]);
+    }
+    found.sort((a, b) => b[0] - a[0]);
+    rlPatterns = found.map(f => f.slice(1));
+    return rlPatterns;
+}
+
+function rlTr(text, depth) {
+    depth = depth || 0;
+    const core = text.trim();
+    if (!core) return text;
+    const lead = text.slice(0, text.length - text.trimStart().length);
+    const trail = text.slice(text.trimEnd().length);
+    if (Object.prototype.hasOwnProperty.call(RL_I18N.pt, core)) return lead + RL_I18N.pt[core] + trail;
+    for (const [rx, pt, names] of rlGetPatterns()) {
+        const m = rx.exec(core);
+        if (m) {
+            let out = pt;
+            for (const name of names) {
+                const part = m.groups[name];
+                out = out.split("{" + name + "}").join(depth < 2 ? rlTr(part, depth + 1) : part);
+            }
+            return lead + out + trail;
+        }
+    }
+    if (depth < 2) {
+        const bits = core.split(/(?<=[.!?])\s+/);
+        if (bits.length > 1) {
+            const done = bits.map(b => rlTr(b, depth + 1));
+            if (done.some((d, i) => d !== bits[i])) return lead + done.join(" ") + trail;
+        }
+    }
+    return text;
+}
+
+// T("English") -> the text in the language in use. L("Found {n}", {n: 3}) fills in the parts too.
+function T(s) { return (LANG === "pt" && typeof s === "string") ? rlTr(s) : s; }
+function L(s, vars) {
+    let t = T(s);
+    if (vars) for (const k in vars) t = t.split("{" + k + "}").join(String(vars[k]));
+    return t;
+}
+
+const rlText = new WeakMap();   // text node -> {en, out}
+const rlAttr = new WeakMap();   // element -> {attr: {en, out}}
+const rlHtml = new WeakMap();   // data-i18n element -> {en, out}
+
+function rlSkipped(el) { return !el || !!el.closest(RL_SKIP); }
+
+function rlDoText(n) {
+    if (rlSkipped(n.parentElement) || n.parentElement.closest("[data-i18n]")) return;
+    const cur = n.nodeValue, rec = rlText.get(n);
+    if (!rec && LANG === "en") return;
+    const en = (rec && cur === rec.out) ? rec.en : cur;
+    const out = LANG === "pt" ? rlTr(en) : en;
+    rlText.set(n, {en, out});
+    if (out === cur) return;
+    // An <option> without a value uses its text as the value: keep the English one for the page's code.
+    const opt = n.parentElement;
+    if (opt.tagName === "OPTION" && !opt.hasAttribute("value")) opt.setAttribute("value", opt.text.trim());
+    n.nodeValue = out;
+}
+
+function rlDoAttrs(el) {
+    // a text box's own hint (placeholder, title) is translated, its contents are not
+    if (el.tagName === "TEXTAREA" ? rlSkipped(el.parentElement) || el.matches("[translate=no],.notranslate")
+                                  : rlSkipped(el)) return;
+    let recs = rlAttr.get(el);
+    for (const a of RL_ATTRS) {
+        if (a === "label" && el.tagName !== "OPTGROUP" && el.tagName !== "OPTION") continue;
+        const cur = el.getAttribute(a);
+        if (cur === null || cur === "") continue;
+        const rec = recs && recs[a];
+        if (!rec && LANG === "en") continue;
+        const en = (rec && cur === rec.out) ? rec.en : cur;
+        const out = LANG === "pt" ? rlTr(en) : en;
+        if (!recs) { recs = {}; rlAttr.set(el, recs); }
+        recs[a] = {en, out};
+        if (out !== cur) el.setAttribute(a, out);
+    }
+}
+
+function rlDoHtml(el) {
+    const key = el.getAttribute("data-i18n"), cur = el.innerHTML, rec = rlHtml.get(el);
+    if (!rec && LANG === "en") return;
+    const en = (rec && cur === rec.out) ? rec.en : cur;
+    const out = (LANG === "pt" && RL_I18N.html[key]) ? RL_I18N.html[key] : en;
+    rlHtml.set(el, {en, out});
+    if (out !== cur) el.innerHTML = out;
+}
+
+function rlWalk(root) {
+    if (!root) return;
+    if (root.nodeType === 3) { rlDoText(root); return; }
+    if (root.nodeType !== 1 && root.nodeType !== 9 && root.nodeType !== 11) return;
+    if (root.nodeType === 1) {
+        if (root.hasAttribute("data-i18n")) rlDoHtml(root);
+        rlDoAttrs(root);
+    }
+    const tw = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+    for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+        if (n.nodeType === 3) rlDoText(n);
+        else {
+            if (n.hasAttribute("data-i18n")) rlDoHtml(n);
+            rlDoAttrs(n);
+        }
+    }
+}
+
+function rlApply(lang) {
+    LANG = lang === "pt" ? "pt" : "en";
+    document.documentElement.lang = LANG === "pt" ? "pt-BR" : "en";
+    rlWalk(document.body);
+}
+
+new MutationObserver(list => {
+    for (const m of list) {
+        if (m.type === "characterData") rlDoText(m.target);
+        else if (m.type === "attributes") rlDoAttrs(m.target);
+        else m.addedNodes.forEach(rlWalk);
+    }
+}).observe(document.documentElement, {subtree: true, childList: true, characterData: true,
+                                       attributes: true, attributeFilter: RL_ATTRS});
+
+// Browser pop-ups from the page's own code.
+(function () {
+    const a = window.alert, c = window.confirm, p = window.prompt;
+    window.alert = m => a.call(window, T(String(m)));
+    window.confirm = m => c.call(window, T(String(m)));
+    window.prompt = (m, d) => p.call(window, T(String(m)), d);
+})();
+
+function rlLangBox() {
+    const box = document.getElementById("rlLangBox");
+    if (!box || box.firstChild) return;
+    box.innerHTML = '<select id="RL_LANG" translate="no" title="Language / Idioma" '
+        + 'style="width:auto;flex:none;padding:3px 6px;font-size:12px;margin:0;">'
+        + '<option value="auto">🌐 Auto</option><option value="en">English</option>'
+        + '<option value="pt">Português</option></select>';
+    document.getElementById("RL_LANG").onchange = e => orca.postMessage(
+        {rl_i18n: "set_language", language: e.target.value, lang_hint: navigator.language || ""});
+}
+
+// Call first thing in the page's orca.onMessage: true means the message was the language block's.
+function rlI18nMessage(msg) {
+    if (!msg || msg.type !== "rl_language") return false;
+    const sel = document.getElementById("RL_LANG");
+    if (sel) sel.value = msg.setting || "auto";
+    if ((msg.lang === "pt" ? "pt" : "en") !== LANG) rlApply(msg.lang);
+    return true;
+}
+
+function rlStart() {
+    rlLangBox();
+    rlApply(LANG);
+    orca.postMessage({rl_i18n: "hello", lang_hint: navigator.language || ""});
+}
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", rlStart);
+else setTimeout(rlStart, 0);
+// ==== 3D RoyaL Lab languages: end ====
+
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 let PLATE = null, PROJECT = "", PREFS = {}, PLATFORM = "printables", LAST_TITLE_GUESS = "", LAST_TAGS_GUESS = "";
@@ -1960,7 +2522,7 @@ function render(){
     const b = el("button", k === PLATFORM ? "on" : "", p.name);
     b.onclick = () => { PLATFORM = k; savePrefs(); render(); }; tabs.append(b);
   }
-  $("hint").innerHTML = PLATFORMS[PLATFORM].hint;
+  $("hint").innerHTML = T(PLATFORMS[PLATFORM].hint);
   const box = $("fields");
   if (!PLATE) { box.innerHTML = '<div class="empty">No sliced plate found. Slice a plate in OrcaSlicer, then press ⟳ Refresh.</div>'; renderSites(); return; }
   box.innerHTML = "";
@@ -1968,7 +2530,7 @@ function render(){
   renderSites();
 }
 function fieldBox(name, text){
-  const f = el("div", "field"), hd = el("div", "hd"), c = el("span", "count", `${text.length} characters`);
+  const f = el("div", "field"); f.dataset.name = name; const hd = el("div", "hd"), c = el("span", "count", `${text.length} characters`);
   const sp = el("span", "spacer"), btn = el("button", "btn small", "Copy"), ta = el("textarea");
   ta.value = text; ta.rows = Math.min(24, Math.max(1, text.split("\n").length));
   ta.oninput = () => c.textContent = `${ta.value.length} characters`;
@@ -1976,7 +2538,7 @@ function fieldBox(name, text){
   hd.append(el("b", "", name), c, sp, btn); f.append(hd, ta); return f;
 }
 function allText(){
-  return [...$("fields").querySelectorAll(".field")].map(f => `### ${f.querySelector("b").textContent}\n\n${f.querySelector("textarea").value.trim()}\n`).join("\n");
+  return [...$("fields").querySelectorAll(".field")].map(f => `### ${f.dataset.name}\n\n${f.querySelector("textarea").value.trim()}\n`).join("\n");
 }
 function showPlate(){
   const box = $("thumbBox");
@@ -2225,6 +2787,8 @@ $("cancelReview").onclick = () => $("modal").classList.remove("on");
 $("confirm").onclick = confirmUpload;
 
 orca.onMessage(msg => {
+  // The language box: the hint is set from code, so it is redone in the new language.
+  if (rlI18nMessage(msg)) { $("hint").innerHTML = T(PLATFORMS[PLATFORM].hint); return; }
   if (msg.type === "init") {
     $("ver").textContent = "v" + msg.version; PROJECT = msg.project || ""; applyPrefs(msg.prefs);
     const sel = $("plate"); sel.innerHTML = "";
@@ -2292,9 +2856,11 @@ if orca is not None:
                 return "menu_obj_cube"
 
         def get_ui(self):
-            return PAGE_HTML
+            return i18n_page(PAGE_HTML)
 
         def on_message(self, data):
+            if i18n_on_message(self, data):
+                return
             self._ctl.handle(data)
 
     @orca.plugin
