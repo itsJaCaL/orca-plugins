@@ -27,6 +27,7 @@ G1 X182.646 Y171.08 E1.02992
 ```
 
 > **Good to know:** the changes are made to the exported file, so OrcaSlicer's preview colours won't show them. They are in the G-code your printer receives.
+* **Em português:** in English or Portuguese (Brazil), picked from OrcaSlicer's or your computer's language, or chosen in the language box.
 
 ## 🚀 Getting Started
 

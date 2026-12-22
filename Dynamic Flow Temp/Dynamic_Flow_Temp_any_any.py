@@ -6,9 +6,9 @@
 # name = "Dynamic Flow Temp"
 # description = "Raise and lower nozzle temperature automatically with volumetric flow: fast prints without under-extrusion."
 # author = "JaCaL"
-# version = "1.4.4"
+# version = "1.5.0"
 # ///
-"""Dynamic Flow Temp for OrcaSlicer (v1.4.4).
+"""Dynamic Flow Temp for OrcaSlicer (v1.5.0).
 
 Reads the sliced G-code, works out the volumetric flow of every move and adds
 M104 temperature changes ahead of time (with lookahead, peak hold and a
@@ -36,7 +36,331 @@ from collections import deque
 
 import orca
 
-VERSION = "1.4.4"
+VERSION = "1.5.0"
+
+
+# ==== 3D RoyaL Lab languages: start (copied from _shared/i18n_block.py by _shared/apply_i18n.py; keep identical) ====
+# English is written in the code. PT_BR (each plugin's own table, just below this block) holds Portuguese
+# (Brazil): English line -> Portuguese line, where "{name}" stands for a part that changes (a number, a file
+# name, an error). The page gets the same table and translates itself as text appears (see the page's
+# language block), so the plugin's own code keeps sending English. Orca pop-ups go through tr().
+# The work the plugin does and its log stay in English.
+import json as _rl_json
+import os as _rl_os
+import re as _rl_re
+
+LANGUAGES = ("auto", "en", "pt")
+UI_LANG = "en"           # the language in use now: "en" or "pt"
+_RL_LANG_SETTING = None  # the saved Language setting, once read: "auto", "en" or "pt"
+_RL_FIELD = _rl_re.compile(r"\{(\w+)\}")
+_RL_SENTENCE = _rl_re.compile(r"(?<=[.!?])\s+")
+_RL_PATTERNS = None
+
+
+def _rl_patterns():
+    """Table lines that have changing parts, as anchored regexes, longest fixed text first."""
+    global _RL_PATTERNS
+    if _RL_PATTERNS is None:
+        found = []
+        for en, pt in PT_BR.items():
+            if not _RL_FIELD.search(en):
+                continue
+            parts, names, pos = [], [], 0
+            for m in _RL_FIELD.finditer(en):
+                parts.append(_rl_re.escape(en[pos:m.start()]))
+                name = m.group(1)
+                parts.append(f"(?P={name})" if name in names else f"(?P<{name}>.+?)")
+                if name not in names:
+                    names.append(name)
+                pos = m.end()
+            parts.append(_rl_re.escape(en[pos:]))
+            found.append((len(_RL_FIELD.sub("", en)), _rl_re.compile("".join(parts), _rl_re.S), pt, names))
+        found.sort(key=lambda r: -r[0])
+        _RL_PATTERNS = [r[1:] for r in found]
+    return _RL_PATTERNS
+
+
+def _rl_tr(text, depth=0):
+    core = text.strip()
+    if not core:
+        return text
+    lead, trail = text[:len(text) - len(text.lstrip())], text[len(text.rstrip()):]
+    hit = PT_BR.get(core)
+    if hit is not None:
+        return lead + hit + trail
+    for rx, pt, names in _rl_patterns():
+        m = rx.fullmatch(core)
+        if m:
+            out = pt
+            for name in names:
+                part = m.group(name)
+                out = out.replace("{" + name + "}", _rl_tr(part, depth + 1) if depth < 2 else part)
+            return lead + out + trail
+    if depth < 2:
+        bits = _RL_SENTENCE.split(core)
+        if len(bits) > 1:
+            done = [_rl_tr(b, depth + 1) for b in bits]
+            if done != bits:
+                return lead + " ".join(done) + trail
+    return text
+
+
+def tr(text, lang=None):
+    """Text in the chosen language. English, and anything not in the table, comes back unchanged."""
+    lang = lang or UI_LANG
+    if lang != "pt" or not isinstance(text, str):
+        return text
+    try:
+        return _rl_tr(text)
+    except Exception:
+        return text
+
+
+def _rl_lang_of(name) -> str:
+    """'pt_BR', 'pt-PT', 'Portuguese_Brazil' -> 'pt'; any other language -> 'en'; nothing usable -> ''."""
+    name = str(name or "").strip().lower()
+    if not name or name in ("c", "posix") or name.startswith("c."):
+        return ""
+    return "pt" if name.startswith(("pt", "portuguese", "portugu")) else "en"
+
+
+_RL_DETECTED: dict = {}
+
+
+def detect_language(hint: str = "") -> str:
+    """OrcaSlicer's own language if the host tells us, else the page's (the system's) language, else the
+    system locale. Only Portuguese has a translation, so everything else is English."""
+    if hint in _RL_DETECTED:
+        return _RL_DETECTED[hint]
+    found = ""
+    try:
+        info = orca.host.app_info()
+        for key in ("language", "lang", "locale", "ui_language"):
+            val = info.get(key) if isinstance(info, dict) else getattr(info, key, None)
+            if isinstance(val, str) and val:
+                found = _rl_lang_of(val)
+                break
+    except Exception:
+        pass
+    if not found:
+        found = _rl_lang_of(hint)
+    if not found:
+        try:
+            import locale
+            found = _rl_lang_of(locale.getlocale()[0] or "")
+        except Exception:
+            pass
+    for var in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        if not found:
+            found = _rl_lang_of(_rl_os.environ.get(var, ""))
+    _RL_DETECTED[hint] = found or "en"
+    return _RL_DETECTED[hint]
+
+
+def resolve_language(setting, hint: str = "") -> str:
+    """The Language setting (Auto / English / Português) -> "en" or "pt"."""
+    setting = str(setting or "auto")
+    return setting if setting in ("en", "pt") else detect_language(hint)
+
+
+def _set_ui_lang(lang: str) -> None:
+    global UI_LANG
+    UI_LANG = "pt" if lang == "pt" else "en"
+
+
+def _rl_read_setting(page) -> str:
+    """The Language setting saved in the page's own settings (key LANGUAGE), "auto" if none."""
+    global _RL_LANG_SETTING
+    try:
+        cfg = _rl_json.loads(page.get_config() or "{}")
+        val = cfg.get("LANGUAGE", "auto") if isinstance(cfg, dict) else "auto"
+        _RL_LANG_SETTING = val if val in LANGUAGES else "auto"
+    except Exception:
+        if _RL_LANG_SETTING is None:
+            _RL_LANG_SETTING = "auto"
+    return _RL_LANG_SETTING
+
+
+def _rl_save_setting(page, setting: str) -> None:
+    """Saves LANGUAGE next to the plugin's other settings, keeping everything else as it is."""
+    global _RL_LANG_SETTING
+    _RL_LANG_SETTING = setting
+    try:
+        cfg = _rl_json.loads(page.get_config() or "{}")
+        if not isinstance(cfg, dict):
+            cfg = {}
+    except Exception:
+        cfg = {}
+    cfg["LANGUAGE"] = setting
+    try:
+        page.save_config(_rl_json.dumps(cfg))
+    except Exception:
+        pass
+
+
+def i18n_on_message(page, data) -> bool:
+    """Call at the top of the page's on_message. Handles the language box and the page's hello, and keeps
+    UI_LANG up to date. Returns True when the message was the language block's own (nothing else to do)."""
+    if not isinstance(data, dict):
+        return False
+    hint = data.get("lang_hint")
+    if isinstance(hint, str) and hint:
+        page._rl_lang_hint = hint
+    hint = getattr(page, "_rl_lang_hint", "")
+    what = data.get("rl_i18n")
+    if what == "set_language":
+        setting = str(data.get("language") or "auto")
+        setting = setting if setting in LANGUAGES else "auto"
+        _rl_save_setting(page, setting)
+    else:
+        setting = _rl_read_setting(page)
+    _set_ui_lang(resolve_language(setting, hint))
+    if what:
+        try:
+            page.post_message({"type": "rl_language", "lang": UI_LANG, "setting": setting})
+        except Exception:
+            pass
+        return True
+    return False
+
+
+def i18n_page(html: str) -> str:
+    """The page with the translation table filled in."""
+    table = _rl_json.dumps({"pt": PT_BR, "html": PT_HTML}, ensure_ascii=False).replace("</", "<\\/")
+    return html.replace("__RL_I18N__", table)
+# ==== 3D RoyaL Lab languages: end ====
+
+# Portuguese (Brazil). English as written in the code or page -> Portuguese. Keep technical names
+# (G-code, CFS, file and printer names) as they are. tests/test_language.py checks nothing is missing.
+PT_BR = {
+    "Raises and lowers nozzle temperature with volumetric flow · v{ver}": "Sobe e desce a temperatura do bico conforme o fluxo volumétrico · v{ver}",
+    "⚠ Check these settings (changed in 1.4.4)": "⚠ Confira estas configurações (mudaram na 1.4.4)",
+    "The red boxes stay red until you change them or press Keep, then Save.": "As caixas vermelhas ficam vermelhas até você alterá-las ou clicar em Manter, e depois Salvar.",
+    "This process": "Este processo",
+    "Loading…": "Carregando…",
+    "Turn on for this process": "Ligar para este processo",
+    "Refresh": "Atualizar",
+    "Check before printing": "Conferir antes de imprimir",
+    "Runs Dynamic Flow Temp on the plate you just sliced and opens the result in a separate OrcaSlicer viewer window. No export needed, and your project stays as it is. The preview copy is deleted when you close the viewer. In the viewer, search the G-code for": "Roda o Dynamic Flow Temp na placa que você acabou de fatiar e abre o resultado numa janela separada do visualizador do OrcaSlicer. Não precisa exportar, e o seu projeto fica como está. A cópia de prévia é apagada quando você fecha o visualizador. No visualizador, procure no G-code por",
+    "to see every change.": "para ver cada alteração.",
+    "Check current slice": "Conferir o fatiamento atual",
+    "Last export": "Última exportação",
+    "Nothing exported yet. It runs by itself when you export or print.": "Nada exportado ainda. Ele roda sozinho quando você exporta ou imprime.",
+    "Temperature": "Temperatura",
+    "Temperature source": "Origem da temperatura",
+    "Follow filament preset": "Seguir o perfil de filamento",
+    "Fixed values": "Valores fixos",
+    "Follow filament preset: the base temperature is the nozzle temperature of the filament you slice with. Fixed values: the base and maximum below, for every filament.": "Seguir o perfil de filamento: a temperatura base é a temperatura do bico do filamento com que você fatia. Valores fixos: a base e o máximo abaixo, para todos os filamentos.",
+    "Base temperature": "Temperatura base",
+    "Used when printing slowly (your normal temperature). Blank = the filament preset's nozzle temperature.": "Usada ao imprimir devagar (sua temperatura normal). Em branco = a temperatura do bico do perfil de filamento.",
+    "Maximum temperature": "Temperatura máxima",
+    "The hottest the nozzle may get, in both modes. With Follow filament preset it caps the boost. Blank = no cap: base + Maximum boost.": "O mais quente que o bico pode ficar, nos dois modos. Com Seguir o perfil de filamento, limita o aumento. Em branco = sem limite: base + Aumento máximo.",
+    "Minimum temperature": "Temperatura mínima",
+    "Coolest it will ever go. Below the base: cooler for slow printing (overhangs, bridges, small layers). Above the base: the base is raised to it. 0 = off.": "O mais frio que ele vai ficar. Abaixo da base: mais frio para impressão lenta (balanços, pontes, camadas pequenas). Acima da base: a base sobe até ela. 0 = desligado.",
+    "Maximum drop": "Queda máxima",
+    "How far below the filament's temperature it may go when printing slowly (220 °C − 10 = 210 °C). 0 = never below.": "Quanto abaixo da temperatura do filamento pode ir ao imprimir devagar (220 °C − 10 = 210 °C). 0 = nunca abaixo.",
+    "Maximum boost": "Aumento máximo",
+    "How far above the base temperature it may go at maximum flow (220 °C + 40 = 260 °C), never above the Maximum temperature if one is set.": "Quanto acima da temperatura base pode ir no fluxo máximo (220 °C + 40 = 260 °C), nunca acima da Temperatura máxima, se houver uma.",
+    "Flow": "Fluxo",
+    "Base volumetric flow": "Fluxo volumétrico base",
+    "At this flow the nozzle is at the base temperature. Above it heats up; below it cools down if a minimum temperature or drop is set.": "Neste fluxo o bico fica na temperatura base. Acima dele esquenta; abaixo esfria, se houver uma temperatura mínima ou queda definida.",
+    "Minimum flow rate": "Fluxo mínimo",
+    "At or below this flow the nozzle reaches the minimum temperature. Only used when lowering is on.": "Neste fluxo ou abaixo dele o bico chega à temperatura mínima. Só é usado quando a redução está ligada.",
+    "Maximum flow rate": "Fluxo máximo",
+    "At this flow the nozzle reaches the maximum temperature. 0 = use the filament's Max volumetric speed.": "Neste fluxo o bico chega à temperatura máxima. 0 = usar a Velocidade volumétrica máxima do filamento.",
+    "Flow averaging window": "Janela de média do fluxo",
+    "Averages flow over this time so tiny corners don't make the temperature jump.": "Faz a média do fluxo neste tempo para que cantos pequenos não façam a temperatura pular.",
+    "Timing": "Tempo",
+    "Heating lookahead": "Antecipação do aquecimento",
+    "Start heating this long before a fast section.": "Começar a esquentar este tempo antes de um trecho rápido.",
+    "Cooling lookahead": "Antecipação do resfriamento",
+    "Start cooling this long before a slow section. Cooling usually takes longer.": "Começar a esfriar este tempo antes de um trecho lento. Esfriar costuma demorar mais.",
+    "Peak hold window": "Janela de manter o pico",
+    "Before cooling, look this far ahead: if another fast section is coming, stay hot. 0 = off. Fast ceramic hotends 0–5 s, big heater blocks 15–30 s.": "Antes de esfriar, olhar até aqui à frente: se vier outro trecho rápido, continuar quente. 0 = desligado. Hotends cerâmicos rápidos 0–5 s, blocos aquecedores grandes 15–30 s.",
+    "Temperature deadband": "Zona morta da temperatura",
+    "Only write a new command when the target changes by at least this much.": "Só escrever um novo comando quando o alvo mudar pelo menos isto.",
+    "Materials": "Materiais",
+    "Different values per filament type. Each filament you slice with uses one row: first a row whose name is part of the": "Valores diferentes por tipo de filamento. Cada filamento com que você fatia usa uma linha: primeiro uma linha cujo nome faça parte do",
+    "filament preset name": "nome do perfil de filamento",
+    "(a \"Silk\" row matches \"Bambu PLA Silk\"), otherwise its": "(uma linha \"Silk\" combina com \"Bambu PLA Silk\"), senão o seu",
+    "Filament type": "Tipo de filamento",
+    "(PLA-CF and PLA+ use the PLA row). Add any name you like. Blank cells use the settings above. Highlighted rows match the filaments on your plate.": "(PLA-CF e PLA+ usam a linha PLA). Adicione o nome que quiser. Células em branco usam as configurações acima. Linhas destacadas combinam com os filamentos da sua placa.",
+    "Base flow": "Fluxo base",
+    "Max flow": "Fluxo máx.",
+    "Min flow": "Fluxo mín.",
+    "Peak hold s": "Manter pico s",
+    "+ Add material": "+ Adicionar material",
+    "+ Add my current filament types": "+ Adicionar meus tipos de filamento atuais",
+    "Save settings": "Salvar configurações",
+    "Shared by every process preset.": "Compartilhadas por todos os perfis de processo.",
+    "filament temp": "temp. do filamento",
+    "no cap": "sem limite",
+    "{n} (default)": "{n} (padrão)",
+    "e.g. PLA Silk": "ex.: PLA Silk",
+    "main": "principal",
+    "Remove": "Remover",
+    "Filaments on the plate:": "Filamentos na placa:",
+    "main settings": "configurações principais",
+    "{f} → main settings": "{f} → configurações principais",
+    "{f} → {row} row": "{f} → linha {row}",
+    "Base temperature is 220 °C": "A temperatura base é 220 °C",
+    ", the old built-in default, not your filament's temperature. Clear it to follow the filament preset, type your own, or keep 220.": ", o antigo padrão embutido, não a temperatura do seu filamento. Apague para seguir o perfil de filamento, digite a sua ou mantenha 220.",
+    "Maximum temperature is 260 °C": "A temperatura máxima é 260 °C",
+    ", the old built-in default. Clear it for no cap (base + boost), type your hotend's limit, or keep 260.": ", o antigo padrão embutido. Apague para não ter limite (base + aumento), digite o limite do seu hotend ou mantenha 260.",
+    "Minimum ({min} °C) is above Base ({base} °C).": "O mínimo ({min} °C) está acima da base ({base} °C).",
+    "It now prints at {a} °C as the base. Set Base to {b} °C or lower the minimum.": "Agora imprime com {a} °C como base. Defina a base como {b} °C ou baixe o mínimo.",
+    "{name} row: Min °C ({min}) is above its base ({base}).": "Linha {name}: Mín. °C ({min}) está acima da base dela ({base}).",
+    "It now prints at {a} °C as the base.": "Agora imprime com {a} °C como base.",
+    "A material": "Um material",
+    "Keep {v} °C": "Manter {v} °C",
+    "Kept. Press Save settings.": "Mantido. Clique em Salvar configurações.",
+    "Could not read the current process preset.": "Não foi possível ler o perfil de processo atual.",
+    "✓ On": "✓ Ligado",
+    "for": "para",
+    ". It runs every time you export or print.": ". Ele roda toda vez que você exporta ou imprime.",
+    "✗ Off": "✗ Desligado",
+    ", so exports are not changed.": ", então as exportações não são alteradas.",
+    "To turn it on: Process settings →": "Para ligar: Configurações do processo →",
+    "Others": "Outros",
+    "→ Slicing pipeline →": "→ Pipeline de fatiamento →",
+    "Add plugin": "Adicionar plugin",
+    "When": "Quando",
+    "Changes added": "Alterações adicionadas",
+    "{n} (from {a} to {b} °C)": "{n} (de {a} a {b} °C)",
+    "Filament": "Filamento",
+    "Base / max": "Base / máx.",
+    "Took": "Levou",
+    "{s} s for {mb} MB": "{s} s para {mb} MB",
+    "Viewer open…": "Visualizador aberto…",
+    "Failed:": "Falhou:",
+    "Added {n} row(s). Fill them in, then Save.": "{n} linha(s) adicionada(s). Preencha e depois salve.",
+    "Every filament on the plate already has a row.": "Todo filamento da placa já tem uma linha.",
+    "Checking…": "Conferindo…",
+    "Saved. Used from the next export.": "Salvo. Vale a partir da próxima exportação.",
+    "OrcaSlicer did not give the plugin a data folder.": "O OrcaSlicer não deu uma pasta de dados ao plugin.",
+    "OrcaSlicer didn't accept the change. Add it in Process → Others → Add plugin.": "O OrcaSlicer não aceitou a alteração. Adicione em Processo → Outros → Adicionar plugin.",
+    "Could not write the G-code; the processed copy is at {path}": "Não foi possível gravar o G-code; a cópia processada está em {path}",
+    "Binary G-code is on. Turn it off in Printer settings.": "O G-code binário está ligado. Desligue nas configurações da impressora.",
+    "Error: {err}": "Erro: {err}",
+    "Turned on. Save the process preset to keep it.": "Ligado. Salve o perfil de processo para manter.",
+    "\"Single instance\" is ticked in OrcaSlicer Preferences, so the check opened in this window. Untick it so Check can open its own window.": "\"Single instance\" está marcado nas Preferências do OrcaSlicer, então a conferência abriu nesta janela. Desmarque para que a conferência abra a própria janela.",
+    "The G-code viewer is already open. Close it, then check again.": "O visualizador de G-code já está aberto. Feche-o e confira de novo.",
+    "Could not look for the sliced G-code ({err}).": "Não foi possível procurar o G-code fatiado ({err}).",
+    "Could not copy the sliced G-code ({err}).": "Não foi possível copiar o G-code fatiado ({err}).",
+    "If OrcaSlicer asked for permission, allow it and click Check again.": "Se o OrcaSlicer pediu permissão, permita e clique em Conferir de novo.",
+    "Slice the plate first, then click Check again.": "Fatie a placa primeiro e depois clique em Conferir de novo.",
+    "Binary G-code is on: turn it off in Printer settings to use Dynamic Flow Temp.": "O G-code binário está ligado: desligue nas configurações da impressora para usar o Dynamic Flow Temp.",
+    "Opening the viewer: {n} temperature changes.": "Abrindo o visualizador: {n} mudanças de temperatura.",
+    "It's a preview copy, deleted when you close the viewer.": "É uma cópia de prévia, apagada quando você fecha o visualizador.",
+    "slice from {t}": "fatiamento das {t}",
+    "{err} (log: {path})": "{err} (registro: {path})",
+    "Settings are in the <b>Flow Temp</b> tab": "As configurações ficam na aba <b>Flow Temp</b>",
+    "Open the <b>Flow Temp</b> tab at the top of OrcaSlicer to change temperatures, add your own materials and check the last export.": "Abra a aba <b>Flow Temp</b> no topo do OrcaSlicer para mudar as temperaturas, adicionar seus próprios materiais e conferir a última exportação.",
+    "Those settings are shared by every process preset, so switching process or filament never loses them.": "Essas configurações são compartilhadas por todos os perfis de processo, então trocar de processo ou filamento nunca as perde.",
+}
+# Whole paragraphs with links or code inside, for page elements marked data-i18n="key".
+PT_HTML = {
+}
 FIRST_LAYER_Z = 0.4
 
 DEFAULTS = {
@@ -67,15 +391,26 @@ PIPELINE_NAME = "Dynamic Flow Temp Adjuster"
 TAB_ICON_SVG = """<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 1024 1024"><rect width="1024" height="1024" rx="224" fill="#1a1d21"/><defs><linearGradient id="ft" gradientUnits="userSpaceOnUse" x1="230" y1="0" x2="794" y2="0"><stop offset="0" stop-color="#38bdf8"/><stop offset="1" stop-color="#fb923c"/></linearGradient></defs><path d="M282 650A260 260 0 1 1 742 650" fill="none" stroke="url(#ft)" stroke-width="80.6" stroke-linecap="round"/><path d="M512 520L652 380" stroke="#f1f5f9" stroke-width="58.9" stroke-linecap="round"/><circle cx="512" cy="520" r="78" fill="#f1f5f9"/><path d="M232 800c46-56 94-56 140 0s94 56 140 0 94-56 140 0 94 56 140 0" fill="none" stroke="url(#ft)" stroke-width="62" stroke-linecap="round"/></svg>"""
 
 
+_TAB_LANGUAGE_KNOWN = False   # set once the tab has told us the language (Auto / English / Português)
+
+
 def config_page():
-    """Configure... in the process sidebar: everything now lives in the tab."""
-    return r"""<!doctype html><html lang="en"><meta charset="utf-8">
+    """Configure... in the process sidebar: everything now lives in the tab. In the tab's language once
+    the tab has been opened, otherwise OrcaSlicer's or the computer's."""
+    lang = UI_LANG if _TAB_LANGUAGE_KNOWN else detect_language()
+    t = lambda text: tr(text, lang)  # noqa: E731
+    return ("""<!doctype html><html lang="%s"><meta charset="utf-8">
 <style>:root{color-scheme:dark;font:14px system-ui,sans-serif}:root[data-orca-theme="light"]{color-scheme:light}body{padding:16px 20px;line-height:1.5}
 b{color:light-dark(#c2410c,#fb923c)}</style>
-<h3>Settings are in the <b>Flow Temp</b> tab</h3>
-<p>Open the <b>Flow Temp</b> tab at the top of OrcaSlicer to change temperatures, add your own materials and check the last export.</p>
-<p>Those settings are shared by every process preset, so switching process or filament never loses them.</p>
-</html>"""
+<h3>%s</h3>
+<p>%s</p>
+<p>%s</p>
+</html>""" % ("pt-BR" if lang == "pt" else "en",
+              t("Settings are in the <b>Flow Temp</b> tab"),
+              t("Open the <b>Flow Temp</b> tab at the top of OrcaSlicer to change temperatures, add your own "
+                "materials and check the last export."),
+              t("Those settings are shared by every process preset, so switching process or filament never "
+                "loses them.")))
 
 
 TAB_HTML = r"""<!doctype html><html lang="en"><head><meta charset="utf-8">
@@ -236,7 +571,7 @@ footer{position:fixed;left:0;right:0;bottom:0;padding:12px 24px;background:var(-
 }
 /* ==== 3D RoyaL Lab theme: end ==== */
 </style></head><body>
-<header>__ICON__<div><h1>Dynamic Flow Temp</h1><div class="ver">Raises and lowers nozzle temperature with volumetric flow · v__VERSION__</div></div></header>
+<header>__ICON__<div><h1>Dynamic Flow Temp</h1><div class="ver">Raises and lowers nozzle temperature with volumetric flow · v__VERSION__</div></div><span id="rlLangBox" style="margin-left:auto"></span></header>
 
 <div id="fixMe" class="card hidden"><h2>⚠ Check these settings (changed in 1.4.4)</h2><ul id="fixList"></ul><div class="muted">The red boxes stay red until you change them or press Keep, then Save.</div></div>
 <div class="cards">
@@ -307,6 +642,197 @@ footer{position:fixed;left:0;right:0;bottom:0;padding:12px 24px;background:var(-
 <footer><button id="save">Save settings</button><span id="toast"></span><span class="muted" style="margin-left:auto">Shared by every process preset.</span></footer>
 
 <script>
+// ==== 3D RoyaL Lab languages: start (copied from _shared/i18n_block.js by _shared/apply_i18n.py; keep identical) ====
+// The page is written in English. RL_I18N.pt is the plugin's Portuguese (Brazil) table (PT_BR in the Python
+// file): English line -> Portuguese line, "{name}" marks a part that changes. Text is translated as it
+// appears on the page, so the page's own code and the plugin keep working in English. Inside elements with
+// translate="no" (names, files, codes) nothing is translated. An element with data-i18n="key" gets
+// RL_I18N.html[key] whole (paragraphs with links or code inside).
+// The Language box (id rlLangBox) shows Auto / English / Português; the plugin saves the choice.
+const RL_I18N = __RL_I18N__;
+let LANG = /^pt/i.test(navigator.language || "") ? "pt" : "en";
+const RL_FIELD = /\{(\w+)\}/g;
+const RL_SKIP = "script,style,textarea,code,pre,[translate=no],.notranslate,[contenteditable]";
+const RL_ATTRS = ["title", "placeholder", "alt", "aria-label", "label"];
+let rlPatterns = null;
+
+function rlEsc(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
+
+function rlGetPatterns() {
+    if (rlPatterns) return rlPatterns;
+    const found = [];
+    for (const en in RL_I18N.pt) {
+        if (en.indexOf("{") < 0 || !/\{\w+\}/.test(en)) continue;
+        let src = "", pos = 0; const names = [];
+        en.replace(RL_FIELD, (m, name, at) => {
+            src += rlEsc(en.slice(pos, at));
+            src += names.includes(name) ? "\\k<" + name + ">" : "(?<" + name + ">[\\s\\S]+?)";
+            if (!names.includes(name)) names.push(name);
+            pos = at + m.length;
+            return m;
+        });
+        src += rlEsc(en.slice(pos));
+        found.push([en.replace(RL_FIELD, "").length, new RegExp("^" + src + "$"), RL_I18N.pt[en], names]);
+    }
+    found.sort((a, b) => b[0] - a[0]);
+    rlPatterns = found.map(f => f.slice(1));
+    return rlPatterns;
+}
+
+function rlTr(text, depth) {
+    depth = depth || 0;
+    const core = text.trim();
+    if (!core) return text;
+    const lead = text.slice(0, text.length - text.trimStart().length);
+    const trail = text.slice(text.trimEnd().length);
+    if (Object.prototype.hasOwnProperty.call(RL_I18N.pt, core)) return lead + RL_I18N.pt[core] + trail;
+    for (const [rx, pt, names] of rlGetPatterns()) {
+        const m = rx.exec(core);
+        if (m) {
+            let out = pt;
+            for (const name of names) {
+                const part = m.groups[name];
+                out = out.split("{" + name + "}").join(depth < 2 ? rlTr(part, depth + 1) : part);
+            }
+            return lead + out + trail;
+        }
+    }
+    if (depth < 2) {
+        const bits = core.split(/(?<=[.!?])\s+/);
+        if (bits.length > 1) {
+            const done = bits.map(b => rlTr(b, depth + 1));
+            if (done.some((d, i) => d !== bits[i])) return lead + done.join(" ") + trail;
+        }
+    }
+    return text;
+}
+
+// T("English") -> the text in the language in use. L("Found {n}", {n: 3}) fills in the parts too.
+function T(s) { return (LANG === "pt" && typeof s === "string") ? rlTr(s) : s; }
+function L(s, vars) {
+    let t = T(s);
+    if (vars) for (const k in vars) t = t.split("{" + k + "}").join(String(vars[k]));
+    return t;
+}
+
+const rlText = new WeakMap();   // text node -> {en, out}
+const rlAttr = new WeakMap();   // element -> {attr: {en, out}}
+const rlHtml = new WeakMap();   // data-i18n element -> {en, out}
+
+function rlSkipped(el) { return !el || !!el.closest(RL_SKIP); }
+
+function rlDoText(n) {
+    if (rlSkipped(n.parentElement) || n.parentElement.closest("[data-i18n]")) return;
+    const cur = n.nodeValue, rec = rlText.get(n);
+    if (!rec && LANG === "en") return;
+    const en = (rec && cur === rec.out) ? rec.en : cur;
+    const out = LANG === "pt" ? rlTr(en) : en;
+    rlText.set(n, {en, out});
+    if (out === cur) return;
+    // An <option> without a value uses its text as the value: keep the English one for the page's code.
+    const opt = n.parentElement;
+    if (opt.tagName === "OPTION" && !opt.hasAttribute("value")) opt.setAttribute("value", opt.text.trim());
+    n.nodeValue = out;
+}
+
+function rlDoAttrs(el) {
+    // a text box's own hint (placeholder, title) is translated, its contents are not
+    if (el.tagName === "TEXTAREA" ? rlSkipped(el.parentElement) || el.matches("[translate=no],.notranslate")
+                                  : rlSkipped(el)) return;
+    let recs = rlAttr.get(el);
+    for (const a of RL_ATTRS) {
+        if (a === "label" && el.tagName !== "OPTGROUP" && el.tagName !== "OPTION") continue;
+        const cur = el.getAttribute(a);
+        if (cur === null || cur === "") continue;
+        const rec = recs && recs[a];
+        if (!rec && LANG === "en") continue;
+        const en = (rec && cur === rec.out) ? rec.en : cur;
+        const out = LANG === "pt" ? rlTr(en) : en;
+        if (!recs) { recs = {}; rlAttr.set(el, recs); }
+        recs[a] = {en, out};
+        if (out !== cur) el.setAttribute(a, out);
+    }
+}
+
+function rlDoHtml(el) {
+    const key = el.getAttribute("data-i18n"), cur = el.innerHTML, rec = rlHtml.get(el);
+    if (!rec && LANG === "en") return;
+    const en = (rec && cur === rec.out) ? rec.en : cur;
+    const out = (LANG === "pt" && RL_I18N.html[key]) ? RL_I18N.html[key] : en;
+    rlHtml.set(el, {en, out});
+    if (out !== cur) el.innerHTML = out;
+}
+
+function rlWalk(root) {
+    if (!root) return;
+    if (root.nodeType === 3) { rlDoText(root); return; }
+    if (root.nodeType !== 1 && root.nodeType !== 9 && root.nodeType !== 11) return;
+    if (root.nodeType === 1) {
+        if (root.hasAttribute("data-i18n")) rlDoHtml(root);
+        rlDoAttrs(root);
+    }
+    const tw = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+    for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+        if (n.nodeType === 3) rlDoText(n);
+        else {
+            if (n.hasAttribute("data-i18n")) rlDoHtml(n);
+            rlDoAttrs(n);
+        }
+    }
+}
+
+function rlApply(lang) {
+    LANG = lang === "pt" ? "pt" : "en";
+    document.documentElement.lang = LANG === "pt" ? "pt-BR" : "en";
+    rlWalk(document.body);
+}
+
+new MutationObserver(list => {
+    for (const m of list) {
+        if (m.type === "characterData") rlDoText(m.target);
+        else if (m.type === "attributes") rlDoAttrs(m.target);
+        else m.addedNodes.forEach(rlWalk);
+    }
+}).observe(document.documentElement, {subtree: true, childList: true, characterData: true,
+                                       attributes: true, attributeFilter: RL_ATTRS});
+
+// Browser pop-ups from the page's own code.
+(function () {
+    const a = window.alert, c = window.confirm, p = window.prompt;
+    window.alert = m => a.call(window, T(String(m)));
+    window.confirm = m => c.call(window, T(String(m)));
+    window.prompt = (m, d) => p.call(window, T(String(m)), d);
+})();
+
+function rlLangBox() {
+    const box = document.getElementById("rlLangBox");
+    if (!box || box.firstChild) return;
+    box.innerHTML = '<select id="RL_LANG" translate="no" title="Language / Idioma" '
+        + 'style="width:auto;flex:none;padding:3px 6px;font-size:12px;margin:0;">'
+        + '<option value="auto">🌐 Auto</option><option value="en">English</option>'
+        + '<option value="pt">Português</option></select>';
+    document.getElementById("RL_LANG").onchange = e => orca.postMessage(
+        {rl_i18n: "set_language", language: e.target.value, lang_hint: navigator.language || ""});
+}
+
+// Call first thing in the page's orca.onMessage: true means the message was the language block's.
+function rlI18nMessage(msg) {
+    if (!msg || msg.type !== "rl_language") return false;
+    const sel = document.getElementById("RL_LANG");
+    if (sel) sel.value = msg.setting || "auto";
+    if ((msg.lang === "pt" ? "pt" : "en") !== LANG) rlApply(msg.lang);
+    return true;
+}
+
+function rlStart() {
+    rlLangBox();
+    rlApply(LANG);
+    orca.postMessage({rl_i18n: "hello", lang_hint: navigator.language || ""});
+}
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", rlStart);
+else setTimeout(rlStart, 0);
+// ==== 3D RoyaL Lab languages: end ====
+
 const $ = id => document.getElementById(id);
 const BLANK0 = {BASE_TEMP:"filament temp", MAX_TEMP:"no cap"};  // blank = no built-in temperature
 const FIELDS = ["TEMP_MODE","BASE_TEMP","MAX_TEMP","MAX_BOOST","MIN_TEMP","MAX_DROP","BASE_FLOW","MAX_FLOW","MIN_FLOW","WINDOW_SIZE","LOOKAHEAD_HEAT","LOOKAHEAD_COOL","PEAK_HOLD","DEADBAND"];
@@ -342,7 +868,7 @@ function matchRow(names, ft, presetName){
 function addRow(m){
   const tr=document.createElement("tr");
   tr.innerHTML='<td class="name"><input type="text" placeholder="e.g. PLA Silk" data-k="name"></td>'+
-    MKEYS.map(([k,c])=>'<td class="'+c+'"><input type="number" step="any" min="0" placeholder="main" data-k="'+k+'"></td>').join("")+
+    MKEYS.map(([k,c])=>`<td class="${c}"><input type="number" step="any" min="0" placeholder="main" data-k="${k}"></td>`).join("")+
     '<td><button class="x" title="Remove">✕</button></td>';
   tr.querySelectorAll("input").forEach(el=>{ const v=m[el.dataset.k]; if(v!==undefined&&v!==null) el.value=v; el.oninput=()=>{S.dirty=true; markMatches();}; });
   tr.querySelector(".x").onclick=()=>{ tr.remove(); S.dirty=true; markMatches(); checkFix(); };
@@ -369,7 +895,7 @@ function renderFilaments(names){
   names = names || readRows().map(m=>m.name);
   $("filaments").innerHTML="Filaments on the plate: "+S.filaments.map(f=>{
     const i=matchRow(names,f.type,f.name);
-    return '<span class="chip">'+esc(f.name)+' · '+esc(f.type||"?")+' → '+(i>=0?esc(names[i])+' row':'main settings')+'</span>'; }).join("");
+    return `<span class="chip">${esc(f.name)} · ${esc(f.type||"?")} → ${i>=0?`${esc(names[i])} row`:'main settings'}</span>`; }).join("");
 }
 
 // 1.4.4 dropped the built-in 220 °C base / 260 °C maximum and treats a minimum above the
@@ -387,14 +913,14 @@ function checkFix(){
   if(max===OLD_DEFAULT.MAX_TEMP && kept.MAX_TEMP!==max)
     flag($("MAX_TEMP"),"<b>Maximum temperature is 260 °C</b>, the old built-in default. Clear it for no cap (base + boost), type your hotend's limit, or keep 260.","MAX_TEMP",max);
   if(fixed && base!==null && min!==null && min>base)
-    flag($("MIN_TEMP"),"<b>Minimum ("+min+" °C) is above Base ("+base+" °C).</b> It now prints at "+min+" °C as the base. Set Base to "+min+" °C or lower the minimum.");
+    flag($("MIN_TEMP"),`<b>Minimum (${min} °C) is above Base (${base} °C).</b> It now prints at ${min} °C as the base. Set Base to ${min} °C or lower the minimum.`);
   if(fixed) $("materials").querySelectorAll("tbody tr").forEach(tr=>{
     const g=k=>{ const el=tr.querySelector('[data-k="'+k+'"]'); const v=el.value.trim(); return v!==""&&isFinite(Number(v))?Number(v):null; };
     const rb=g("BASE_TEMP")??base, rm=g("MIN_TEMP");
     if(rb!==null && rm!==null && rm>rb){ const el=tr.querySelector('[data-k="MIN_TEMP"]'); el.classList.add("needfix");
-      items.push({text:"<b>"+esc(tr.querySelector('[data-k="name"]').value||"A material")+" row: Min °C ("+rm+") is above its base ("+rb+").</b> It now prints at "+rm+" °C as the base."}); }
+      items.push({text:`<b>${esc(tr.querySelector('[data-k="name"]').value||"A material")} row: Min °C (${rm}) is above its base (${rb}).</b> It now prints at ${rm} °C as the base.`}); }
   });
-  $("fixList").innerHTML=items.map((it,i)=>"<li>"+it.text+(it.key?'<button data-i="'+i+'">Keep '+it.val+' °C</button>':"")+"</li>").join("");
+  $("fixList").innerHTML=items.map((it,i)=>"<li>"+it.text+(it.key?`<button data-i="${i}">Keep ${it.val} °C</button>`:"")+"</li>").join("");
   $("fixList").querySelectorAll("button").forEach(b=>b.onclick=()=>{ const it=items[b.dataset.i];
     S.settings.KEPT={...(S.settings.KEPT||{}),[it.key]:it.val}; S.dirty=true; checkFix(); toast("Kept. Press Save settings."); });
   $("fixMe").classList.toggle("hidden", !items.length);
@@ -406,7 +932,7 @@ function fill(st){
   S.settings=st.settings||{}; S.filaments=st.filaments||[];
   const D=st.defaults||{};
   for(const k of FIELDS){ const el=$(k); const v=S.settings[k]; el.value = (v===undefined||v===null||(BLANK0[k]&&v===0)) ? "" : v;
-    if(el.tagName!=="SELECT" && D[k]!==undefined) el.placeholder = BLANK0[k] || (D[k] + " (default)"); }
+    if(el.tagName!=="SELECT" && D[k]!==undefined) el.placeholder = BLANK0[k] || `${D[k]} (default)`; }
   const tb=$("materials").querySelector("tbody"); tb.innerHTML="";
   (S.settings.MATERIALS||[]).forEach(addRow);
   showMode(); markMatches(); S.dirty=false; checkFix();
@@ -424,10 +950,10 @@ function renderStatus(st){
 function summary(r){
   return '<div class="kv">'+
     '<span>When</span><span>'+esc(r.when)+'</span>'+
-    '<span>Changes added</span><span>'+esc(r.count)+(r.count? ' (from '+esc(r.min)+' to '+esc(r.max)+' °C)':'')+'</span>'+
-    '<span>Filament</span><span>'+esc(r.filament||"?")+' → '+esc(r.row||"main settings")+'</span>'+
+    '<span>Changes added</span><span>'+(r.count? `${esc(r.count)} (from ${esc(r.min)} to ${esc(r.max)} °C)`:esc(r.count))+'</span>'+
+    '<span>Filament</span><span>'+`${esc(r.filament||"?")} → ${esc(r.row||"main settings")}`+'</span>'+
     '<span>Base / max</span><span>'+esc(r.base)+' / '+esc(r.max_temp)+' °C</span>'+
-    '<span>Took</span><span>'+esc(r.seconds)+' s for '+esc(r.mb)+' MB</span></div>';
+    '<span>Took</span><span>'+`${esc(r.seconds)} s for ${esc(r.mb)} MB`+'</span></div>';
 }
 function renderLast(r, viewerOpen){
   const b=$("check"); b.disabled=!!viewerOpen; b.textContent=viewerOpen?"Viewer open…":"Check current slice";
@@ -440,7 +966,7 @@ $("addMat").onclick=()=>{ addRow({}); S.dirty=true; const ins=$("materials").que
 $("addMine").onclick=()=>{
   const names=readRows().map(m=>m.name); let n=0;
   S.filaments.forEach(f=>{ if(f.type && matchRow(names,f.type,f.name)<0 && !names.includes(f.type)){ addRow({name:f.type}); names.push(f.type); n++; } });
-  S.dirty = S.dirty || n>0; markMatches(); toast(n? "Added "+n+" row(s). Fill them in, then Save." : "Every filament on the plate already has a row.");
+  S.dirty = S.dirty || n>0; markMatches(); toast(n? `Added ${n} row(s). Fill them in, then Save.` : "Every filament on the plate already has a row.");
 };
 $("save").onclick=()=>{
   const s={};
@@ -456,6 +982,7 @@ $("refresh").onclick=()=>send({action:"load"});
 $("check").onclick=()=>{ const b=$("check"); b.disabled=true; b.textContent="Checking…"; send({action:"check"}); };
 
 orca.onMessage(msg=>{
+  if(rlI18nMessage(msg)) return;
   if(!msg||!msg.type) return;
   if(msg.type==="state"){
     if(msg.settings && (!S.dirty || msg.saved)) fill(msg); else { S.filaments=msg.filaments||S.filaments; markMatches(); }
@@ -1456,7 +1983,7 @@ def _orca_notify_warning(text):
         lv = (getattr(getattr(ui, "NotificationLevel", None), "WarningNotificationLevel", None)
               or getattr(ui, "WarningNotificationLevel", None))
         if lv is not None:
-            ui.push_notification(lv, text)
+            ui.push_notification(lv, tr(text))
     except Exception:
         pass
 
@@ -1611,7 +2138,7 @@ class FlowTempTab(orca.pages.PagesPluginCapabilityBase):
         return False
 
     def get_ui(self):
-        return tab_html()
+        return i18n_page(tab_html())
 
     def reply(self, msg):
         try:
@@ -1620,6 +2147,10 @@ class FlowTempTab(orca.pages.PagesPluginCapabilityBase):
             pass
 
     def on_message(self, data):
+        global _TAB_LANGUAGE_KNOWN
+        if isinstance(data, dict) and i18n_on_message(self, data):
+            _TAB_LANGUAGE_KNOWN = True
+            return
         action = data.get("action") if isinstance(data, dict) else None
         try:
             if action == "save":

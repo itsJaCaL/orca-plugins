@@ -73,7 +73,7 @@ def load(path, name="plugin_under_test"):
 
 # ---------------------------------------------------------------- deciding what looks like screen text
 _PH = re.compile(r"\{\w*\}")
-_CODEY = re.compile(r"(=>|===|!==|&&|\|\||;\s*\w+\s*[:=]|var\(--|\bfunction\b|document\.|window\.|\$\{|"
+_CODEY = re.compile(r"(=>|===|!==|&&|\|\||;\s*\w+\s*[:=]|var\(--|\bfunction\b|\b(?:document|window)\.[A-Za-z_]|\$\{|"
                     r"^\s*[.#\[]\w|^[\w-]+:\s*[\w#(-]+;?$|^\w+\(.*\)$|\\[nt]|^https?://|^[\w./\\-]+\.\w{2,4}$)")
 
 

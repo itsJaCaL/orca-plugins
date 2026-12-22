@@ -31,7 +31,7 @@ PLUGINS = [
          summary="Finds Creality Print's profile folders, resolves inherited base profiles, maps\n"
                  "Creality settings to OrcaSlicer equivalents, lets you review and edit them in\n"
                  "memory, and only writes presets when you click Save & Import."),
-    dict(folder="Dynamic Flow Temp", name="Dynamic Flow Temp", version="1.4.4", kind="Slicing pipeline",
+    dict(folder="Dynamic Flow Temp", name="Dynamic Flow Temp", version="1.5.0", kind="Slicing pipeline",
          description="Raise and lower nozzle temperature automatically with volumetric flow: fast prints without under-extrusion.",
          summary="Reads the sliced G-code, works out the volumetric flow of every move and adds\n"
                  "M104 temperature changes ahead of time (with lookahead, peak hold and a\n"
