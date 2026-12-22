@@ -6,9 +6,9 @@
 # name = "Profile Bridge for Creality Print"
 # description = "Convert your Creality Print machine, filament and process profiles into native OrcaSlicer presets. Unofficial, not affiliated with Creality."
 # author = "JaCaL"
-# version = "1.1.1"
+# version = "1.2.0"
 # ///
-"""Profile Bridge for Creality Print for OrcaSlicer (v1.1.1).
+"""Profile Bridge for Creality Print for OrcaSlicer (v1.2.0).
 
 Finds Creality Print's profile folders, resolves inherited base profiles, maps
 Creality settings to OrcaSlicer equivalents, lets you review and edit them in
@@ -29,6 +29,802 @@ try:
     import orca
 except ImportError:
     orca = None
+
+VERSION = "1.2.0"
+
+
+# ==== 3D RoyaL Lab languages: start (copied from _shared/i18n_block.py by _shared/apply_i18n.py; keep identical) ====
+# English is written in the code. PT_BR (each plugin's own table, just below this block) holds Portuguese
+# (Brazil): English line -> Portuguese line, where "{name}" stands for a part that changes (a number, a file
+# name, an error). The page gets the same table and translates itself as text appears (see the page's
+# language block), so the plugin's own code keeps sending English. Orca pop-ups go through tr().
+# The work the plugin does and its log stay in English.
+import json as _rl_json
+import os as _rl_os
+import re as _rl_re
+
+LANGUAGES = ("auto", "en", "pt")
+UI_LANG = "en"           # the language in use now: "en" or "pt"
+_RL_LANG_SETTING = None  # the saved Language setting, once read: "auto", "en" or "pt"
+_RL_FIELD = _rl_re.compile(r"\{(\w+)\}")
+_RL_SENTENCE = _rl_re.compile(r"(?<=[.!?])\s+")
+_RL_PATTERNS = None
+
+
+def _rl_patterns():
+    """Table lines that have changing parts, as anchored regexes, longest fixed text first."""
+    global _RL_PATTERNS
+    if _RL_PATTERNS is None:
+        found = []
+        for en, pt in PT_BR.items():
+            if not _RL_FIELD.search(en):
+                continue
+            parts, names, pos = [], [], 0
+            for m in _RL_FIELD.finditer(en):
+                parts.append(_rl_re.escape(en[pos:m.start()]))
+                name = m.group(1)
+                parts.append(f"(?P={name})" if name in names else f"(?P<{name}>.+?)")
+                if name not in names:
+                    names.append(name)
+                pos = m.end()
+            parts.append(_rl_re.escape(en[pos:]))
+            found.append((len(_RL_FIELD.sub("", en)), _rl_re.compile("".join(parts), _rl_re.S), pt, names))
+        found.sort(key=lambda r: -r[0])
+        _RL_PATTERNS = [r[1:] for r in found]
+    return _RL_PATTERNS
+
+
+def _rl_tr(text, depth=0):
+    core = text.strip()
+    if not core:
+        return text
+    lead, trail = text[:len(text) - len(text.lstrip())], text[len(text.rstrip()):]
+    hit = PT_BR.get(core)
+    if hit is not None:
+        return lead + hit + trail
+    for rx, pt, names in _rl_patterns():
+        m = rx.fullmatch(core)
+        if m:
+            out = pt
+            for name in names:
+                part = m.group(name)
+                out = out.replace("{" + name + "}", _rl_tr(part, depth + 1) if depth < 2 else part)
+            return lead + out + trail
+    if depth < 2:
+        bits = _RL_SENTENCE.split(core)
+        if len(bits) > 1:
+            done = [_rl_tr(b, depth + 1) for b in bits]
+            if done != bits:
+                return lead + " ".join(done) + trail
+    return text
+
+
+def tr(text, lang=None):
+    """Text in the chosen language. English, and anything not in the table, comes back unchanged."""
+    lang = lang or UI_LANG
+    if lang != "pt" or not isinstance(text, str):
+        return text
+    try:
+        return _rl_tr(text)
+    except Exception:
+        return text
+
+
+def _rl_lang_of(name) -> str:
+    """'pt_BR', 'pt-PT', 'Portuguese_Brazil' -> 'pt'; any other language -> 'en'; nothing usable -> ''."""
+    name = str(name or "").strip().lower()
+    if not name or name in ("c", "posix") or name.startswith("c."):
+        return ""
+    return "pt" if name.startswith(("pt", "portuguese", "portugu")) else "en"
+
+
+_RL_DETECTED: dict = {}
+
+
+def detect_language(hint: str = "") -> str:
+    """OrcaSlicer's own language if the host tells us, else the page's (the system's) language, else the
+    system locale. Only Portuguese has a translation, so everything else is English."""
+    if hint in _RL_DETECTED:
+        return _RL_DETECTED[hint]
+    found = ""
+    try:
+        info = orca.host.app_info()
+        for key in ("language", "lang", "locale", "ui_language"):
+            val = info.get(key) if isinstance(info, dict) else getattr(info, key, None)
+            if isinstance(val, str) and val:
+                found = _rl_lang_of(val)
+                break
+    except Exception:
+        pass
+    if not found:
+        found = _rl_lang_of(hint)
+    if not found:
+        try:
+            import locale
+            found = _rl_lang_of(locale.getlocale()[0] or "")
+        except Exception:
+            pass
+    for var in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        if not found:
+            found = _rl_lang_of(_rl_os.environ.get(var, ""))
+    _RL_DETECTED[hint] = found or "en"
+    return _RL_DETECTED[hint]
+
+
+def resolve_language(setting, hint: str = "") -> str:
+    """The Language setting (Auto / English / Português) -> "en" or "pt"."""
+    setting = str(setting or "auto")
+    return setting if setting in ("en", "pt") else detect_language(hint)
+
+
+def _set_ui_lang(lang: str) -> None:
+    global UI_LANG
+    UI_LANG = "pt" if lang == "pt" else "en"
+
+
+def _rl_read_setting(page) -> str:
+    """The Language setting saved in the page's own settings (key LANGUAGE), "auto" if none."""
+    global _RL_LANG_SETTING
+    try:
+        cfg = _rl_json.loads(page.get_config() or "{}")
+        val = cfg.get("LANGUAGE", "auto") if isinstance(cfg, dict) else "auto"
+        _RL_LANG_SETTING = val if val in LANGUAGES else "auto"
+    except Exception:
+        if _RL_LANG_SETTING is None:
+            _RL_LANG_SETTING = "auto"
+    return _RL_LANG_SETTING
+
+
+def _rl_save_setting(page, setting: str) -> None:
+    """Saves LANGUAGE next to the plugin's other settings, keeping everything else as it is."""
+    global _RL_LANG_SETTING
+    _RL_LANG_SETTING = setting
+    try:
+        cfg = _rl_json.loads(page.get_config() or "{}")
+        if not isinstance(cfg, dict):
+            cfg = {}
+    except Exception:
+        cfg = {}
+    cfg["LANGUAGE"] = setting
+    try:
+        page.save_config(_rl_json.dumps(cfg))
+    except Exception:
+        pass
+
+
+def i18n_on_message(page, data) -> bool:
+    """Call at the top of the page's on_message. Handles the language box and the page's hello, and keeps
+    UI_LANG up to date. Returns True when the message was the language block's own (nothing else to do)."""
+    if not isinstance(data, dict):
+        return False
+    hint = data.get("lang_hint")
+    if isinstance(hint, str) and hint:
+        page._rl_lang_hint = hint
+    hint = getattr(page, "_rl_lang_hint", "")
+    what = data.get("rl_i18n")
+    if what == "set_language":
+        setting = str(data.get("language") or "auto")
+        setting = setting if setting in LANGUAGES else "auto"
+        _rl_save_setting(page, setting)
+    else:
+        setting = _rl_read_setting(page)
+    _set_ui_lang(resolve_language(setting, hint))
+    if what:
+        try:
+            page.post_message({"type": "rl_language", "lang": UI_LANG, "setting": setting})
+        except Exception:
+            pass
+        return True
+    return False
+
+
+def i18n_page(html: str) -> str:
+    """The page with the translation table filled in."""
+    table = _rl_json.dumps({"pt": PT_BR, "html": PT_HTML}, ensure_ascii=False).replace("</", "<\\/")
+    return html.replace("__RL_I18N__", table)
+# ==== 3D RoyaL Lab languages: end ====
+
+# Portuguese (Brazil). English as written in the code or page -> Portuguese. Keep technical names
+# (G-code, CFS, file and printer names) as they are. tests/test_language.py checks nothing is missing.
+PT_BR = {
+    # Top bar, tabs and buttons
+    "Unofficial": "Não oficial",
+    "Auto-detected Creality Print user folder...": "Pasta de usuário do Creality Print (encontrada sozinha)...",
+    "Select Creality Print Folder": "Escolher pasta do Creality Print",
+    "Scan": "Ler perfis",
+    "🖥️ Machine": "🖥️ Máquina",
+    "🧵 Filament": "🧵 Filamento",
+    "⚙️ Process": "⚙️ Processo",
+    "📋 Migration Report": "📋 Relatório de migração",
+    "All Settings": "Todas as configurações",
+    "Creality Source (Green)": "Original do Creality (verde)",
+    "Orca Mapped / Inherited (Aqua)": "Convertido para o Orca / herdado (azul-claro)",
+    "Machine Profiles": "Perfis de máquina",
+    "Filament Profiles": "Perfis de filamento",
+    "Process Profiles": "Perfis de processo",
+    "Filter settings (e.g. pause, layer_change, jerk, tree)...": "Filtrar configurações (ex.: pause, layer_change, jerk, tree)...",
+    "Scanning Creality Print profiles...": "Lendo os perfis do Creality Print...",
+    "Buffer Mode: Edits stay in memory until you click Save & Import.": "Modo rascunho: as alterações ficam na memória até você clicar em Salvar e importar.",
+    "Save & Import All in Category": "Salvar e importar todos desta categoria",
+    "Save & Import Selected": "Salvar e importar o selecionado",
+    "Machine": "Máquina",
+    "Filament": "Filamento",
+    "Process": "Processo",
+    "machine": "máquina",
+    "filament": "filamento",
+    "process": "processo",
+    # Profile list and editor
+    "No profiles found in this category.": "Nenhum perfil encontrado nesta categoria.",
+    "Untitled": "Sem nome",
+    "Standalone": "Independente",
+    "Additional Profile Keys ({n})": "Outras chaves do perfil ({n})",
+    "No compatibility warnings or conversions logged yet.": "Nenhum aviso de compatibilidade ou conversão registrado ainda.",
+    "Compatibility & Migration Report": "Relatório de compatibilidade e migração",
+    "Category": "Categoria",
+    "Field / Mapping": "Campo / conversão",
+    "Status": "Situação",
+    "Notes": "Observações",
+    "Select a Creality Print folder containing profiles, or pick a category tab above.": "Escolha uma pasta do Creality Print com perfis, ou uma aba de categoria acima.",
+    "No fields matched your current filter. Click \"All Settings\" or clear the search box above.": "Nenhum campo corresponde ao filtro. Clique em \"Todas as configurações\" ou limpe a caixa de busca acima.",
+    "No profile selected to import.": "Nenhum perfil selecionado para importar.",
+    "Writing {name} to OrcaSlicer...": "Gravando {name} no OrcaSlicer...",
+    "No profiles in this category to import.": "Não há perfis nesta categoria para importar.",
+    "Writing all {n} {cat} profiles to OrcaSlicer...": "Gravando todos os {n} perfis de {cat} no OrcaSlicer...",
+    "Loaded {n} profiles into memory buffer. Target: {dir}": "{n} perfis carregados na memória. Destino: {dir}",
+    "Saved!": "Salvo!",
+    "Enabled (1)": "Ativado (1)",
+    "Disabled (0)": "Desativado (0)",
+    # Messages and migration report (from the plugin)
+    "Converted -> Orca": "Convertido -> Orca",
+    "Stripped (Creality Hardware)": "Removido (hardware Creality)",
+    "Normalized percentage {old}% -> {new}": "Porcentagem convertida {old}% -> {new}",
+    "Estimated {v} mm³/s from baseline speed.": "Estimado em {v} mm³/s a partir da velocidade base.",
+    "Saved as a standalone filament with all of '{p}' filled in, because OrcaSlicer doesn't have Creality Print's presets and skips filaments whose parent is missing.": "Salvo como filamento independente com tudo de '{p}' preenchido, porque o OrcaSlicer não tem os perfis do Creality Print e ignora filamentos cujo perfil pai não existe.",
+    "(Parent profile not found in Creality Print's system folder: only your own changes are included.)": "(Perfil pai não encontrado na pasta de sistema do Creality Print: só as suas alterações foram incluídas.)",
+    "Converted Creality flush length ({l} mm) -> OrcaSlicer flush multiplier ({m}).": "Comprimento de purga do Creality ({l} mm) convertido -> multiplicador de purga do OrcaSlicer ({m}).",
+    "Active Creality hardware flag ({k}) omitted.": "Opção de hardware Creality ativa ({k}) deixada de fora.",
+    "Parsed polygon coordinates -> {x} × {y} mm": "Coordenadas do polígono lidas -> {x} × {y} mm",
+    "Translated Creality bed_temperature ({t}°C) -> OrcaSlicer hot_plate_temp.": "bed_temperature do Creality ({t}°C) convertido -> hot_plate_temp do OrcaSlicer.",
+    "Translated wall_line_count ({n}) -> OrcaSlicer wall_loops.": "wall_line_count ({n}) convertido -> wall_loops do OrcaSlicer.",
+    "Mapped Creality CDS auxiliary fan ({p}%) -> OrcaSlicer additional_cooling_fan_speed.": "Ventoinha auxiliar CDS do Creality ({p}%) convertida -> additional_cooling_fan_speed do OrcaSlicer.",
+    "Preserved flow-temp curve {c} in preset + Filament Notes.": "Curva fluxo-temperatura {c} mantida no perfil + Observações do filamento.",
+    "Mapped Creality '{a}' -> OrcaSlicer '{b}'.": "'{a}' do Creality convertido -> '{b}' do OrcaSlicer.",
+    "Mapped Creality tree wall count ({n}) -> OrcaSlicer tree_support_wall_count.": "Número de paredes da árvore do Creality ({n}) convertido -> tree_support_wall_count do OrcaSlicer.",
+    "Converted Creality height speed/accel table to OrcaSlicer volumetric slope smoothing.": "Tabela de velocidade/aceleração por altura do Creality convertida para a suavização de inclinação volumétrica do OrcaSlicer.",
+    "No Creality Print folder auto-detected. Click 'Select Creality Print Folder' to browse manually.": "Nenhuma pasta do Creality Print encontrada. Clique em 'Escolher pasta do Creality Print' para procurar manualmente.",
+    "Converted Creality Prime Tower Rib Wall -> OrcaSlicer Stabilization Cone Angle (30°).": "Parede com nervuras da torre de purga do Creality convertida -> ângulo do cone de estabilização do OrcaSlicer (30°).",
+    "Scan failed: {e}": "Falha ao ler os perfis: {e}",
+    "Invalid profile payload.": "Dados do perfil inválidos.",
+    "Saved & Imported '{name}' -> {path} (Restart OrcaSlicer or refresh presets to see it).": "Salvo e importado '{name}' -> {path} (reinicie o OrcaSlicer ou atualize os perfis para vê-lo).",
+    "Export failed: {e}": "Falha ao exportar: {e}",
+    "Invalid batch payload.": "Dados do lote inválidos.",
+    "Saved & Imported {n} {cat} profile(s) -> {path} (Restart OrcaSlicer to see them).": "Salvo(s) e importado(s) {n} perfil(is) de {cat} -> {path} (reinicie o OrcaSlicer para vê-los).",
+    "Batch export failed: {e}": "Falha ao exportar o lote: {e}",
+    # Setting groups
+    "Basic Information": "Informações básicas",
+    "Machine G-code": "G-code da máquina",
+    "Motion Ability": "Capacidade de movimento",
+    "Extruder & Retraction": "Extrusora e retração",
+    "Multimaterial": "Multimaterial",
+    "Filament & Temps": "Filamento e temperaturas",
+    "Cooling & Exhaust": "Resfriamento e exaustão",
+    "Setting Overrides": "Substituições de configuração",
+    "Multimaterial & Ramming": "Multimaterial e ramming",
+    "Filament G-code & Notes": "G-code e observações do filamento",
+    "Quality": "Qualidade",
+    "Strength": "Resistência",
+    "Speed": "Velocidade",
+    "Support": "Suporte",
+    "Others": "Outros",
+    # Machine settings
+    "OrcaSlicer Preset Name": "Nome do perfil no OrcaSlicer",
+    "Base Inherits Profile": "Perfil base herdado",
+    "Printer Model": "Modelo da impressora",
+    "Printer Variant / Nozzle": "Variante da impressora / bico",
+    "Kinematics Structure (corexy / i3)": "Estrutura cinemática (corexy / i3)",
+    "Technology (FFF)": "Tecnologia (FFF)",
+    "G-code Flavor (klipper / marlin)": "Tipo de G-code (klipper / marlin)",
+    "Bed Width X (mm)": "Largura da mesa X (mm)",
+    "Bed Depth Y (mm)": "Profundidade da mesa Y (mm)",
+    "Max Z Height (mm)": "Altura máxima Z (mm)",
+    "Printable Area Polygon Coordinates": "Coordenadas do polígono da área de impressão",
+    "Bed Exclude Area": "Área excluída da mesa",
+    "Current Bed Type": "Tipo de mesa atual",
+    "Bed Temperature Mode": "Modo de temperatura da mesa",
+    "Custom Bed Texture Path": "Caminho da textura personalizada da mesa",
+    "Custom Bed 3D Model Path": "Caminho do modelo 3D personalizado da mesa",
+    "Best Object Position": "Melhor posição do objeto",
+    "Preferred Orientation": "Orientação preferida",
+    "Default Process Profile": "Perfil de processo padrão",
+    "Default Filament Profile": "Perfil de filamento padrão",
+    "Print Host URL / IP (Mainsail / Fluidd)": "URL / IP do host de impressão (Mainsail / Fluidd)",
+    "Host Type (octoprint / klipper)": "Tipo de host (octoprint / klipper)",
+    "Print Host Auth Type": "Tipo de autenticação do host de impressão",
+    "Ignore SSL Revoke": "Ignorar revogação de SSL",
+    "Use Print Host": "Usar host de impressão",
+    "G-code Thumbnails (e.g. 90x90/PNG, 300x300/PNG)": "Miniaturas do G-code (ex.: 90x90/PNG, 300x300/PNG)",
+    "Thumbnails Format": "Formato das miniaturas",
+    "Use Firmware Retraction (G10/G11)": "Usar retração do firmware (G10/G11)",
+    "Relative Extruder Distances (M83)": "Distâncias relativas da extrusora (M83)",
+    "Disable M73 Progress": "Desativar progresso M73",
+    "Emit Machine Limits to G-code": "Escrever os limites da máquina no G-code",
+    "Silent Mode": "Modo silencioso",
+    "Scan First Layer": "Escanear a primeira camada",
+    "Machine Hourly Cost": "Custo por hora da máquina",
+    "Global Z Offset (mm)": "Deslocamento Z global (mm)",
+    "Auxiliary Part Cooling Fan": "Ventoinha auxiliar de resfriamento da peça",
+    "Fan Kickstart Duration (s)": "Duração do impulso inicial da ventoinha (s)",
+    "Fan Speedup Time (s)": "Tempo de aceleração da ventoinha (s)",
+    "Fan Speedup on Overhangs": "Acelerar a ventoinha nas saliências",
+    "Support Chamber Temp Control": "Suporta controle de temperatura da câmara",
+    "Support Air Filtration": "Suporta filtragem de ar",
+    "Support Multiple Bed Types": "Suporta vários tipos de mesa",
+    "Adaptive Bed Mesh Margin (mm)": "Margem da malha adaptativa da mesa (mm)",
+    "Bed Mesh Min (X,Y)": "Malha da mesa mínimo (X,Y)",
+    "Bed Mesh Max (X,Y)": "Malha da mesa máximo (X,Y)",
+    "Bed Mesh Probe Distance (X,Y)": "Distância entre pontos da malha da mesa (X,Y)",
+    "Machine start G-code": "G-code inicial da máquina",
+    "Machine end G-code": "G-code final da máquina",
+    "Before layer change G-code": "G-code antes da troca de camada",
+    "Layer change G-code (After layer change)": "G-code da troca de camada (depois da troca de camada)",
+    "Time-lapse G-code": "G-code do timelapse",
+    "Change filament G-code": "G-code de troca de filamento",
+    "Change extrusion role G-code": "G-code de troca de tipo de extrusão",
+    "Pause G-code": "G-code de pausa",
+    "Printing by object G-code": "G-code de impressão por objeto",
+    "Template custom G-code": "G-code personalizado do modelo",
+    "Max Speed X (mm/s) [Normal, Silent]": "Velocidade máxima X (mm/s) [normal, silencioso]",
+    "Max Speed Y (mm/s) [Normal, Silent]": "Velocidade máxima Y (mm/s) [normal, silencioso]",
+    "Max Speed Z (mm/s) [Normal, Silent]": "Velocidade máxima Z (mm/s) [normal, silencioso]",
+    "Max Speed E (mm/s) [Normal, Silent]": "Velocidade máxima E (mm/s) [normal, silencioso]",
+    "Max Acceleration X (mm/s²)": "Aceleração máxima X (mm/s²)",
+    "Max Acceleration Y (mm/s²)": "Aceleração máxima Y (mm/s²)",
+    "Max Acceleration Z (mm/s²)": "Aceleração máxima Z (mm/s²)",
+    "Max Acceleration E (mm/s²)": "Aceleração máxima E (mm/s²)",
+    "Max Acceleration Extruding (mm/s²)": "Aceleração máxima extrudando (mm/s²)",
+    "Max Acceleration Retracting (mm/s²)": "Aceleração máxima retraindo (mm/s²)",
+    "Max Acceleration Travel (mm/s²)": "Aceleração máxima de deslocamento (mm/s²)",
+    "Max Jerk X (mm/s)": "Jerk máximo X (mm/s)",
+    "Max Jerk Y (mm/s)": "Jerk máximo Y (mm/s)",
+    "Max Jerk Z (mm/s)": "Jerk máximo Z (mm/s)",
+    "Max Jerk E (mm/s)": "Jerk máximo E (mm/s)",
+    "Min Extruding Rate (mm/s)": "Velocidade mínima extrudando (mm/s)",
+    "Min Travel Rate (mm/s)": "Velocidade mínima de deslocamento (mm/s)",
+    "XY Step Distance": "Distância do passo XY",
+    "E Step Distance": "Distância do passo E",
+    "Nozzle Diameter (mm)": "Diâmetro do bico (mm)",
+    "Nozzle Material / Type": "Material / tipo do bico",
+    "Nozzle Height (mm)": "Altura do bico (mm)",
+    "Nozzle HRC Hardness": "Dureza HRC do bico",
+    "Nozzle Internal Volume (mm³)": "Volume interno do bico (mm³)",
+    "Min Layer Height (mm)": "Altura mínima da camada (mm)",
+    "Max Layer Height (mm)": "Altura máxima da camada (mm)",
+    "Extruder Drive Type": "Tipo de tração da extrusora",
+    "Extruder Swatch Color": "Cor de amostra da extrusora",
+    "Extruder Offset (XxY)": "Deslocamento da extrusora (XxY)",
+    "Extruder ID": "ID da extrusora",
+    "Extruder Clearance Radius (mm)": "Raio livre da extrusora (mm)",
+    "Clearance Height to Rod (mm)": "Altura livre até a barra (mm)",
+    "Clearance Height to Lid (mm)": "Altura livre até a tampa (mm)",
+    "Retraction Length (mm)": "Comprimento da retração (mm)",
+    "Retraction Speed (mm/s)": "Velocidade da retração (mm/s)",
+    "Deretraction Speed (mm/s)": "Velocidade de desretração (mm/s)",
+    "Minimum Travel After Retraction (mm)": "Deslocamento mínimo após a retração (mm)",
+    "Retract Amount Before Wipe (%)": "Quantidade retraída antes da limpeza (%)",
+    "Wipe While Retracting": "Limpar enquanto retrai",
+    "Wipe Distance (mm)": "Distância de limpeza (mm)",
+    "Retract When Changing Layer": "Retrair ao trocar de camada",
+    "Extra Length on Restart (mm)": "Comprimento extra ao reiniciar (mm)",
+    "Z Hop When Retracting (mm)": "Salto em Z ao retrair (mm)",
+    "Z Hop Type (Normal / Slope / Spiral)": "Tipo de salto em Z (Normal / Slope / Spiral)",
+    "Z Hop Travel Slope Angle (°)": "Ângulo da rampa do salto em Z (°)",
+    "Only Lift Z Above (mm)": "Só levantar Z acima de (mm)",
+    "Only Lift Z Below (mm)": "Só levantar Z abaixo de (mm)",
+    "Enforce Z Hop on Surfaces": "Forçar salto em Z nas superfícies",
+    "Single Extruder Multi-Material (MMU)": "Multimaterial com uma extrusora (MMU)",
+    "Manual Filament Change": "Troca manual de filamento",
+    "Allow Filament Change": "Permitir troca de filamento",
+    "Multicolor Method": "Método multicolorido",
+    "Purge in Prime Tower": "Purgar na torre de purga",
+    "Prime Tower Position": "Posição da torre de purga",
+    "Default Flush Multiplier": "Multiplicador de purga padrão",
+    "Cooling Tube Length (mm)": "Comprimento do tubo de resfriamento (mm)",
+    "Cooling Tube Position (mm)": "Posição do tubo de resfriamento (mm)",
+    "Filament Parking Position (mm)": "Posição de estacionamento do filamento (mm)",
+    "Extra Loading Distance (mm)": "Distância extra de carregamento (mm)",
+    "High Current on Filament Swap": "Corrente alta na troca de filamento",
+    "Enable Filament Ramming": "Ativar ramming do filamento",
+    "Filament Load Time (s)": "Tempo para carregar o filamento (s)",
+    "Filament Unload Time (s)": "Tempo para descarregar o filamento (s)",
+    "Tool Change Time (s)": "Tempo de troca de ferramenta (s)",
+    "Retraction Length on Toolchange (mm)": "Comprimento da retração na troca de ferramenta (mm)",
+    "Extra Restart on Toolchange (mm)": "Reinício extra na troca de ferramenta (mm)",
+    "Long Retraction When Cut": "Retração longa ao cortar",
+    "Retraction Distance When Cut (mm)": "Distância da retração ao cortar (mm)",
+    "Long Retractions When Cut": "Retrações longas ao cortar",
+    # Filament settings
+    "Material Type (PLA / PETG / ABS / ASA / TPU)": "Tipo de material (PLA / PETG / ABS / ASA / TPU)",
+    "Filament Vendor": "Fabricante do filamento",
+    "Filament ID": "ID do filamento",
+    "Default Color (#RRGGBB)": "Cor padrão (#RRGGBB)",
+    "Price per kg": "Preço por kg",
+    "Diameter (mm)": "Diâmetro (mm)",
+    "Density (g/cm³)": "Densidade (g/cm³)",
+    "XY Shrinkage Compensation (%)": "Compensação de encolhimento XY (%)",
+    "Z Shrinkage Compensation (%)": "Compensação de encolhimento Z (%)",
+    "Flow Ratio": "Taxa de fluxo",
+    "Max Volumetric Speed (mm³/s)": "Velocidade volumétrica máxima (mm³/s)",
+    "Enable Pressure Advance": "Ativar pressure advance",
+    "Pressure Advance Value": "Valor do pressure advance",
+    "Dynamic Flow-Temp Graph [[flow, temp], ...]": "Gráfico dinâmico fluxo-temperatura [[fluxo, temp], ...]",
+    "Nozzle Temp First Layer (°C)": "Temperatura do bico na primeira camada (°C)",
+    "Nozzle Temp Other Layers (°C)": "Temperatura do bico nas outras camadas (°C)",
+    "Nozzle Temp Range Min (°C)": "Faixa de temperatura do bico, mínimo (°C)",
+    "Nozzle Temp Range Max (°C)": "Faixa de temperatura do bico, máximo (°C)",
+    "Smooth / High Temp Plate First Layer (°C)": "Placa lisa / alta temperatura, primeira camada (°C)",
+    "Smooth / High Temp Plate Other Layers (°C)": "Placa lisa / alta temperatura, outras camadas (°C)",
+    "Textured PEI Plate First Layer (°C)": "Placa PEI texturizada, primeira camada (°C)",
+    "Textured PEI Plate Other Layers (°C)": "Placa PEI texturizada, outras camadas (°C)",
+    "Cool / Custom Plate First Layer (°C)": "Placa fria / personalizada, primeira camada (°C)",
+    "Cool / Custom Plate Other Layers (°C)": "Placa fria / personalizada, outras camadas (°C)",
+    "Engineering Plate First Layer (°C)": "Placa de engenharia, primeira camada (°C)",
+    "Engineering Plate Other Layers (°C)": "Placa de engenharia, outras camadas (°C)",
+    "Epoxy Resin Plate First Layer (°C)": "Placa de resina epóxi, primeira camada (°C)",
+    "Epoxy Resin Plate Other Layers (°C)": "Placa de resina epóxi, outras camadas (°C)",
+    "Chamber Temperature (°C)": "Temperatura da câmara (°C)",
+    "Softening / Vitrification Temp (°C)": "Temperatura de amolecimento / vitrificação (°C)",
+    "Idle Temperature (°C)": "Temperatura em espera (°C)",
+    "Soluble Material": "Material solúvel",
+    "Support Material": "Material de suporte",
+    "Required Nozzle HRC": "HRC do bico necessário",
+    "Compatible Printers": "Impressoras compatíveis",
+    "Compatible Printers Condition": "Condição de impressoras compatíveis",
+    "Min Fan Speed (%)": "Velocidade mínima da ventoinha (%)",
+    "Max Fan Speed (%)": "Velocidade máxima da ventoinha (%)",
+    "No Cooling for First X Layers": "Sem resfriamento nas primeiras X camadas",
+    "Full Fan Speed at Layer": "Ventoinha no máximo a partir da camada",
+    "Min Fan Speed Layer Time Threshold (s)": "Limite de tempo da camada para a velocidade mínima da ventoinha (s)",
+    "Slow Printing Down for Layer Cooling": "Imprimir mais devagar para resfriar a camada",
+    "Cooling Slowdown Logic (uniform / consistent)": "Lógica de redução para resfriamento (uniform / consistent)",
+    "Max Fan Speed / Slowdown Layer Time (s)": "Tempo da camada para ventoinha máxima / redução (s)",
+    "Min Print Speed (mm/s)": "Velocidade mínima de impressão (mm/s)",
+    "Keep Fan Always On / Reduce Stop-Start": "Manter a ventoinha sempre ligada / reduzir liga-desliga",
+    "Force Cooling for Overhangs & Bridges": "Forçar resfriamento em saliências e pontes",
+    "Overhang / Bridge Fan Speed (%)": "Velocidade da ventoinha em saliências / pontes (%)",
+    "Overhang Fan Threshold (%)": "Limite de saliência para a ventoinha (%)",
+    "Support Interface Fan Speed (%)": "Velocidade da ventoinha na interface do suporte (%)",
+    "Auxiliary / CDS Part Cooling Fan Speed (%)": "Velocidade da ventoinha auxiliar / CDS de resfriamento da peça (%)",
+    "Cooling Perimeter Transition Distance (mm)": "Distância de transição do resfriamento no perímetro (mm)",
+    "Activate Air Filtration / Exhaust": "Ativar filtragem de ar / exaustão",
+    "Exhaust Fan Speed During Print (%)": "Velocidade do exaustor durante a impressão (%)",
+    "Exhaust Fan Speed Complete Print (%)": "Velocidade do exaustor ao terminar a impressão (%)",
+    "Activate Active Chamber Heating": "Ativar aquecimento ativo da câmara",
+    "Activate Chamber at Layer": "Ativar a câmara na camada",
+    "Retraction Length Override (mm / nil)": "Substituir comprimento da retração (mm / nil)",
+    "Retraction Speed Override (mm/s / nil)": "Substituir velocidade da retração (mm/s / nil)",
+    "Deretraction Speed Override (mm/s / nil)": "Substituir velocidade de desretração (mm/s / nil)",
+    "Min Travel After Retraction Override": "Substituir deslocamento mínimo após a retração",
+    "Retract Amount Before Wipe Override": "Substituir quantidade retraída antes da limpeza",
+    "Wipe While Retracting Override": "Substituir limpar enquanto retrai",
+    "Wipe Distance Override (mm / nil)": "Substituir distância de limpeza (mm / nil)",
+    "Retract on Layer Change Override": "Substituir retrair na troca de camada",
+    "Extra Restart Length Override": "Substituir comprimento extra ao reiniciar",
+    "Z Hop Override (mm / nil)": "Substituir salto em Z (mm / nil)",
+    "Z Hop Type Override": "Substituir tipo de salto em Z",
+    "Lift Z Above Override": "Substituir levantar Z acima de",
+    "Lift Z Below Override": "Substituir levantar Z abaixo de",
+    "Enforce Z Hop Override": "Substituir forçar salto em Z",
+    "Minimal Purge on Wipe Tower (mm³)": "Purga mínima na torre de limpeza (mm³)",
+    "Enable Multitool Ramming": "Ativar ramming com várias ferramentas",
+    "Multitool Ramming Volume (mm³)": "Volume do ramming com várias ferramentas (mm³)",
+    "Multitool Ramming Flow (mm³/s)": "Fluxo do ramming com várias ferramentas (mm³/s)",
+    "Ramming Parameters String": "Texto dos parâmetros de ramming",
+    "Loading Speed at Start (mm/s)": "Velocidade de carregamento no início (mm/s)",
+    "Loading Speed (mm/s)": "Velocidade de carregamento (mm/s)",
+    "Unloading Speed at Start (mm/s)": "Velocidade de descarregamento no início (mm/s)",
+    "Unloading Speed (mm/s)": "Velocidade de descarregamento (mm/s)",
+    "Delay After Unloading (s)": "Espera após descarregar (s)",
+    "Number of Cooling Moves": "Número de movimentos de resfriamento",
+    "Speed of First Cooling Move (mm/s)": "Velocidade do primeiro movimento de resfriamento (mm/s)",
+    "Speed of Last Cooling Move (mm/s)": "Velocidade do último movimento de resfriamento (mm/s)",
+    "Stamping Distance (mm)": "Distância de prensagem (mm)",
+    "Stamping Loading Speed (mm/s)": "Velocidade de carregamento na prensagem (mm/s)",
+    "Long Retractions When Cut Override": "Substituir retrações longas ao cortar",
+    "Retraction Distance When Cut Override": "Substituir distância da retração ao cortar",
+    "Retraction Length Toolchange Override": "Substituir comprimento da retração na troca de ferramenta",
+    "Extra Restart Toolchange Override": "Substituir reinício extra na troca de ferramenta",
+    "Filament start G-code": "G-code inicial do filamento",
+    "Filament end G-code": "G-code final do filamento",
+    "Filament Notes": "Observações do filamento",
+    # Process settings
+    "Layer Height (mm)": "Altura da camada (mm)",
+    "First Layer Height (mm)": "Altura da primeira camada (mm)",
+    "Default Line Width (mm or %)": "Largura de linha padrão (mm ou %)",
+    "First Layer Line Width (mm or %)": "Largura de linha da primeira camada (mm ou %)",
+    "Outer Wall Line Width (mm or %)": "Largura de linha da parede externa (mm ou %)",
+    "Inner Wall Line Width (mm or %)": "Largura de linha da parede interna (mm ou %)",
+    "Top Surface Line Width (mm or %)": "Largura de linha da superfície superior (mm ou %)",
+    "Sparse Infill Line Width (mm or %)": "Largura de linha do preenchimento esparso (mm ou %)",
+    "Internal Solid Infill Line Width (mm or %)": "Largura de linha do preenchimento sólido interno (mm ou %)",
+    "Support Line Width (mm or %)": "Largura de linha do suporte (mm ou %)",
+    "Automatic Extrusion Widths": "Larguras de extrusão automáticas",
+    "Seam Position (aligned / back / nearest / random)": "Posição da costura (aligned / back / nearest / random)",
+    "Seam Gap (% or mm)": "Folga da costura (% ou mm)",
+    "Staggered Inner Seams": "Costuras internas alternadas",
+    "Role-Based Wipe Speed": "Velocidade de limpeza por tipo de extrusão",
+    "Wipe Speed (mm/s or %)": "Velocidade de limpeza (mm/s ou %)",
+    "Wipe on Loops": "Limpar nos laços",
+    "Wipe Before External Loop": "Limpar antes do laço externo",
+    "Scarf Joint Seam Type (none / contour / all)": "Tipo de costura em chanfro (none / contour / all)",
+    "Conditional Scarf Joint": "Costura em chanfro condicional",
+    "Scarf Around Entire Wall": "Chanfro em toda a parede",
+    "Scarf Inner Walls": "Chanfro nas paredes internas",
+    "Scarf Start Height (% or mm)": "Altura inicial do chanfro (% ou mm)",
+    "Scarf Steps": "Passos do chanfro",
+    "Scarf Min Length (mm)": "Comprimento mínimo do chanfro (mm)",
+    "Scarf Angle Threshold (°)": "Limite de ângulo do chanfro (°)",
+    "Scarf Joint Speed (% or mm/s)": "Velocidade da costura em chanfro (% ou mm/s)",
+    "Scarf Joint Flow Ratio": "Taxa de fluxo da costura em chanfro",
+    "Scarf Overhang Threshold (%)": "Limite de saliência do chanfro (%)",
+    "Slice Gap Closing Radius (mm)": "Raio de fechamento de folgas no fatiamento (mm)",
+    "Resolution (mm)": "Resolução (mm)",
+    "Arc Fitting Tolerance": "Tolerância do ajuste de arcos",
+    "Arc Fitting (G2/G3)": "Ajuste de arcos (G2/G3)",
+    "X-Y Hole Compensation (mm)": "Compensação de furos X-Y (mm)",
+    "X-Y Contour Compensation (mm)": "Compensação de contorno X-Y (mm)",
+    "Elephant Foot Compensation (mm)": "Compensação de pé de elefante (mm)",
+    "Elephant Foot Layers": "Camadas do pé de elefante",
+    "Precise Z Height": "Altura Z precisa",
+    "Precise Outer Wall": "Parede externa precisa",
+    "Slicing Mode (regular / even_odd / close_holes)": "Modo de fatiamento (regular / even_odd / close_holes)",
+    "Convert Holes to Polyholes": "Converter furos em poli-furos",
+    "Polyhole Threshold (mm)": "Limite dos poli-furos (mm)",
+    "Twisted Polyholes": "Poli-furos torcidos",
+    "Ironing Type (no ironing / top surfaces / topmost)": "Tipo de passar ferro (no ironing / top surfaces / topmost)",
+    "Ironing Pattern (rectilinear / concentric / zig-zag)": "Padrão de passar ferro (rectilinear / concentric / zig-zag)",
+    "Ironing Speed (mm/s)": "Velocidade de passar ferro (mm/s)",
+    "Ironing Flow (%)": "Fluxo de passar ferro (%)",
+    "Ironing Line Spacing (mm)": "Espaçamento das linhas de passar ferro (mm)",
+    "Ironing Angle (°)": "Ângulo de passar ferro (°)",
+    "Wall Generator (arachne / classic)": "Gerador de paredes (arachne / classic)",
+    "Arachne Wall Transition Length (%)": "Comprimento da transição de paredes Arachne (%)",
+    "Arachne Transition Filter Margin (%)": "Margem do filtro de transição Arachne (%)",
+    "Arachne Transition Threshold Angle (°)": "Ângulo limite da transição Arachne (°)",
+    "Arachne Transitioning Wall Count": "Número de paredes na transição Arachne",
+    "Min Wall Width (%)": "Largura mínima da parede (%)",
+    "First Layer Min Wall Width (%)": "Largura mínima da parede na primeira camada (%)",
+    "Min Feature Size (%)": "Tamanho mínimo de detalhe (%)",
+    "Wall Printing Order (inner/outer / outer/inner)": "Ordem de impressão das paredes (inner/outer / outer/inner)",
+    "Wall Direction (auto / ccw / cw)": "Sentido das paredes (auto / ccw / cw)",
+    "Print Infill Before Walls": "Imprimir o preenchimento antes das paredes",
+    "Only One Wall on Top Surfaces": "Só uma parede nas superfícies superiores",
+    "Only One Wall on First Layer": "Só uma parede na primeira camada",
+    "One Wall Threshold (%)": "Limite de uma parede (%)",
+    "Bridge Flow Ratio": "Taxa de fluxo da ponte",
+    "Internal Bridge Flow Ratio": "Taxa de fluxo da ponte interna",
+    "Bridge Density (%)": "Densidade da ponte (%)",
+    "Thick Bridges": "Pontes grossas",
+    "Thick Internal Bridges": "Pontes internas grossas",
+    "Filter Out Small Internal Bridges": "Ignorar pontes internas pequenas",
+    "Bridge Direction (°)": "Direção da ponte (°)",
+    "Max Bridge Length (mm)": "Comprimento máximo da ponte (mm)",
+    "Counterbore Hole Bridging": "Ponte em furos rebaixados",
+    "Detect Overhang Walls": "Detectar paredes em saliência",
+    "Make Overhangs Printable": "Tornar as saliências imprimíveis",
+    "Printable Overhang Max Angle (°)": "Ângulo máximo de saliência imprimível (°)",
+    "Printable Overhang Max Hole Area (mm²)": "Área máxima de furo na saliência imprimível (mm²)",
+    "Extra Perimeters on Overhangs": "Perímetros extras nas saliências",
+    "Reverse on Even / Odd Overhangs": "Inverter nas saliências pares / ímpares",
+    "Reverse Internal Only": "Inverter só as internas",
+    "Reverse Overhang Threshold": "Limite para inverter na saliência",
+    "Wall Loops": "Número de paredes",
+    "Alternate Extra Wall": "Parede extra alternada",
+    "Detect Thin Walls": "Detectar paredes finas",
+    "Top Shell Layers": "Camadas da casca superior",
+    "Top Shell Thickness (mm)": "Espessura da casca superior (mm)",
+    "Bottom Shell Layers": "Camadas da casca inferior",
+    "Bottom Shell Thickness (mm)": "Espessura da casca inferior (mm)",
+    "Top Surface Pattern": "Padrão da superfície superior",
+    "Bottom Surface Pattern": "Padrão da superfície inferior",
+    "Internal Solid Infill Pattern": "Padrão do preenchimento sólido interno",
+    "Ensure Vertical Shell Thickness": "Garantir espessura da casca vertical",
+    "Detect Narrow Internal Solid Infill": "Detectar preenchimento sólido interno estreito",
+    "Top Surface Flow Ratio": "Taxa de fluxo da superfície superior",
+    "Bottom Surface Flow Ratio": "Taxa de fluxo da superfície inferior",
+    "Sparse Infill Density (%)": "Densidade do preenchimento esparso (%)",
+    "Sparse Infill Pattern": "Padrão do preenchimento esparso",
+    "Infill Direction (°)": "Direção do preenchimento (°)",
+    "Solid Infill Direction (°)": "Direção do preenchimento sólido (°)",
+    "Rotate Solid Infill Direction": "Girar a direção do preenchimento sólido",
+    "Infill / Wall Overlap (%)": "Sobreposição preenchimento / parede (%)",
+    "Top/Bottom Solid Infill / Wall Overlap (%)": "Sobreposição do preenchimento sólido superior/inferior com a parede (%)",
+    "Maximum Length of Infill Anchor (% or mm)": "Comprimento máximo da âncora do preenchimento (% ou mm)",
+    "Maximum Infill Anchor Distance (mm)": "Distância máxima da âncora do preenchimento (mm)",
+    "Minimum Sparse Infill Threshold (mm²)": "Limite mínimo do preenchimento esparso (mm²)",
+    "Infill Combination (Multi-Line)": "Combinação de preenchimento (várias linhas)",
+    "Reduce Infill Retraction": "Reduzir retração no preenchimento",
+    "Align Infill Direction to Model": "Alinhar a direção do preenchimento ao modelo",
+    "Symmetric Infill Y Axis": "Preenchimento simétrico no eixo Y",
+    "Filter Out Tiny Gaps": "Ignorar folgas minúsculas",
+    "Apply Gap Fill": "Aplicar preenchimento de folgas",
+    "Small Area Flow Compensation": "Compensação de fluxo em áreas pequenas",
+    "Small Area Flow Compensation Curve": "Curva de compensação de fluxo em áreas pequenas",
+    "First Layer Speed (mm/s)": "Velocidade da primeira camada (mm/s)",
+    "First Layer Infill Speed (mm/s)": "Velocidade do preenchimento da primeira camada (mm/s)",
+    "First Layer Travel Speed (mm/s or %)": "Velocidade de deslocamento da primeira camada (mm/s ou %)",
+    "Outer Wall Speed (mm/s)": "Velocidade da parede externa (mm/s)",
+    "Inner Wall Speed (mm/s)": "Velocidade da parede interna (mm/s)",
+    "Small Perimeters Speed (mm/s or %)": "Velocidade de perímetros pequenos (mm/s ou %)",
+    "Small Perimeters Threshold (mm)": "Limite de perímetros pequenos (mm)",
+    "Sparse Infill Speed (mm/s)": "Velocidade do preenchimento esparso (mm/s)",
+    "Internal Solid Infill Speed (mm/s)": "Velocidade do preenchimento sólido interno (mm/s)",
+    "Top Surface Speed (mm/s)": "Velocidade da superfície superior (mm/s)",
+    "Gap Infill Speed (mm/s)": "Velocidade do preenchimento de folgas (mm/s)",
+    "Support Speed (mm/s)": "Velocidade do suporte (mm/s)",
+    "Support Interface Speed (mm/s)": "Velocidade da interface do suporte (mm/s)",
+    "Bridge Speed (mm/s)": "Velocidade da ponte (mm/s)",
+    "Internal Bridge Speed (mm/s or %)": "Velocidade da ponte interna (mm/s ou %)",
+    "Skirt Speed (mm/s)": "Velocidade da saia (mm/s)",
+    "Travel Speed (mm/s)": "Velocidade de deslocamento (mm/s)",
+    "Z Travel Speed (mm/s)": "Velocidade de deslocamento em Z (mm/s)",
+    "Slow Down for Overhangs": "Desacelerar nas saliências",
+    "Classic Overhang Speed Mode": "Modo clássico de velocidade em saliências",
+    "Overhang Speed 10% - 25% (mm/s or %)": "Velocidade em saliência 10% - 25% (mm/s ou %)",
+    "Overhang Speed 25% - 50% (mm/s or %)": "Velocidade em saliência 25% - 50% (mm/s ou %)",
+    "Overhang Speed 50% - 75% (mm/s or %)": "Velocidade em saliência 50% - 75% (mm/s ou %)",
+    "Overhang Speed 75% - 100% (mm/s or %)": "Velocidade em saliência 75% - 100% (mm/s ou %)",
+    "Bridge / 100% Overhang Speed (mm/s)": "Velocidade em ponte / saliência de 100% (mm/s)",
+    "Slow Down for First X Layers": "Desacelerar nas primeiras X camadas",
+    "Slow Down for Curled Perimeters": "Desacelerar em perímetros curvados",
+    "Z-Direction Outer Wall Speed Continuous": "Velocidade contínua da parede externa na direção Z",
+    "Smooth Speed Discontinuity Area": "Suavizar áreas com mudança brusca de velocidade",
+    "Smooth Speed Coefficient": "Coeficiente de suavização da velocidade",
+    "Max Volumetric Speed Slope (mm³/s/mm)": "Inclinação máxima da velocidade volumétrica (mm³/s/mm)",
+    "Max Volumetric Slope Segment (mm)": "Segmento máximo da inclinação volumétrica (mm)",
+    "Normal Printing Acceleration (mm/s²)": "Aceleração normal de impressão (mm/s²)",
+    "Outer Wall Acceleration (mm/s²)": "Aceleração da parede externa (mm/s²)",
+    "Inner Wall Acceleration (mm/s²)": "Aceleração da parede interna (mm/s²)",
+    "First Layer Acceleration (mm/s²)": "Aceleração da primeira camada (mm/s²)",
+    "First Layer Travel Acceleration (mm/s²)": "Aceleração de deslocamento da primeira camada (mm/s²)",
+    "Top Surface Acceleration (mm/s²)": "Aceleração da superfície superior (mm/s²)",
+    "Sparse Infill Acceleration (mm/s² or %)": "Aceleração do preenchimento esparso (mm/s² ou %)",
+    "Internal Solid Infill Acceleration (%)": "Aceleração do preenchimento sólido interno (%)",
+    "Travel Acceleration (mm/s²)": "Aceleração de deslocamento (mm/s²)",
+    "Bridge Acceleration (mm/s² or %)": "Aceleração da ponte (mm/s² ou %)",
+    "Enable Accel_to_Decel (Minimum Cruise Ratio)": "Ativar Accel_to_Decel (proporção mínima de cruzeiro)",
+    "Accel_to_Decel Factor (%)": "Fator Accel_to_Decel (%)",
+    "Default Jerk (mm/s)": "Jerk padrão (mm/s)",
+    "Outer Wall Jerk (mm/s)": "Jerk da parede externa (mm/s)",
+    "Inner Wall Jerk (mm/s)": "Jerk da parede interna (mm/s)",
+    "Infill Jerk (mm/s)": "Jerk do preenchimento (mm/s)",
+    "Top Surface Jerk (mm/s)": "Jerk da superfície superior (mm/s)",
+    "First Layer Jerk (mm/s)": "Jerk da primeira camada (mm/s)",
+    "Travel Jerk (mm/s)": "Jerk de deslocamento (mm/s)",
+    "Enable Support": "Ativar suporte",
+    "Support Type (normal(auto) / tree(auto))": "Tipo de suporte (normal(auto) / tree(auto))",
+    "Support Style (default / grid / snug / tree_slim / tree_strong / tree_hybrid)": "Estilo do suporte (default / grid / snug / tree_slim / tree_strong / tree_hybrid)",
+    "Threshold Angle (°)": "Ângulo limite (°)",
+    "On Build Plate Only": "Só sobre a mesa",
+    "Support Critical Regions Only": "Suportar só regiões críticas",
+    "Remove Small Overhangs": "Remover saliências pequenas",
+    "Enforce Support for First N Layers": "Forçar suporte nas primeiras N camadas",
+    "Independent Support Layer Height": "Altura de camada do suporte independente",
+    "Don't Support Bridges": "Não suportar pontes",
+    "First Layer Expansion / Support Expansion (mm)": "Expansão da primeira camada / do suporte (mm)",
+    "Minimum Support Area (mm²)": "Área mínima de suporte (mm²)",
+    "Top Z Distance (mm)": "Distância Z superior (mm)",
+    "Bottom Z Distance (mm)": "Distância Z inferior (mm)",
+    "Support / Object XY Distance (mm)": "Distância XY suporte / objeto (mm)",
+    "Support / Object First Layer Gap (mm)": "Folga suporte / objeto na primeira camada (mm)",
+    "Z / XY Priority": "Prioridade Z / XY",
+    "Base Pattern": "Padrão da base",
+    "Base Pattern Spacing (mm)": "Espaçamento do padrão da base (mm)",
+    "Pattern Angle (°)": "Ângulo do padrão (°)",
+    "Top Interface Layers": "Camadas da interface superior",
+    "Bottom Interface Layers": "Camadas da interface inferior",
+    "Interface Pattern": "Padrão da interface",
+    "Top Interface Spacing (mm)": "Espaçamento da interface superior (mm)",
+    "Bottom Interface Spacing (mm)": "Espaçamento da interface inferior (mm)",
+    "Normal Support Expansion / Loop Pattern": "Expansão do suporte normal / padrão em laço",
+    "Support Interface Only": "Só a interface do suporte",
+    "Interface Min Area (mm²)": "Área mínima da interface (mm²)",
+    "Ironing Support Interface": "Passar ferro na interface do suporte",
+    "Support Ironing Pattern": "Padrão de passar ferro no suporte",
+    "Support Ironing Flow (%)": "Fluxo de passar ferro no suporte (%)",
+    "Support Ironing Spacing (mm)": "Espaçamento de passar ferro no suporte (mm)",
+    "Tree Support Branch Angle (°)": "Ângulo dos galhos do suporte em árvore (°)",
+    "Organic Branch Angle (°)": "Ângulo dos galhos orgânicos (°)",
+    "Tree Support Branch Distance (mm)": "Distância dos galhos do suporte em árvore (mm)",
+    "Organic Branch Distance (mm)": "Distância dos galhos orgânicos (mm)",
+    "Tree Support Branch Diameter (mm)": "Diâmetro dos galhos do suporte em árvore (mm)",
+    "Organic Branch Diameter (mm)": "Diâmetro dos galhos orgânicos (mm)",
+    "Branch Diameter Angle (°)": "Ângulo do diâmetro dos galhos (°)",
+    "Double Wall Branch Diameter (mm)": "Diâmetro dos galhos com parede dupla (mm)",
+    "Tip Diameter (mm)": "Diâmetro da ponta (mm)",
+    "Tree Support Top Rate (%)": "Taxa superior do suporte em árvore (%)",
+    "Tree Support Wall Loops": "Paredes do suporte em árvore",
+    "Adaptive Tree Layer Height": "Altura de camada adaptativa da árvore",
+    "Auto Brim for Tree Support": "Borda automática para o suporte em árvore",
+    "Tree Support Brim Width (mm)": "Largura da borda do suporte em árvore (mm)",
+    "Raft Layers": "Camadas da jangada",
+    "Raft Contact Z Distance (mm)": "Distância Z de contato da jangada (mm)",
+    "Raft Expansion (mm)": "Expansão da jangada (mm)",
+    "Raft First Layer Density (%)": "Densidade da primeira camada da jangada (%)",
+    "Raft First Layer Expansion (mm)": "Expansão da primeira camada da jangada (mm)",
+    "Enable Prime Tower": "Ativar torre de purga",
+    "Prime Tower Width (mm)": "Largura da torre de purga (mm)",
+    "Prime Volume (mm³)": "Volume de purga (mm³)",
+    "Prime Tower Brim Width (mm)": "Largura da borda da torre de purga (mm)",
+    "Max Bridging Distance on Wipe Tower (mm)": "Distância máxima de ponte na torre de limpeza (mm)",
+    "Stabilization Cone Apex Angle (°)": "Ângulo do vértice do cone de estabilização (°)",
+    "Extra Flow for Purge (%)": "Fluxo extra na purga (%)",
+    "Line Width / Spacing on Wipe Tower (%)": "Largura de linha / espaçamento na torre de limpeza (%)",
+    "Filament for Wipe Tower Perimeter": "Filamento do perímetro da torre de limpeza",
+    "Max Purge Speed on Wipe Tower (mm/s)": "Velocidade máxima de purga na torre de limpeza (mm/s)",
+    "No Sparse Layers (Minimize Wipe Tower)": "Sem camadas esparsas (torre de limpeza mínima)",
+    "Wipe Tower Rotation Angle (°)": "Ângulo de rotação da torre de limpeza (°)",
+    "Wiping Volumes Extruders Matrix": "Matriz de volumes de limpeza das extrusoras",
+    "Flush into Objects' Infill": "Purgar no preenchimento dos objetos",
+    "Flush into This Object": "Purgar neste objeto",
+    "Flush into Objects' Support": "Purgar no suporte dos objetos",
+    "Filament for Wall": "Filamento da parede",
+    "Filament for Infill": "Filamento do preenchimento",
+    "Filament for Solid Infill": "Filamento do preenchimento sólido",
+    "Filament for Support Base": "Filamento da base do suporte",
+    "Filament for Support Interface": "Filamento da interface do suporte",
+    "Single Extruder MMU Priming": "Purga inicial do MMU com uma extrusora",
+    "Ooze Prevention Shield": "Escudo contra escorrimento",
+    "Temperature Variation / Standby Delta (°C)": "Variação de temperatura / diferença em espera (°C)",
+    "Preheat Time (s)": "Tempo de pré-aquecimento (s)",
+    "Preheat Steps": "Passos de pré-aquecimento",
+    "Preheat Temp Delta (°C)": "Diferença de temperatura no pré-aquecimento (°C)",
+    "Interface Shells": "Cascas de interface",
+    "Use Beam Interlocking": "Usar travamento por vigas",
+    "Interlocking Layer Count": "Número de camadas do travamento",
+    "Interlocking Beam Width (mm)": "Largura da viga de travamento (mm)",
+    "Interlocking Boundary Avoidance (mm)": "Distância da borda no travamento (mm)",
+    "Interlocking Depth (Layers)": "Profundidade do travamento (camadas)",
+    "Interlocking Direction (°)": "Direção do travamento (°)",
+    "MMU Segmented Interlocking Depth (mm)": "Profundidade do travamento segmentado MMU (mm)",
+    "MMU Segmented Max Width (mm)": "Largura máxima segmentada MMU (mm)",
+    "Skirt Type (combined / h_skirt)": "Tipo de saia (combined / h_skirt)",
+    "Skirt Loops": "Voltas da saia",
+    "Skirt Distance (mm)": "Distância da saia (mm)",
+    "Skirt Height (Layers)": "Altura da saia (camadas)",
+    "Minimum Skirt Length (mm)": "Comprimento mínimo da saia (mm)",
+    "Draft Shield (disabled / limited / enabled)": "Escudo contra correntes de ar (disabled / limited / enabled)",
+    "Brim Type (auto_brim / outer_only / inner_only / no_brim / mouse_ear)": "Tipo de borda (auto_brim / outer_only / inner_only / no_brim / mouse_ear)",
+    "Brim Width (mm)": "Largura da borda (mm)",
+    "Brim-Object Gap (mm)": "Folga borda-objeto (mm)",
+    "Brim Ears Max Angle (°)": "Ângulo máximo das orelhas da borda (°)",
+    "Brim Ears Detection Length (mm)": "Comprimento de detecção das orelhas da borda (mm)",
+    "Fuzzy Skin (none / external / all / allwalls)": "Pele difusa (none / external / all / allwalls)",
+    "Fuzzy Skin on First Layer": "Pele difusa na primeira camada",
+    "Fuzzy Skin Mode (displacement / extrusion)": "Modo da pele difusa (displacement / extrusion)",
+    "Fuzzy Skin Noise Type (classic / perlin / billow / ridged / voronoi)": "Tipo de ruído da pele difusa (classic / perlin / billow / ridged / voronoi)",
+    "Fuzzy Skin Thickness (mm)": "Espessura da pele difusa (mm)",
+    "Fuzzy Skin Point Distance (mm)": "Distância entre pontos da pele difusa (mm)",
+    "Fuzzy Skin Noise Scale": "Escala do ruído da pele difusa",
+    "Fuzzy Skin Noise Octaves": "Oitavas do ruído da pele difusa",
+    "Fuzzy Skin Noise Persistence": "Persistência do ruído da pele difusa",
+    "Spiral Vase Mode": "Modo vaso espiral",
+    "Smooth Spiral Mode": "Modo espiral suave",
+    "Max XY Smoothing (%)": "Suavização XY máxima (%)",
+    "Output Filename Format": "Formato do nome do arquivo de saída",
+    "Exclude Objects (Klipper [exclude_object])": "Excluir objetos (Klipper [exclude_object])",
+    "Label Objects": "Identificar objetos",
+    "Verbose G-code Comments": "Comentários detalhados no G-code",
+    "Add Line Numbers to G-code": "Adicionar números de linha ao G-code",
+    "Print Sequence (by layer / by object)": "Sequência de impressão (by layer / by object)",
+    "Object Print Order": "Ordem de impressão dos objetos",
+    "Timelapse Type (0 Traditional / 1 Smooth / -1 Off)": "Tipo de timelapse (0 tradicional / 1 suave / -1 desligado)",
+    "Avoid Crossing Walls": "Evitar cruzar paredes",
+    "Max Detour Length (mm or %)": "Comprimento máximo do desvio (mm ou %)",
+    "Global Print Flow Ratio": "Taxa de fluxo global de impressão",
+}
+# Whole paragraphs with links or code inside, for page elements marked data-i18n="key".
+PT_HTML = {
+}
 
 
 # ------------------------------------------------------------------
@@ -1454,6 +2250,7 @@ html,body{font-family:var(--rl-font);background:radial-gradient(1100px 460px at 
 .brand{font-size:16px !important;letter-spacing:.2px;}
 .brand svg{color:var(--rl-accent);}
 .brand .bt{background:var(--rl-grad-text);-webkit-background-clip:text;background-clip:text;color:transparent;font-weight:800;}
+.brand .ver{font-size:11px;color:var(--rl-muted);font-weight:600;}
 .unoff{font-size:10.5px;color:var(--rl-muted);border:1px solid var(--rl-border);border-radius:999px;padding:2px 8px;font-weight:600;}
 .card,.panel,.modal,.lib-card,.model-card,.grid-card,section{border-radius:12px !important;}
 .card:hover,.model-card:hover,.lib-card:hover{border-color:var(--rl-accent) !important;box-shadow:0 8px 22px var(--rl-shadow),0 0 0 1px var(--rl-accent-glow);}
@@ -1495,7 +2292,8 @@ nav button.on,nav button.active,.cat-tab.on,.cat-tab.active,.tab.on,.tab.active{
 <body>
 <div class="app">
   <header class="topbar">
-    <div class="brand"><span class="bt">Profile Bridge for Creality Print</span> <span class="unoff">Unofficial</span> <span class="brand-badge"></span></div>
+    <div class="brand"><span class="bt">Profile Bridge for Creality Print</span> <span class="ver" translate="no">v__VERSION__</span> <span class="unoff">Unofficial</span> <span class="brand-badge"></span></div>
+    <span id="rlLangBox"></span>
     <div class="path-bar">
       <input id="sourcePathInput" type="text" placeholder="Auto-detected Creality Print user folder...">
       <button id="browseBtn" class="btn btn-secondary" type="button">Select Creality Print Folder</button>
@@ -1551,6 +2349,195 @@ nav button.on,nav button.active,.cat-tab.on,.cat-tab.active,.tab.on,.tab.active{
 </div>
 
 <script>
+// ==== 3D RoyaL Lab languages: start (copied from _shared/i18n_block.js by _shared/apply_i18n.py; keep identical) ====
+// The page is written in English. RL_I18N.pt is the plugin's Portuguese (Brazil) table (PT_BR in the Python
+// file): English line -> Portuguese line, "{name}" marks a part that changes. Text is translated as it
+// appears on the page, so the page's own code and the plugin keep working in English. Inside elements with
+// translate="no" (names, files, codes) nothing is translated. An element with data-i18n="key" gets
+// RL_I18N.html[key] whole (paragraphs with links or code inside).
+// The Language box (id rlLangBox) shows Auto / English / Português; the plugin saves the choice.
+const RL_I18N = __RL_I18N__;
+let LANG = /^pt/i.test(navigator.language || "") ? "pt" : "en";
+const RL_FIELD = /\{(\w+)\}/g;
+const RL_SKIP = "script,style,textarea,code,pre,[translate=no],.notranslate,[contenteditable]";
+const RL_ATTRS = ["title", "placeholder", "alt", "aria-label", "label"];
+let rlPatterns = null;
+
+function rlEsc(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
+
+function rlGetPatterns() {
+    if (rlPatterns) return rlPatterns;
+    const found = [];
+    for (const en in RL_I18N.pt) {
+        if (en.indexOf("{") < 0 || !/\{\w+\}/.test(en)) continue;
+        let src = "", pos = 0; const names = [];
+        en.replace(RL_FIELD, (m, name, at) => {
+            src += rlEsc(en.slice(pos, at));
+            src += names.includes(name) ? "\\k<" + name + ">" : "(?<" + name + ">[\\s\\S]+?)";
+            if (!names.includes(name)) names.push(name);
+            pos = at + m.length;
+            return m;
+        });
+        src += rlEsc(en.slice(pos));
+        found.push([en.replace(RL_FIELD, "").length, new RegExp("^" + src + "$"), RL_I18N.pt[en], names]);
+    }
+    found.sort((a, b) => b[0] - a[0]);
+    rlPatterns = found.map(f => f.slice(1));
+    return rlPatterns;
+}
+
+function rlTr(text, depth) {
+    depth = depth || 0;
+    const core = text.trim();
+    if (!core) return text;
+    const lead = text.slice(0, text.length - text.trimStart().length);
+    const trail = text.slice(text.trimEnd().length);
+    if (Object.prototype.hasOwnProperty.call(RL_I18N.pt, core)) return lead + RL_I18N.pt[core] + trail;
+    for (const [rx, pt, names] of rlGetPatterns()) {
+        const m = rx.exec(core);
+        if (m) {
+            let out = pt;
+            for (const name of names) {
+                const part = m.groups[name];
+                out = out.split("{" + name + "}").join(depth < 2 ? rlTr(part, depth + 1) : part);
+            }
+            return lead + out + trail;
+        }
+    }
+    if (depth < 2) {
+        const bits = core.split(/(?<=[.!?])\s+/);
+        if (bits.length > 1) {
+            const done = bits.map(b => rlTr(b, depth + 1));
+            if (done.some((d, i) => d !== bits[i])) return lead + done.join(" ") + trail;
+        }
+    }
+    return text;
+}
+
+// T("English") -> the text in the language in use. L("Found {n}", {n: 3}) fills in the parts too.
+function T(s) { return (LANG === "pt" && typeof s === "string") ? rlTr(s) : s; }
+function L(s, vars) {
+    let t = T(s);
+    if (vars) for (const k in vars) t = t.split("{" + k + "}").join(String(vars[k]));
+    return t;
+}
+
+const rlText = new WeakMap();   // text node -> {en, out}
+const rlAttr = new WeakMap();   // element -> {attr: {en, out}}
+const rlHtml = new WeakMap();   // data-i18n element -> {en, out}
+
+function rlSkipped(el) { return !el || !!el.closest(RL_SKIP); }
+
+function rlDoText(n) {
+    if (rlSkipped(n.parentElement) || n.parentElement.closest("[data-i18n]")) return;
+    const cur = n.nodeValue, rec = rlText.get(n);
+    if (!rec && LANG === "en") return;
+    const en = (rec && cur === rec.out) ? rec.en : cur;
+    const out = LANG === "pt" ? rlTr(en) : en;
+    rlText.set(n, {en, out});
+    if (out === cur) return;
+    // An <option> without a value uses its text as the value: keep the English one for the page's code.
+    const opt = n.parentElement;
+    if (opt.tagName === "OPTION" && !opt.hasAttribute("value")) opt.setAttribute("value", opt.text.trim());
+    n.nodeValue = out;
+}
+
+function rlDoAttrs(el) {
+    if (rlSkipped(el)) return;
+    let recs = rlAttr.get(el);
+    for (const a of RL_ATTRS) {
+        if (a === "label" && el.tagName !== "OPTGROUP" && el.tagName !== "OPTION") continue;
+        const cur = el.getAttribute(a);
+        if (cur === null || cur === "") continue;
+        const rec = recs && recs[a];
+        if (!rec && LANG === "en") continue;
+        const en = (rec && cur === rec.out) ? rec.en : cur;
+        const out = LANG === "pt" ? rlTr(en) : en;
+        if (!recs) { recs = {}; rlAttr.set(el, recs); }
+        recs[a] = {en, out};
+        if (out !== cur) el.setAttribute(a, out);
+    }
+}
+
+function rlDoHtml(el) {
+    const key = el.getAttribute("data-i18n"), cur = el.innerHTML, rec = rlHtml.get(el);
+    if (!rec && LANG === "en") return;
+    const en = (rec && cur === rec.out) ? rec.en : cur;
+    const out = (LANG === "pt" && RL_I18N.html[key]) ? RL_I18N.html[key] : en;
+    rlHtml.set(el, {en, out});
+    if (out !== cur) el.innerHTML = out;
+}
+
+function rlWalk(root) {
+    if (!root) return;
+    if (root.nodeType === 3) { rlDoText(root); return; }
+    if (root.nodeType !== 1 && root.nodeType !== 9 && root.nodeType !== 11) return;
+    if (root.nodeType === 1) {
+        if (root.hasAttribute("data-i18n")) rlDoHtml(root);
+        rlDoAttrs(root);
+    }
+    const tw = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+    for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+        if (n.nodeType === 3) rlDoText(n);
+        else {
+            if (n.hasAttribute("data-i18n")) rlDoHtml(n);
+            rlDoAttrs(n);
+        }
+    }
+}
+
+function rlApply(lang) {
+    LANG = lang === "pt" ? "pt" : "en";
+    document.documentElement.lang = LANG === "pt" ? "pt-BR" : "en";
+    rlWalk(document.body);
+}
+
+new MutationObserver(list => {
+    for (const m of list) {
+        if (m.type === "characterData") rlDoText(m.target);
+        else if (m.type === "attributes") rlDoAttrs(m.target);
+        else m.addedNodes.forEach(rlWalk);
+    }
+}).observe(document.documentElement, {subtree: true, childList: true, characterData: true,
+                                       attributes: true, attributeFilter: RL_ATTRS});
+
+// Browser pop-ups from the page's own code.
+(function () {
+    const a = window.alert, c = window.confirm, p = window.prompt;
+    window.alert = m => a.call(window, T(String(m)));
+    window.confirm = m => c.call(window, T(String(m)));
+    window.prompt = (m, d) => p.call(window, T(String(m)), d);
+})();
+
+function rlLangBox() {
+    const box = document.getElementById("rlLangBox");
+    if (!box || box.firstChild) return;
+    box.innerHTML = '<select id="RL_LANG" translate="no" title="Language / Idioma" '
+        + 'style="width:auto;flex:none;padding:3px 6px;font-size:12px;margin:0;">'
+        + '<option value="auto">🌐 Auto</option><option value="en">English</option>'
+        + '<option value="pt">Português</option></select>';
+    document.getElementById("RL_LANG").onchange = e => orca.postMessage(
+        {rl_i18n: "set_language", language: e.target.value, lang_hint: navigator.language || ""});
+}
+
+// Call first thing in the page's orca.onMessage: true means the message was the language block's.
+function rlI18nMessage(msg) {
+    if (!msg || msg.type !== "rl_language") return false;
+    const sel = document.getElementById("RL_LANG");
+    if (sel) sel.value = msg.setting || "auto";
+    if ((msg.lang === "pt" ? "pt" : "en") !== LANG) rlApply(msg.lang);
+    return true;
+}
+
+function rlStart() {
+    rlLangBox();
+    rlApply(LANG);
+    orca.postMessage({rl_i18n: "hello", lang_hint: navigator.language || ""});
+}
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", rlStart);
+else setTimeout(rlStart, 0);
+// ==== 3D RoyaL Lab languages: end ====
+
 const SCHEMA = {
   machine: [
     {
@@ -2379,7 +3366,7 @@ function renderEditor() {
       if (state.originFilter !== "all" && orig !== state.originFilter) return false;
       if (!q) return true;
       const valStr = String(prof.values[key] ?? "").toLowerCase();
-      return key.toLowerCase().includes(q) || label.toLowerCase().includes(q) || valStr.includes(q);
+      return key.toLowerCase().includes(q) || label.toLowerCase().includes(q) || T(label).toLowerCase().includes(q) || valStr.includes(q);
     });
     if (!matching.length) return;
     html += `<div class="section-title">${escapeHtml(sec.title)}</div><div class="grid-fields">`;
@@ -2452,6 +3439,7 @@ document.getElementById("saveCategoryBtn").onclick = () => {
 };
 
 orca.onMessage(msg => {
+  if (rlI18nMessage(msg)) return;
   if (msg.type === "scan_result") {
     state.sourceDir = msg.sourceDir || "";
     state.targetDir = msg.targetDir || "";
@@ -2507,10 +3495,12 @@ if orca is not None:
             return False
 
         def get_ui(self):
-            return PAGE_HTML
+            return i18n_page(PAGE_HTML.replace("__VERSION__", VERSION))
 
         def on_message(self, data):
             if not isinstance(data, dict):
+                return
+            if i18n_on_message(self, data):
                 return
             action = data.get("action")
             target_dir = get_orcaslicer_user_dir()

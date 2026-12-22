@@ -26,7 +26,7 @@ PLUGINS = [
          description="Upload sliced G-code to Creality Cloud and start prints on your Creality printers without leaving OrcaSlicer. Unofficial, not affiliated with Creality.",
          summary="Signs in to Creality Cloud, finds your bound printers, names files from slicer\n"
                  "metadata, uploads the finished (post-processed) G-code and starts the print."),
-    dict(folder="Creality Print Profile Bridge", name="Profile Bridge for Creality Print", version="1.1.1", kind="Pages tab",
+    dict(folder="Creality Print Profile Bridge", name="Profile Bridge for Creality Print", version="1.2.0", kind="Pages tab",
          description="Convert your Creality Print machine, filament and process profiles into native OrcaSlicer presets. Unofficial, not affiliated with Creality.",
          summary="Finds Creality Print's profile folders, resolves inherited base profiles, maps\n"
                  "Creality settings to OrcaSlicer equivalents, lets you review and edit them in\n"
