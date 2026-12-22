@@ -21,10 +21,11 @@ PLUGIN = os.path.join(HERE, "..", "Listing_Exporter_any_any.py")
 
 # Names that are the same in both languages: sites, formats and licence codes.
 SAME = {"Listing Exporter", "Gadgets", "Links", "Tags", "Client ID", "Printables", "MakerWorld", "Creality Cloud", "Thingiverse", "Cults3D", "Markdown", "MakerWorld Export",
-        "CC BY 4.0", "CC BY-SA 4.0", "CC BY-NC 4.0", "CC BY-NC-SA 4.0", "CC BY-ND 4.0", "CC BY-NC-ND 4.0"}
+        "Total", "Item: {title}", "Material: {list}", "CC BY 4.0", "CC BY-SA 4.0", "CC BY-NC 4.0", "CC BY-NC-SA 4.0", "CC BY-ND 4.0", "CC BY-NC-ND 4.0"}
 
 # Listing text (copied or posted, stays English), the sites' own category names, and CSS class names.
 IGNORE = {
+    "{x}{x}px \"Segoe UI\", Arial, sans-serif",  # the quote picture's font
     "no supports", ", {x} mm nozzle", "(first layer {x} mm)", ", top {x} / bottom {x} layers", "None needed",
     "{x} mm tall", "Untitled", "Print time: {x}", "none needed", "Supports: {x}", "Colours: {x}", "At a glance",
     "{x}, ready to print.", "Printer: {x}", "Yes", "Rafts: {x}", "Resolution: {x} mm", "Infill: {x}",
@@ -64,7 +65,7 @@ class ListingsStayEnglish(unittest.TestCase):
 
     def test_hint_is_redone_when_the_language_changes(self):
         src = i18n_check._read(PLUGIN)
-        self.assertIn('if (rlI18nMessage(msg)) { $("hint").innerHTML = T(PLATFORMS[PLATFORM].hint); return; }', src)
+        self.assertIn('if (rlI18nMessage(msg)) { $("hint").innerHTML = T(PLATFORMS[PLATFORM].hint); QFIL_FOR = ""; qRender(); return; }', src)
 
 
 class BrowserPagesFollowTheTab(unittest.TestCase):

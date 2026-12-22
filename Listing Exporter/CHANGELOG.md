@@ -3,6 +3,12 @@
 Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
 Paste the top entry into the Orca Cloud **Changelog** box when you publish.
 
+## 1.3.0 (not published yet)
+
+- **💲 Quote: price quotes from the sliced plate.** A third view next to Write and Upload works out what to charge. Print time, grams of each filament and the filament prices come straight from the plate and your OrcaSlicer filament presets (you can type your own price per kg). Add your machine's hourly rate, or let it work one out from the purchase price, lifetime hours, maintenance and power use. Then add labour per plate and per part, a failed-print allowance, filament waste, packaging, your target margin and how to round the price.
+- Each quote gets a number (Q-0001, Q-0002…), and **New revision** keeps the number with -R1, -R2. **Save PDF** saves a one-page quote with your business name, details and optional logo in the plugin's own folder (`quotes\`). **Copy summary** copies a short text version for a message or email. The cost breakdown only goes on the PDF if you tick it.
+- In English and Portuguese, like the rest of the tab.
+
 ## 1.2.0 (not published yet)
 
 - **Em português.** The tab and its messages are now in Portuguese (Brazil) as well as English. The plugin picks the language by itself from OrcaSlicer's or your computer's language. To choose it yourself, use the new language box in the top bar (Auto, English or Português). Technical names like G-code stay as they are. Thanks @lenonmoreschi for asking.

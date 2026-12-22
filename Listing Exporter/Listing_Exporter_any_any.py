@@ -6,9 +6,9 @@
 # name = "Listing Exporter"
 # description = "Write your model listing from the sliced plate, post it to Thingiverse, and fill the upload forms on every other site."
 # author = "JaCaL"
-# version = "1.2.0"
+# version = "1.3.0"
 # ///
-"""Listing Exporter for OrcaSlicer (v1.2.0).
+"""Listing Exporter for OrcaSlicer (v1.3.0).
 
 Reads the sliced plate (preview picture, print time, filament, settings) and writes
 the title, summary, description, print settings and tags for each model site.
@@ -43,7 +43,7 @@ try:
 except ImportError:  # tests and the preview server run without OrcaSlicer
     orca = None
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 
 
 # ==== 3D RoyaL Lab languages: start (copied from _shared/i18n_block.py by _shared/apply_i18n.py; keep identical) ====
@@ -240,6 +240,86 @@ def i18n_page(html: str) -> str:
 # Portuguese (Brazil). English as written in the code or page -> Portuguese. Keep technical names
 # (G-code, CFS, file and printer names) as they are. tests/test_language.py checks nothing is missing.
 PT_BR = {
+    # Price quote (1.3.0)
+    "💲 Quote": "💲 Orçamento",
+    "From the plate": "Da placa",
+    "Prices per kg come from your filament presets in OrcaSlicer. Type your own price to use it instead.": "Os preços por kg vêm dos seus perfis de filamento no OrcaSlicer. Digite o seu próprio preço para usá-lo no lugar.",
+    "Machine": "Máquina",
+    "I know my hourly rate": "Eu sei o meu valor por hora",
+    "Work it out for me": "Calcule para mim",
+    "Machine cost per hour": "Custo da máquina por hora",
+    "Purchase price": "Preço de compra",
+    "Lifetime (hours)": "Vida útil (horas)",
+    "Maintenance over its life (nozzles, belts, parts)": "Manutenção durante a vida útil (bicos, correias, peças)",
+    "Average power (watts)": "Potência média (watts)",
+    "Electricity price per kWh": "Preço da energia por kWh",
+    "Labour and extras": "Mão de obra e extras",
+    "Labour per plate": "Mão de obra por placa",
+    "Labour per part": "Mão de obra por peça",
+    "Failed prints (%)": "Impressões que falham (%)",
+    "Filament waste (%)": "Desperdício de filamento (%)",
+    "Packaging": "Embalagem",
+    "Price": "Preço",
+    "Target margin (%)": "Margem desejada (%)",
+    "Round the price up to": "Arredondar o preço para cima até",
+    "No rounding": "Sem arredondamento",
+    "Quote": "Orçamento",
+    "Customer": "Cliente",
+    "Name or business": "Nome ou empresa",
+    "Notes on the quote": "Observações no orçamento",
+    "e.g. Colours as discussed. Pick-up or post.": "ex.: Cores conforme combinado. Retirada ou envio.",
+    "Valid for (days)": "Válido por (dias)",
+    "Show the cost breakdown on the PDF": "Mostrar a composição do custo no PDF",
+    "Save PDF": "Salvar PDF",
+    "Same quote number with -R1, -R2… after you change it": "O mesmo número de orçamento com -R1, -R2… depois de alterar",
+    "New revision": "Nova revisão",
+    "Start the next quote number": "Começar o próximo número de orçamento",
+    "New quote": "Novo orçamento",
+    "Your business": "Sua empresa",
+    "Business name": "Nome da empresa",
+    "Details (address, phone, email, ABN…)": "Dados (endereço, telefone, e-mail, CNPJ…)",
+    "Logo (optional)": "Logo (opcional)",
+    "Choose a logo": "Escolher um logo",
+    "Grams": "Gramas",
+    "Price per kg": "Preço por kg",
+    "Cost": "Custo",
+    "Currency sign": "Símbolo da moeda",
+    "no price": "sem preço",
+    "1 part": "1 peça",
+    "{n} parts": "{n} peças",
+    "3D print": "Impressão 3D",
+    "Filament ({g} g)": "Filamento ({g} g)",
+    "Machine time ({time} at {rate} an hour)": "Tempo de máquina ({time} a {rate} por hora)",
+    "Filament waste": "Desperdício de filamento",
+    "Labour": "Mão de obra",
+    "Failed prints allowance": "Reserva para impressões que falham",
+    "A filament has no price: type one in.": "Um filamento está sem preço: digite um.",
+    "Machine cost: {rate} an hour": "Custo da máquina: {rate} por hora",
+    "{price} per part": "{price} por peça",
+    "Profit ({pct}% of the price)": "Lucro ({pct}% do preço)",
+    "(new: the number is kept when you save the PDF)": "(novo: o número fica reservado quando você salva o PDF)",
+    "Quote {number}": "Orçamento {number}",
+    "For: {name}": "Para: {name}",
+    "Print time {time} · {parts}": "Tempo de impressão {time} · {parts}",
+    "Price: {price}": "Preço: {price}",
+    "Valid for {days} days, until {date}.": "Válido por {days} dias, até {date}.",
+    "Date: {date}": "Data: {date}",
+    "Valid until {date}": "Válido até {date}",
+    "For": "Para",
+    "Margin": "Margem",
+    "Thank you!": "Obrigado!",
+    "Slice a plate in OrcaSlicer first.": "Fatie uma placa no OrcaSlicer primeiro.",
+    "That picture couldn't be read.": "Não foi possível ler essa imagem.",
+    "Saved {number} as a PDF.": "{number} salvo como PDF.",
+    "Show it": "Mostrar",
+    "no JPEG frame header": "a imagem JPEG está incompleta",
+    "not a JPEG": "não é um JPEG",
+    "The quote picture didn't arrive.": "A imagem do orçamento não chegou.",
+    "The quote picture is too big.": "A imagem do orçamento é grande demais.",
+    "Bad quote number.": "Número de orçamento inválido.",
+    "The quote number changed. Press Save PDF again.": "O número do orçamento mudou. Clique em Salvar PDF de novo.",
+    "That logo picture is too big. Pick a smaller one.": "Essa imagem de logo é grande demais. Escolha uma menor.",
+    "Save this quote as a PDF first, then make a revision of it.": "Salve este orçamento como PDF primeiro e depois faça uma revisão dele.",
     "Thingiverse sign-in": "Entrar no Thingiverse",
     "Finishing sign-in…": "Concluindo a entrada…",
     "One moment.": "Só um momento.",
@@ -640,6 +720,7 @@ def describe_plate(path: str) -> dict:
     grams = [_num(x) for x in _split(cfg.get("filament used [g]"))]
     mm = [_num(x) for x in _split(cfg.get("filament used [mm]"))]
     temps = _split(cfg.get("nozzle_temperature"))
+    costs = [_num(x) for x in _split(cfg.get("filament_cost"))]
     bed_type = cfg.get("curr_bed_type", "")
     bed_temps = _split(cfg.get(BED_TEMP_KEYS.get(bed_type, "hot_plate_temp")))
 
@@ -660,6 +741,7 @@ def describe_plate(path: str) -> dict:
             "meters": round((mm[i] if i < len(mm) else 0.0) / 1000, 2),
             "nozzle_temp": temps[i] if i < len(temps) else "",
             "bed_temp": bed_temps[i] if i < len(bed_temps) else "",
+            "cost_per_kg": round(costs[i], 2) if i < len(costs) else 0.0,   # the filament preset's price
         })
 
     support = "none"
@@ -696,12 +778,34 @@ def describe_plate(path: str) -> dict:
         "prime_tower": cfg.get("enable_prime_tower") == "1",
         "bed_type": bed_type,
         "time": cfg.get("estimated printing time (normal mode)", "").strip(),
+        "seconds": parse_duration(cfg.get("estimated printing time (normal mode)", "")),
+        "parts": count_parts(head, objs),
         "layers": cfg.get("total layer number") or cfg.get("total layers count", ""),
         "height": _fmt_num(_num(cfg.get("max_z_height"))),
         "total_grams": round(total_g, 1),
         "total_meters": round(sum(f["meters"] for f in filaments), 2),
         "filaments": filaments,
     }
+
+
+_PART_LINE = re.compile(r"^; printing object .+? id:(\d+) copy (\d+)\s*$", re.M)
+
+
+def parse_duration(text: str) -> int:
+    """'1d 2h 3m 4s' (Orca's estimated time) -> seconds."""
+    total = 0
+    for n, unit in re.findall(r"(\d+(?:\.\d+)?)\s*([dhms])", text or ""):
+        total += float(n) * {"d": 86400, "h": 3600, "m": 60, "s": 1}[unit]
+    return int(round(total))
+
+
+def count_parts(head: str, objs) -> int:
+    """How many parts the plate prints: each object and each copy of it counts once."""
+    parts = set(_PART_LINE.findall(head))
+    if parts:
+        return len(parts)
+    defined = _OBJ_DEFINE.findall(head)
+    return len(defined) or len(objs) or 1
 
 
 def plate_label(info: dict) -> str:
@@ -744,6 +848,186 @@ def save_listing(title: str, platform: str, markdown: str, thumbnail: str) -> st
         ext = "png" if m.group(1) == "png" else "jpg"
         (folder / f"preview.{ext}").write_bytes(base64.b64decode(m.group(2)))
     return str(md)
+
+
+# ---------------------------------------------------------------- price quotes
+# The page asks for a quote whenever a box changes; the sums live here so they can be tested. The PDF is a
+# picture the page draws on a canvas (so no PDF library is needed), wrapped in a one-page PDF here.
+QUOTE_DEFAULTS = {
+    "rate_mode": "typed",     # "typed": the hourly rate as typed. "worked": from the machine's costs below
+    "rate": 1.5,              # machine cost per hour
+    "purchase": 0.0, "life_hours": 5000.0, "maintenance": 0.0, "watts": 150.0, "kwh_price": 0.30,
+    "labour_plate": 0.0, "labour_part": 0.0,
+    "failure_pct": 10.0, "waste_pct": 5.0, "packaging": 0.0,
+    "margin_pct": 40.0, "rounding": "0.5",
+    "filament_prices": {},    # slot number -> your price per kg, used instead of the preset's
+    "currency": "$", "business": "", "details": "", "customer": "", "notes": "", "valid_days": 30,
+    "show_breakdown": False,
+}
+QUOTE_ROUNDING = ("0", "0.05", "0.1", "0.5", "1", "5", "10")
+MAX_MARGIN_PCT = 95.0
+MAX_LOGO_CHARS = 400_000
+MAX_QUOTE_JPEG_BYTES = 8 * 1024 * 1024
+
+
+def _amount(v, default=0.0, top=None) -> float:
+    """A typed number: commas allowed as the decimal mark, never below 0."""
+    try:
+        x = float(str(v).strip().replace(",", ".")) if str(v).strip() != "" else float(default)
+    except (TypeError, ValueError):
+        x = float(default)
+    if x != x or x < 0:   # NaN or negative
+        x = 0.0
+    return min(x, top) if top is not None else x
+
+
+def quote_inputs(given) -> dict:
+    """The quote settings with defaults filled in and anything unknown dropped."""
+    given = given if isinstance(given, dict) else {}
+    out = {}
+    for k, default in QUOTE_DEFAULTS.items():
+        v = given.get(k, default)
+        if isinstance(default, bool):
+            out[k] = bool(v)
+        elif isinstance(default, (int, float)):
+            out[k] = _amount(v, default)
+        elif isinstance(default, dict):
+            out[k] = {str(s): str(p)[:20] for s, p in (v.items() if isinstance(v, dict) else []) if str(p).strip()}
+        else:
+            out[k] = str(v if v is not None else "")[:2000]
+    if out["rate_mode"] not in ("typed", "worked"):
+        out["rate_mode"] = "typed"
+    if out["rounding"] not in QUOTE_ROUNDING:
+        out["rounding"] = QUOTE_DEFAULTS["rounding"]
+    out["currency"] = out["currency"][:6]
+    out["valid_days"] = int(min(out["valid_days"], 3650))
+    return out
+
+
+def machine_rate(q: dict) -> float:
+    """Machine cost per hour: as typed, or (purchase + maintenance) / lifetime hours + power used."""
+    if q.get("rate_mode") != "worked":
+        return _amount(q.get("rate"))
+    life = _amount(q.get("life_hours"))
+    wear = (_amount(q.get("purchase")) + _amount(q.get("maintenance"))) / life if life > 0 else 0.0
+    power = _amount(q.get("watts")) / 1000 * _amount(q.get("kwh_price"))
+    return wear + power
+
+
+def round_up(x: float, step: float) -> float:
+    """Round a price up to the next step (0.5 -> 12.10 becomes 12.50). Step 0 only rounds to cents."""
+    import math
+    if step <= 0:
+        return round(x, 2)
+    return round(math.ceil(round(x / step, 6)) * step, 2)
+
+
+def quote_breakdown(plate: dict, given) -> dict:
+    """Everything the quote shows, worked out from the sliced plate and the quote settings."""
+    q = quote_inputs(given)
+    plate = plate or {}
+    hours = (plate.get("seconds") or 0) / 3600
+    parts = max(int(plate.get("parts") or 1), 1)
+    rate = machine_rate(q)
+    lines, filament, unpriced = [], 0.0, 0
+    for fil in plate.get("filaments") or []:
+        mine = q["filament_prices"].get(str(fil.get("slot")), "")
+        price = _amount(mine) if mine else _amount(fil.get("cost_per_kg"))
+        source = "yours" if mine else ("preset" if price else "none")
+        unpriced += source == "none"
+        cost = (fil.get("grams") or 0) / 1000 * price
+        filament += cost
+        lines.append({"slot": fil.get("slot"), "type": fil.get("type") or "", "colour": fil.get("colour") or "",
+                      "colour_name": fil.get("colour_name") or "", "grams": fil.get("grams") or 0,
+                      "price_kg": round(price, 2), "preset_kg": fil.get("cost_per_kg") or 0, "source": source,
+                      "cost": round(cost, 4)})
+    machine = hours * rate
+    waste = filament * q["waste_pct"] / 100
+    labour = q["labour_plate"] + q["labour_part"] * parts
+    making = machine + filament + waste + labour
+    failure = making * q["failure_pct"] / 100
+    cost = making + failure + q["packaging"]
+    margin = min(q["margin_pct"], MAX_MARGIN_PCT)
+    raw = cost / (1 - margin / 100) if cost else 0.0
+    price = round_up(raw, float(q["rounding"]))
+    return {
+        "hours": hours, "parts": parts, "rate": rate, "filaments": lines, "unpriced": unpriced,
+        "grams": round(sum(l["grams"] for l in lines), 2),
+        "machine": machine, "filament": filament, "waste": waste, "labour": labour, "failure": failure,
+        "packaging": q["packaging"], "cost": cost, "margin_pct": margin, "price_before_rounding": raw,
+        "price": price, "profit": price - cost, "per_part": round(price / parts, 2),
+        "real_margin_pct": (price - cost) / price * 100 if price else 0.0,
+    }
+
+
+def quote_label(number: int, revision: int = 0) -> str:
+    return f"Q-{int(number):04d}" + (f"-R{int(revision)}" if revision else "")
+
+
+def jpeg_size(data: bytes) -> tuple[int, int]:
+    """(width, height) from a JPEG's frame header. Raises ValueError for anything else."""
+    if data[:2] != b"\xff\xd8":
+        raise ValueError("not a JPEG")
+    i = 2
+    while i + 9 < len(data):
+        if data[i] != 0xFF:
+            i += 1
+            continue
+        marker = data[i + 1]
+        if marker in (0xD8, 0x01) or 0xD0 <= marker <= 0xD7:
+            i += 2
+            continue
+        seg = struct.unpack(">H", data[i + 2:i + 4])[0]
+        if marker in (0xC0, 0xC1, 0xC2, 0xC3):
+            h, w = struct.unpack(">HH", data[i + 5:i + 9])
+            return w, h
+        i += 2 + seg
+    raise ValueError("no JPEG frame header")
+
+
+def pdf_from_jpeg(jpeg: bytes) -> bytes:
+    """A one-page PDF showing the picture across a full A4-wide page (height follows the picture)."""
+    w, h = jpeg_size(jpeg)
+    pw = 595.28
+    ph = round(pw * h / w, 2)
+    content = f"q {pw} 0 0 {ph} 0 0 cm /Im0 Do Q".encode()
+    objs = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {pw} {ph}] /Resources << /XObject << /Im0 4 0 R >> >> "
+        f"/Contents 5 0 R >>".encode(),
+        f"<< /Type /XObject /Subtype /Image /Width {w} /Height {h} /ColorSpace /DeviceRGB /BitsPerComponent 8 "
+        f"/Filter /DCTDecode /Length {len(jpeg)} >>\nstream\n".encode() + jpeg + b"\nendstream",
+        f"<< /Length {len(content)} >>\nstream\n".encode() + content + b"\nendstream",
+    ]
+    out = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+    offsets = []
+    for n, body in enumerate(objs, 1):
+        offsets.append(len(out))
+        out += f"{n} 0 obj\n".encode() + body + b"\nendobj\n"
+    xref = len(out)
+    out += f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode()
+    out += b"".join(f"{o:010d} 00000 n \n".encode() for o in offsets)
+    out += f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+    return bytes(out)
+
+
+def save_quote(label: str, jpeg_data_url: str, summary: str) -> str:
+    """Write <storage>/quotes/<label>.pdf (and the copy-summary text beside it). Returns the PDF's path."""
+    m = re.match(r"data:image/jpeg;base64,(.+)", jpeg_data_url or "", re.S)
+    if not m:
+        raise ValueError("The quote picture didn't arrive.")
+    jpeg = base64.b64decode(m.group(1))
+    if len(jpeg) > MAX_QUOTE_JPEG_BYTES:
+        raise ValueError("The quote picture is too big.")
+    if not re.fullmatch(r"Q-\d{4,}(?:-R\d+)?", label):
+        raise ValueError("Bad quote number.")
+    folder = storage_dir() / "quotes"
+    folder.mkdir(parents=True, exist_ok=True)
+    pdf = folder / f"{label}.pdf"
+    pdf.write_bytes(pdf_from_jpeg(jpeg))
+    (folder / f"{label}.txt").write_text(summary or "", encoding="utf-8")
+    return str(pdf)
 
 
 def _explorer_exe() -> str:
@@ -1283,6 +1567,25 @@ class ListingController:
             elif action == "save_prefs":
                 given = data.get("prefs", {})
                 self.save(**{k: given[k] for k in DEFAULT_PREFS if k in given})
+            elif action == "quote":
+                self.quote(data)
+            elif action == "quote_new":
+                self.save(quote_cur=None)
+                self.quote(data)
+            elif action == "quote_revision":
+                cur = self.config().get("quote_cur")
+                if isinstance(cur, dict) and cur.get("n"):
+                    self.save(quote_cur={"n": int(cur["n"]), "rev": int(cur.get("rev") or 0) + 1})
+                else:
+                    self.send({"type": "toast", "text": "Save this quote as a PDF first, then make a revision of it."})
+                self.quote(data)
+            elif action == "quote_logo":
+                logo = data.get("logo") or ""
+                if logo and (len(logo) > MAX_LOGO_CHARS or not re.match(r"data:image/(png|jpeg);base64,", logo)):
+                    raise ValueError("That logo picture is too big. Pick a smaller one.")
+                self.save(quote_logo=logo)
+            elif action == "quote_pdf":
+                self.quote_pdf(data)
             elif action == "save":
                 plate = self._plates.get(data.get("path") or "") or {}
                 out = save_listing(data.get("title") or "listing", data.get("platform") or "listing",
@@ -1332,6 +1635,34 @@ class ListingController:
                     open_in_system_browser(url)
         except Exception as exc:
             self.send({"type": "error", "error": f"{type(exc).__name__}: {exc}"})
+
+    # -- price quotes
+    def quote_number(self) -> tuple[int, int, bool]:
+        """(number, revision, saved): the quote being worked on, or the next free number if none is."""
+        cfg = self.config()
+        cur = cfg.get("quote_cur")
+        if isinstance(cur, dict) and cur.get("n"):
+            return int(cur["n"]), int(cur.get("rev") or 0), True
+        return int(cfg.get("quote_last") or 0) + 1, 0, False
+
+    def quote(self, data):
+        inputs = quote_inputs(data.get("inputs") if "inputs" in data else self.config().get("quote"))
+        if "inputs" in data:
+            self.save(quote=inputs)
+        plate = self._plates.get(data.get("path") or "") or {}
+        n, rev, saved = self.quote_number()
+        self.send({"type": "quote", "result": quote_breakdown(plate, inputs), "number": quote_label(n, rev),
+                   "saved": saved, "inputs": inputs})
+
+    def quote_pdf(self, data):
+        n, rev, saved = self.quote_number()
+        label = quote_label(n, rev)
+        if data.get("number") and data.get("number") != label:
+            raise ValueError("The quote number changed. Press Save PDF again.")
+        path = save_quote(label, data.get("jpeg") or "", data.get("summary") or "")
+        if not saved:
+            self.save(quote_last=n, quote_cur={"n": n, "rev": 0})
+        self.send({"type": "quote_saved", "path": path, "number": label})
 
     # -- plates
     def send_plates(self, wanted: str):
@@ -1980,6 +2311,19 @@ a{color:var(--accent-hi);cursor:pointer}
 .site .how{font-size:11.5px;color:var(--muted)}
 .badge{font-size:11px;border-radius:999px;padding:1px 8px;border:1px solid var(--border);color:var(--muted)}
 .badge.auto{border-color:var(--ok);color:var(--le-ok-text)}
+.qgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:10px;align-items:start}
+.qgrid .card{margin:0}
+.q2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.qtab{width:100%;border-collapse:collapse;margin:6px 0;font-size:12.5px}
+.qtab th{text-align:left;color:var(--muted);font-weight:600;padding:3px 4px}
+.qtab td{padding:3px 4px;border-top:1px solid var(--border)}
+.qtab td.n{text-align:right;white-space:nowrap}
+.qtab tr.tot td{font-weight:700}
+.qtab .inp{padding:3px 6px;width:90px}
+.qtab .sw{display:inline-block;width:12px;height:12px;border-radius:3px;border:1px solid var(--border)}
+.qprice{font-size:28px;font-weight:800;color:var(--accent);margin:10px 0 4px}
+.qprice small{font-size:12px;color:var(--muted);font-weight:600;margin-left:8px}
+.qnum{font-weight:700;color:var(--accent)}
 .card.helper{border-color:color-mix(in srgb,var(--rl-accent) 55%,transparent)}
 .status{grid-column:2/4;font-size:12px}
 .status.ok{color:var(--le-ok-text)}.status.err{color:var(--danger)}.status.busy{color:var(--accent-hi)}
@@ -2118,7 +2462,7 @@ a{color:var(--accent-hi);cursor:pointer}
 <div class="app">
   <div class="top">
     <div class="brand">Listing Exporter<small id="ver"></small></div>
-    <div class="seg"><button id="vWrite" class="on">✍️ Write</button><button id="vUpload">🚀 Upload</button></div>
+    <div class="seg"><button id="vWrite" class="on">✍️ Write</button><button id="vUpload">🚀 Upload</button><button id="vQuote">💲 Quote</button></div>
     <div class="spacer"></div>
     <span id="rlLangBox"></span>
     <select id="plate" style="max-width:480px"></select>
@@ -2174,6 +2518,75 @@ a{color:var(--accent-hi);cursor:pointer}
         <span class="facts">Nothing is posted until you check every listing and click <b>Confirm</b>.</span>
       </div>
       <div id="assist" style="margin-top:16px"></div>
+    </div>
+
+    <div class="right" id="quoteView" style="display:none">
+      <div class="qgrid">
+        <div class="card">
+          <b>From the plate</b>
+          <div class="facts" id="qPlate">Slice a plate in OrcaSlicer, then press ⟳ Refresh.</div>
+          <table class="qtab" id="qFil"></table>
+          <div class="facts">Prices per kg come from your filament presets in OrcaSlicer. Type your own price to use it instead.</div>
+        </div>
+        <div class="card">
+          <b>Machine</b>
+          <label class="chk"><input type="radio" name="qMode" id="qModeTyped" value="typed" checked> I know my hourly rate</label>
+          <label class="chk"><input type="radio" name="qMode" id="qModeWorked" value="worked"> Work it out for me</label>
+          <div id="qTyped"><label>Machine cost per hour</label><input class="inp q" id="q_rate" inputmode="decimal"></div>
+          <div id="qWorked" style="display:none">
+            <div class="q2"><div><label>Purchase price</label><input class="inp q" id="q_purchase" inputmode="decimal"></div>
+              <div><label>Lifetime (hours)</label><input class="inp q" id="q_life_hours" inputmode="decimal"></div></div>
+            <label>Maintenance over its life (nozzles, belts, parts)</label><input class="inp q" id="q_maintenance" inputmode="decimal">
+            <div class="q2"><div><label>Average power (watts)</label><input class="inp q" id="q_watts" inputmode="decimal"></div>
+              <div><label>Electricity price per kWh</label><input class="inp q" id="q_kwh_price" inputmode="decimal"></div></div>
+          </div>
+          <div class="facts" id="qRate"></div>
+        </div>
+        <div class="card">
+          <b>Labour and extras</b>
+          <div class="q2"><div><label>Labour per plate</label><input class="inp q" id="q_labour_plate" inputmode="decimal"></div>
+            <div><label>Labour per part</label><input class="inp q" id="q_labour_part" inputmode="decimal"></div></div>
+          <div class="q2"><div><label>Failed prints (%)</label><input class="inp q" id="q_failure_pct" inputmode="decimal"></div>
+            <div><label>Filament waste (%)</label><input class="inp q" id="q_waste_pct" inputmode="decimal"></div></div>
+          <label>Packaging</label><input class="inp q" id="q_packaging" inputmode="decimal">
+        </div>
+        <div class="card">
+          <b>Price</b>
+          <div class="q2"><div><label>Target margin (%)</label><input class="inp q" id="q_margin_pct" inputmode="decimal"></div>
+            <div><label>Round the price up to</label><select class="q" id="q_rounding">
+              <option value="0">No rounding</option><option value="0.05">0.05</option><option value="0.1">0.10</option>
+              <option value="0.5">0.50</option><option value="1">1</option><option value="5">5</option><option value="10">10</option></select></div></div>
+          <label>Currency sign</label><input class="inp q" id="q_currency" style="width:90px">
+          <div class="qprice" id="qPrice">–</div>
+          <table class="qtab" id="qLines"></table>
+        </div>
+        <div class="card">
+          <b>Quote</b> <span class="qnum" id="qNum" translate="no"></span> <span class="facts" id="qNumNote"></span>
+          <label>Customer</label><input class="inp q" id="q_customer" placeholder="Name or business">
+          <label>Notes on the quote</label><textarea class="q" id="q_notes" rows="2" placeholder="e.g. Colours as discussed. Pick-up or post."></textarea>
+          <div class="q2"><div><label>Valid for (days)</label><input class="inp q" id="q_valid_days" inputmode="numeric"></div><div></div></div>
+          <label class="chk"><input type="checkbox" class="q" id="q_show_breakdown"> Show the cost breakdown on the PDF</label>
+          <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">
+            <button class="btn primary" id="qPdf">Save PDF</button>
+            <button class="btn" id="qCopy">Copy summary</button>
+            <button class="btn" id="qRev" title="Same quote number with -R1, -R2… after you change it">New revision</button>
+            <button class="btn" id="qNew" title="Start the next quote number">New quote</button>
+          </div>
+          <div class="facts" id="qSaved" style="margin-top:6px"></div>
+        </div>
+        <div class="card">
+          <b>Your business</b>
+          <label>Business name</label><input class="inp q" id="q_business">
+          <label>Details (address, phone, email, ABN…)</label><textarea class="q" id="q_details" rows="3"></textarea>
+          <label>Logo (optional)</label>
+          <div class="row" style="gap:8px;align-items:center">
+            <label class="btn small" style="margin:0;color:var(--fg)">Choose a logo<input type="file" id="qLogoPick" accept=".png,.jpg,.jpeg" style="display:none"></label>
+            <button class="btn small" id="qLogoClear">Remove</button>
+            <img id="qLogo" alt="" style="max-height:40px;max-width:160px;display:none">
+          </div>
+        </div>
+      </div>
+      <canvas id="qCanvas" width="1240" height="1754" style="display:none"></canvas>
     </div>
   </div>
 </div>
@@ -2581,9 +2994,14 @@ function showPlate(){
 }
 
 /* ---------- Upload view ---------- */
+let VIEW = "write";
 function setView(v){
   $("vWrite").classList.toggle("on", v === "write"); $("vUpload").classList.toggle("on", v === "upload");
+  $("vQuote").classList.toggle("on", v === "quote");
   $("writeView").style.display = v === "write" ? "" : "none"; $("uploadView").style.display = v === "upload" ? "" : "none";
+  $("quoteView").style.display = v === "quote" ? "" : "none";
+  VIEW = v;
+  if (v === "quote") qAsk(true);
   renderSites();
 }
 /* the plate's own files: an STL per object + the saved project 3MF, made by Python */
@@ -2781,6 +3199,7 @@ function applyPrefs(p){
     : (Object.keys(CATEGORIES).find(c => CATEGORIES[c].tv === PREFS.tv_category && PREFS.tv_category !== "3D Printing") || OTHER_CAT);
   $("signoff").value = PREFS.signoff || ""; $("emoji").checked = PREFS.emoji !== false;
   SELECTED.thingiverse = !!PREFS.tv_signed_in;
+  qSetLogo(PREFS.quote_logo || "");
 }
 let saveTimer = null;
 function savePrefs(){
@@ -2789,6 +3208,194 @@ function savePrefs(){
     signoff:$("signoff").value, emoji:$("emoji").checked, platform:PLATFORM,
     tv_client_id:PREFS.tv_client_id || "", category:$("category").value, tv_publish:PREFS.tv_publish !== false}}), 400);
 }
+
+function esc(s){ return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+/* ---------- Quote view: price quote from the sliced plate ----------
+   Python works out the sums (quote_breakdown) every time a box changes; the page shows them, draws the
+   quote on a canvas and sends the picture back to be saved as a PDF in the plugin's storage folder. */
+const Q_KEYS = ["rate","purchase","life_hours","maintenance","watts","kwh_price","labour_plate","labour_part",
+  "failure_pct","waste_pct","packaging","margin_pct","rounding","currency","business","details","customer","notes",
+  "valid_days","show_breakdown"];
+let QUOTE = null, QNUM = "", QSAVED = false, QFILLED = false, QFIL_FOR = "", QLOGO = "", qTimer = null;
+
+function qLocale(){ return LANG === "pt" ? "pt-BR" : undefined; }
+function money(x){
+  const cur = $("q_currency").value || "";
+  return cur + Number(x || 0).toLocaleString(qLocale(), {minimumFractionDigits:2, maximumFractionDigits:2});
+}
+function num(x, d){ return Number(x || 0).toLocaleString(qLocale(), {maximumFractionDigits: d ?? 1}); }
+function hoursText(h){
+  const m = Math.round((h || 0) * 60), hh = Math.floor(m / 60), mm = m % 60;
+  return hh ? `${hh}h ${mm}m` : `${mm}m`;
+}
+function partsText(n){ return n === 1 ? T("1 part") : L("{n} parts", {n}); }
+function qMode(){ return $("qModeWorked").checked ? "worked" : "typed"; }
+
+function qInputs(){
+  const out = {rate_mode: qMode(), filament_prices: {}};
+  Q_KEYS.forEach(k => { const e = $("q_" + k); out[k] = e.type === "checkbox" ? e.checked : e.value; });
+  document.querySelectorAll("#qFil input[data-slot]").forEach(e => { if (e.value.trim()) out.filament_prices[e.dataset.slot] = e.value.trim(); });
+  return out;
+}
+function qFill(q){
+  Q_KEYS.forEach(k => { const e = $("q_" + k); if (!e || q[k] === undefined) return;
+    if (e.type === "checkbox") e.checked = !!q[k]; else e.value = q[k]; });
+  $("qModeWorked").checked = q.rate_mode === "worked"; $("qModeTyped").checked = q.rate_mode !== "worked";
+  QFILLED = true; QFIL_FOR = ""; qShowMode();
+}
+function qShowMode(){ $("qTyped").style.display = qMode() === "typed" ? "" : "none"; $("qWorked").style.display = qMode() === "worked" ? "" : "none"; }
+function qAsk(now){
+  clearTimeout(qTimer);
+  const go = () => send({action:"quote", path: PLATE ? PLATE.path : "", ...(QFILLED ? {inputs: qInputs()} : {})});
+  if (now) go(); else qTimer = setTimeout(go, 250);
+}
+
+function qRenderFilaments(r){
+  const key = (PLATE ? PLATE.path : "") + "|" + r.filaments.map(f => f.slot).join(",");
+  if (key !== QFIL_FOR) {
+    const mine = (PREFS.quote && PREFS.quote.filament_prices) || {};
+    $("qFil").innerHTML = r.filaments.length ? `<tr><th></th><th>Filament</th><th>Grams</th><th>Price per kg</th><th>Cost</th></tr>` +
+      r.filaments.map(f => `<tr><td><span class="sw" style="background:${esc(f.colour || "#888")}"></span></td>
+        <td translate="no">${esc(f.type || "?")}</td><td>${num(f.grams)} g</td>
+        <td><input class="inp" data-slot="${f.slot}" inputmode="decimal" value="${esc(mine[f.slot] || "")}" placeholder="${f.preset_kg ? num(f.preset_kg, 2) : T("no price")}"></td>
+        <td data-cost="${f.slot}"></td></tr>`).join("") : "";
+    document.querySelectorAll("#qFil input[data-slot]").forEach(e => e.addEventListener("input", () => qAsk()));
+    QFIL_FOR = key;
+  }
+  r.filaments.forEach(f => { const c = document.querySelector(`#qFil [data-cost="${f.slot}"]`); if (c) c.textContent = money(f.cost); });
+}
+function qLines(r){
+  const rows = [
+    [L("Machine time ({time} at {rate} an hour)", {time: hoursText(r.hours), rate: money(r.rate)}), r.machine],
+    [L("Filament ({g} g)", {g: num(r.grams)}), r.filament],
+    [T("Filament waste"), r.waste],
+    [T("Labour"), r.labour],
+    [T("Failed prints allowance"), r.failure],
+    [T("Packaging"), r.packaging],
+  ];
+  return rows.filter(x => x[1] > 0.0049);
+}
+function qRender(){
+  const r = QUOTE; if (!r) return;
+  $("qPlate").innerHTML = PLATE ? `<b>${esc(hoursText(r.hours))}</b> · <b>${esc(partsText(r.parts))}</b> · <b>${num(r.grams)} g</b>` +
+    (r.unpriced ? ` · <span style="color:var(--danger,#f87171)">${esc(T("A filament has no price: type one in."))}</span>` : "")
+    : T("Slice a plate in OrcaSlicer, then press ⟳ Refresh.");
+  qRenderFilaments(r);
+  $("qRate").textContent = L("Machine cost: {rate} an hour", {rate: money(r.rate)});
+  $("qPrice").innerHTML = `${esc(money(r.price))}<small>${r.parts > 1 ? esc(L("{price} per part", {price: money(r.per_part)})) : ""}</small>`;
+  $("qLines").innerHTML = qLines(r).map(x => `<tr><td>${esc(x[0])}</td><td class="n">${esc(money(x[1]))}</td></tr>`).join("") +
+    `<tr class="tot"><td>${esc(T("Cost"))}</td><td class="n">${esc(money(r.cost))}</td></tr>` +
+    `<tr><td>${esc(L("Profit ({pct}% of the price)", {pct: num(r.real_margin_pct, 0)}))}</td><td class="n">${esc(money(r.profit))}</td></tr>`;
+  $("qNum").textContent = QNUM;
+  $("qNumNote").textContent = QSAVED ? "" : T("(new: the number is kept when you save the PDF)");
+}
+
+function qTitle(){ return $("title").value.trim() || titleGuess() || (PLATE && PLATE.objects[0]) || T("3D print"); }
+function qDates(){
+  const now = new Date(), days = parseInt($("q_valid_days").value) || 0, until = new Date(now.getTime() + days * 86400000);
+  return {today: now.toLocaleDateString(qLocale()), until: until.toLocaleDateString(qLocale()), days};
+}
+function qMaterials(r){ return r.filaments.map(f => `${f.type || "?"}${f.colour_name ? " " + f.colour_name : ""} ${num(f.grams)} g`).join(", "); }
+function qSummary(){
+  const r = QUOTE, d = qDates(), cust = $("q_customer").value.trim(), lines = [];
+  lines.push(L("Quote {number}", {number: QNUM}) + " · " + d.today);
+  if (cust) lines.push(L("For: {name}", {name: cust}));
+  lines.push(L("Item: {title}", {title: qTitle()}));
+  lines.push(L("Print time {time} · {parts}", {time: hoursText(r.hours), parts: partsText(r.parts)}));
+  if (r.filaments.length) lines.push(L("Material: {list}", {list: qMaterials(r)}));
+  lines.push(L("Price: {price}", {price: money(r.price)}) + (r.parts > 1 ? " (" + L("{price} per part", {price: money(r.per_part)}) + ")" : ""));
+  if ($("q_notes").value.trim()) lines.push($("q_notes").value.trim());
+  if (d.days) lines.push(L("Valid for {days} days, until {date}.", {days: d.days, date: d.until}));
+  if ($("q_business").value.trim()) lines.push("— " + $("q_business").value.trim());
+  return lines.join("\n");
+}
+
+function loadImg(src){ return new Promise(ok => { if (!src) return ok(null); const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; }); }
+function wrapText(ctx, text, x, y, maxW, lh){
+  for (const para of String(text).split("\n")) {
+    let line = "";
+    for (const word of para.split(/\s+/)) {
+      const t = line ? line + " " + word : word;
+      if (ctx.measureText(t).width > maxW && line) { ctx.fillText(line, x, y); y += lh; line = word; } else line = t;
+    }
+    ctx.fillText(line, x, y); y += lh;
+  }
+  return y;
+}
+async function qDraw(){
+  const r = QUOTE, c = $("qCanvas"), ctx = c.getContext("2d"), W = c.width, M = 90, d = qDates();
+  const font = (px, b) => `${b ? "bold " : ""}${px}px "Segoe UI", Arial, sans-serif`;
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, W, c.height); ctx.textBaseline = "alphabetic";
+  let y = M;
+  const logo = await loadImg(QLOGO), thumb = await loadImg(PLATE && PLATE.thumbnail);
+  if (logo) { const s = Math.min(360 / logo.width, 150 / logo.height, 1); ctx.drawImage(logo, M, y, logo.width * s, logo.height * s); y += logo.height * s + 30; }
+  ctx.fillStyle = "#111"; ctx.font = font(34, true); y = wrapText(ctx, $("q_business").value.trim(), M, y + 30, 620, 42);
+  ctx.fillStyle = "#444"; ctx.font = font(22); y = wrapText(ctx, $("q_details").value.trim(), M, y, 620, 30);
+  ctx.textAlign = "right"; ctx.fillStyle = "#f97316"; ctx.font = font(64, true); ctx.fillText(T("Quote"), W - M, M + 60);
+  ctx.fillStyle = "#111"; ctx.font = font(30, true); ctx.fillText(QNUM, W - M, M + 105);
+  ctx.fillStyle = "#444"; ctx.font = font(22); ctx.fillText(L("Date: {date}", {date: d.today}), W - M, M + 145);
+  if (d.days) ctx.fillText(L("Valid until {date}", {date: d.until}), W - M, M + 178);
+  ctx.textAlign = "left";
+  y = Math.max(y, M + 210) + 20;
+  ctx.strokeStyle = "#ddd"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(M, y); ctx.lineTo(W - M, y); ctx.stroke(); y += 50;
+  const cust = $("q_customer").value.trim();
+  if (cust) { ctx.fillStyle = "#666"; ctx.font = font(22); ctx.fillText(T("For"), M, y); ctx.fillStyle = "#111"; ctx.font = font(30, true); ctx.fillText(cust, M, y + 38); y += 90; }
+  const top = y, tx = thumb ? M + 290 : M;
+  if (thumb) { ctx.fillStyle = "#f3f3f3"; ctx.fillRect(M, y, 260, 260); const s = Math.min(240 / thumb.width, 240 / thumb.height); ctx.drawImage(thumb, M + 130 - thumb.width * s / 2, y + 130 - thumb.height * s / 2, thumb.width * s, thumb.height * s); }
+  ctx.fillStyle = "#111"; ctx.font = font(36, true); y = wrapText(ctx, qTitle(), tx, y + 36, W - M - tx, 44);
+  ctx.fillStyle = "#444"; ctx.font = font(24);
+  if (PLATE && PLATE.objects.length > 1) y = wrapText(ctx, PLATE.objects.join(", "), tx, y + 6, W - M - tx, 32);
+  y = wrapText(ctx, L("Print time {time} · {parts}", {time: hoursText(r.hours), parts: partsText(r.parts)}), tx, y + 10, W - M - tx, 32);
+  if (r.filaments.length) y = wrapText(ctx, L("Material: {list}", {list: qMaterials(r)}), tx, y, W - M - tx, 32);
+  y = Math.max(y, top + 260) + 50;
+  const row = (label, amount, bold) => { ctx.font = font(26, bold); ctx.fillStyle = bold ? "#111" : "#333"; ctx.fillText(label, M, y);
+    ctx.textAlign = "right"; ctx.fillText(amount, W - M, y); ctx.textAlign = "left"; y += 44; };
+  if ($("q_show_breakdown").checked) {
+    qLines(r).forEach(x => row(x[0], money(x[1])));
+    if (Math.abs(r.price - r.cost) > 0.0049) row(T("Margin"), money(r.price - r.cost));
+    y += 6;
+  }
+  ctx.strokeStyle = "#111"; ctx.beginPath(); ctx.moveTo(M, y - 30); ctx.lineTo(W - M, y - 30); ctx.stroke(); y += 20;
+  ctx.font = font(34, true); ctx.fillStyle = "#111"; ctx.fillText(T("Total"), M, y);
+  ctx.textAlign = "right"; ctx.font = font(56, true); ctx.fillStyle = "#f97316"; ctx.fillText(money(r.price), W - M, y + 8); ctx.textAlign = "left"; y += 50;
+  if (r.parts > 1) { ctx.textAlign = "right"; ctx.font = font(24); ctx.fillStyle = "#444"; ctx.fillText(L("{price} per part", {price: money(r.per_part)}), W - M, y); ctx.textAlign = "left"; y += 40; }
+  y += 30;
+  if ($("q_notes").value.trim()) { ctx.font = font(24); ctx.fillStyle = "#333"; y = wrapText(ctx, $("q_notes").value.trim(), M, y, W - 2 * M, 34) + 10; }
+  ctx.font = font(22); ctx.fillStyle = "#666";
+  const foot = (d.days ? L("Valid for {days} days, until {date}.", {days: d.days, date: d.until}) + " " : "") + T("Thank you!");
+  wrapText(ctx, foot, M, c.height - M, W - 2 * M, 30);
+  return c.toDataURL("image/jpeg", 0.9);
+}
+async function qSavePdf(){
+  if (!PLATE || !QUOTE) return toast("Slice a plate in OrcaSlicer first.", true);
+  $("qPdf").disabled = true;
+  try { send({action:"quote_pdf", number: QNUM, jpeg: await qDraw(), summary: qSummary()}); }
+  finally { setTimeout(() => $("qPdf").disabled = false, 800); }
+}
+function qPickLogo(file){
+  if (!file) return;
+  const rd = new FileReader();
+  rd.onload = async () => {
+    const img = await loadImg(rd.result); if (!img) return toast("That picture couldn't be read.", true);
+    const s = Math.min(600 / img.width, 300 / img.height, 1), cv = document.createElement("canvas");
+    cv.width = Math.max(1, Math.round(img.width * s)); cv.height = Math.max(1, Math.round(img.height * s));
+    cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+    qSetLogo(cv.toDataURL("image/png")); send({action:"quote_logo", logo: QLOGO});
+  };
+  rd.readAsDataURL(file);
+}
+function qSetLogo(src){ QLOGO = src || ""; $("qLogo").src = QLOGO; $("qLogo").style.display = QLOGO ? "" : "none"; }
+
+document.querySelectorAll("#quoteView .q").forEach(e => e.addEventListener(e.tagName === "SELECT" || e.type === "checkbox" ? "change" : "input", () => qAsk()));
+["qModeTyped","qModeWorked"].forEach(id => $(id).addEventListener("change", () => { qShowMode(); qAsk(); }));
+$("q_currency").addEventListener("input", qRender);
+$("qPdf").onclick = qSavePdf;
+$("qCopy").onclick = () => QUOTE && PLATE ? copyText(qSummary()) : toast("Slice a plate in OrcaSlicer first.", true);
+$("qRev").onclick = () => send({action:"quote_revision", path: PLATE ? PLATE.path : "", inputs: qInputs()});
+$("qNew").onclick = () => send({action:"quote_new", path: PLATE ? PLATE.path : "", inputs: qInputs()});
+$("qLogoPick").onchange = e => { qPickLogo(e.target.files[0]); e.target.value = ""; };
+$("qLogoClear").onclick = () => { qSetLogo(""); send({action:"quote_logo", logo: ""}); };
 
 /* ---------- wiring ---------- */
 ["title","summary","about","tips","tags"].forEach(id => $(id).addEventListener("input", render));
@@ -2805,6 +3412,7 @@ $("save").onclick = () => {
 };
 $("vWrite").onclick = () => setView("write");
 $("vUpload").onclick = () => setView("upload");
+$("vQuote").onclick = () => setView("quote");
 $("autoAgain").onclick = () => autoFiles(true);
 $("review").onclick = openReview;
 $("cancelReview").onclick = () => $("modal").classList.remove("on");
@@ -2812,7 +3420,7 @@ $("confirm").onclick = confirmUpload;
 
 orca.onMessage(msg => {
   // The language box: the hint is set from code, so it is redone in the new language.
-  if (rlI18nMessage(msg)) { $("hint").innerHTML = T(PLATFORMS[PLATFORM].hint); return; }
+  if (rlI18nMessage(msg)) { $("hint").innerHTML = T(PLATFORMS[PLATFORM].hint); QFIL_FOR = ""; qRender(); return; }
   if (msg.type === "init") {
     $("ver").textContent = "v" + msg.version; PROJECT = msg.project || ""; applyPrefs(msg.prefs);
     const sel = $("plate"); sel.innerHTML = "";
@@ -2820,7 +3428,7 @@ orca.onMessage(msg => {
     msg.plates.forEach(p => { const o = el("option", "", p.label); o.value = p.path; sel.append(o); });
     PLATE = msg.plate; if (PLATE) sel.value = PLATE.path; showPlate();
   } else if (msg.type === "plate") {
-    PLATE = msg.plate; showPlate();
+    PLATE = msg.plate; showPlate(); if (VIEW === "quote") qAsk(true);
   } else if (msg.type === "prefs") {
     const wasIn = PREFS.tv_signed_in; PREFS = msg.prefs || {}; if (PREFS.tv_signed_in && !wasIn) SELECTED.thingiverse = true; renderSites();
   } else if (msg.type === "saved") {
@@ -2848,6 +3456,15 @@ orca.onMessage(msg => {
     STATUS[msg.site] = {cls:"err", text:"Failed: " + msg.error}; renderSites(); toast("Thingiverse upload failed.", true);
   } else if (msg.type === "toast") {
     toast(msg.text);
+  } else if (msg.type === "quote") {
+    if (!QFILLED && msg.inputs) qFill(msg.inputs);
+    QUOTE = msg.result; QNUM = msg.number; QSAVED = msg.saved; qRender();
+  } else if (msg.type === "quote_saved") {
+    QNUM = msg.number; QSAVED = true; qRender();
+    $("qSaved").innerHTML = "";
+    $("qSaved").append(el("span", "", L("Saved {number} as a PDF.", {number: msg.number}) + " "),
+      Object.assign(el("a", "", T("Show it")), {href: "#", onclick: e => { e.preventDefault(); send({action:"reveal", path: msg.path}); }}));
+    toast(L("Saved {number} as a PDF.", {number: msg.number}));
   } else if (msg.type === "error") {
     toast(msg.error, true);
   }

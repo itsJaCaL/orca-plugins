@@ -45,7 +45,7 @@ PLUGINS = [
                  "lifecycle event feed, slicing-pipeline probe, captured plugin output and\n"
                  "crashes, Orca's log (permission blocks), a Python console, a bridge timing\n"
                  "test and a one-click Markdown debug report."),
-    dict(folder="Listing Exporter", name="Listing Exporter", version="1.2.0", kind="Pages tab",
+    dict(folder="Listing Exporter", name="Listing Exporter", version="1.3.0", kind="Pages tab",
          description="Write your model listing from the sliced plate, post it to Thingiverse, and fill the upload forms on every other site.",
          summary="Reads the sliced plate (preview picture, print time, filament, settings) and writes\n"
                  "the title, summary, description, print settings and tags for each model site.\n"
