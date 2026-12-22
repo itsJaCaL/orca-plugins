@@ -3,7 +3,7 @@
 Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
 Paste the top entry into the Orca Cloud **Changelog** box when you publish.
 
-## 1.8.0 (test build, not published yet)
+## 1.8.0 (published 2026-12-22 via GitHub)
 
 K1 cameras, a printers panel beside the slicer, camera zoom and snapshots, and preset sets.
 
@@ -16,13 +16,13 @@ K1 cameras, a printers panel beside the slicer, camera zoom and snapshots, and p
 - **Your queue and print log survive a reinstall.** They now live in `orca_plugins\creality_workbench_data` next to the plugins, instead of inside the plugin's own folder. They're moved there the first time 1.8.0 starts. Creality Cloud Uploader can add prints to the same queue.
 - Every new text has Portuguese too.
 
-## 1.7.0 (test build, not published yet)
+## 1.7.0 (not published separately, included in 1.8.0)
 
 - **Em português.** The tab, its messages and the plugin's OrcaSlicer pop-ups are now in Portuguese (Brazil) as well as English. The plugin picks the language by itself from OrcaSlicer's or your computer's language. To choose it yourself, use the new language box in the top bar (Auto, English or Português). Technical names like G-code stay as they are. Thanks @lenonmoreschi for asking.
 - Printer names, file names and G-code stay as they are.
 - Nothing else changes: printing, the queue, controls and stats work exactly as in 1.6.0, and the log stays in English.
 
-## 1.6.0 (test build, not published yet)
+## 1.6.0 (not published separately, included in 1.8.0)
 
 A print queue, filament costs, time-lapses and Print again.
 
@@ -33,7 +33,7 @@ A print queue, filament costs, time-lapses and Print again.
 - **🔔 Alerts are now off unless you turn them on.** The new Alerts button above the cards switches the OrcaSlicer pop-ups for finished, failed and paused prints (a JKS prompt or a filament runout pauses too). With alerts on and a print queued, the "finished" pop-up says what's next. With alerts off, Workbench no longer checks the printers in the background.
 - **Sending to several printers is easier to find.** The tab is now "📤 Send to printers", there's a "📤 Send to several" button above the cards, and step 2 says you can tick one or several.
 
-## 1.5.0 (test build, not published yet)
+## 1.5.0 (not published separately, included in 1.8.0)
 
 A camera on the dashboard and a tidier printer window.
 
@@ -44,7 +44,7 @@ A camera on the dashboard and a tidier printer window.
 - **More than 60 files:** "Show 60 more" carries on reading older files from where it stopped (up to 2000). There's a "Find a file" box when the list is long.
 - **Clearer stats:** the per-printer table now shows failed and cancelled prints too. Prints Creality Cloud never got the end of count as "No result" instead of looking like failures, and a "Printing" record older than 4 days counts as "No result" too. Prints saved without a printer name show as "Raspberry Pi (CrealityBridge)", with a note explaining it. The History tab can filter on "No result".
 
-## 1.4.0 (test build, not published yet)
+## 1.4.0 (not published separately, included in 1.8.0)
 
 More to see, more to control, and it feels quicker.
 

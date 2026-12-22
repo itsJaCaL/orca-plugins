@@ -3,13 +3,13 @@
 Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
 Paste the top entry into the Orca Cloud **Changelog** box when you publish.
 
-## 1.10.0 (not published yet)
+## 1.10.0 (published 2026-12-22 via GitHub)
 
 - **📋 Add to Workbench queue.** A new button that saves the plate to your Creality Cloud files and lines it up in Creality Cloud Workbench's queue for the chosen printer. Nothing goes to the printer: start it from Workbench when the bed is clear. Needs Workbench 1.8.0 or newer.
 - CFS slot matching and the browser sign-in now use the same shared code as Workbench and the Model Browser, so all three pick slots the same way. Slots with nothing loaded are no longer picked.
 - Asks for one more folder: `orca_plugins\creality_workbench_data`, where Workbench keeps its queue.
 
-## 1.9.0 (not published yet)
+## 1.9.0 (not published separately, included in 1.10.0)
 
 - **Em português.** The tab, its messages and the plugin's OrcaSlicer pop-ups are now in Portuguese (Brazil) as well as English. The plugin picks the language by itself from OrcaSlicer's or your computer's language. To choose it yourself, use the new language box next to your account name (Auto, English or Português). Technical names like CFS and G-code stay as they are. Thanks @lenonmoreschi, who offered to check the wording.
 - Nothing else changes: uploads, prints and the log work exactly as in 1.8.5, and the log stays in English.
