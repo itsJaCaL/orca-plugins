@@ -189,6 +189,17 @@ def sym_workbench(w, mini):
     return out + cube(324, 330, 92, "purple")
 
 
+def sym_holiday(w, mini):
+    lt, md, dk = PALETTES["green"]
+    fill = "none" if mini else "#0f2e1b"
+    r = 40 if mini else 32
+    balls = "".join(f'<circle cx="{x}" cy="{y}" r="{r}" fill="{c}"/>' for x, y, c in
+                    ((530, 440, "#fbbf24"), (440, 606, "#ef4444"), (590, 672, "#60a5fa")))
+    return (f'<path d="M512 790v96" stroke="#b45309" stroke-width="{w * 1.4:.0f}" stroke-linecap="round"/>'
+            f'<path d="M512 196L342 420h84L292 600h104L236 790h552L628 600h104L598 420h84z" fill="{fill}" stroke="{md}" '
+            f'stroke-width="{w}" stroke-linejoin="round"/>{balls}<circle cx="512" cy="186" r="{r * 1.35:.0f}" fill="#fbbf24"/>')
+
+
 PLUGINS = {
     "Local Model Library": sym_library,
     "Creality Cloud Browser": sym_browser,
@@ -198,6 +209,7 @@ PLUGINS = {
     "Orca Mega Debugger": sym_debugger,
     "MagForge": sym_magforge,
     "Listing Exporter": sym_listing,
+    "Holiday Pop-ups": sym_holiday,
     "Workbench for Creality Cloud": sym_workbench,
 }
 

@@ -36,6 +36,7 @@ on:
           - Creality Cloud Uploader
           - Creality Print Profile Bridge
           - Dynamic Flow Temp
+          - Holiday Pop-ups
           - Listing Exporter
           - Local Model Library
           - MagForge
@@ -56,6 +57,7 @@ env:
     Creality Cloud Uploader|creality_cloud_direct_uploader_any_any.py|ORCA_ID_CREALITY_CLOUD_UPLOADER
     Creality Print Profile Bridge|Creality_Profile_Bridge_any_any.py|ORCA_ID_CREALITY_PRINT_PROFILE_BRIDGE
     Dynamic Flow Temp|Dynamic_Flow_Temp_any_any.py|ORCA_ID_DYNAMIC_FLOW_TEMP
+    Holiday Pop-ups|Holiday_Popups_any_any.py|ORCA_ID_HOLIDAY_POPUPS
     Listing Exporter|Listing_Exporter_any_any.py|ORCA_ID_LISTING_EXPORTER
     Local Model Library|Local_Model_Library_any_any.py|ORCA_ID_LOCAL_MODEL_LIBRARY
     MagForge|MagForge_any_any.py|ORCA_ID_MAGFORGE

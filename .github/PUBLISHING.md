@@ -33,6 +33,7 @@ A feature version (1.8.x to 1.9.0) is only released if that plugin's `DESCRIPTIO
 | Cloud Uploader for Creality | `ORCA_ID_CREALITY_CLOUD_UPLOADER` |
 | Profile Bridge for Creality Print | `ORCA_ID_CREALITY_PRINT_PROFILE_BRIDGE` |
 | Dynamic Flow Temp | `ORCA_ID_DYNAMIC_FLOW_TEMP` |
+| Holiday Pop-ups | `ORCA_ID_HOLIDAY_POPUPS` |
 | Listing Exporter | `ORCA_ID_LISTING_EXPORTER` |
 | Local Model Library | `ORCA_ID_LOCAL_MODEL_LIBRARY` |
 | MagForge | `ORCA_ID_MAGFORGE` |
