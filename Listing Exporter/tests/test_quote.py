@@ -211,5 +211,53 @@ class PageWiring(unittest.TestCase):
         self.assertEqual(res.returncode, 0, res.stderr)
 
 
+class OrcaLeftOpenTest(unittest.TestCase):
+    """Orca names a project's temp folder once, by the day it was made (Model::get_backup_path), and keeps writing
+    slices there. Up to 1.3.0 only today's and yesterday's folders were read, so with Orca left open for
+    longer every slice was invisible until it was restarted (BoriSRT, 2026-12-25)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = os.path.join(self.tmp.name, "orcaslicer_model")
+        self.real = tempfile.gettempdir
+        tempfile.gettempdir = lambda: self.tmp.name
+
+    def tearDown(self):
+        tempfile.gettempdir = self.real
+        self.tmp.cleanup()
+
+    def session(self, days_ago, pid):
+        import datetime
+        d = datetime.date.today() - datetime.timedelta(days=days_ago)
+        day = f"{le._DAYS[d.weekday()]}_{le._MONTHS[d.month - 1]}_{d.day:02d}"
+        meta = os.path.join(self.root, day, f"10_00_00#{pid}#7", "Metadata")
+        os.makedirs(meta)
+        path = os.path.join(meta, f".{pid}.0.gcode")
+        with open(path, "w") as f:
+            f.write("G28\n")
+        return path
+
+    def test_BUG_slices_are_found_when_orca_has_been_open_for_days(self):
+        for days in (2, 5, 20):
+            with self.subTest(days=days):
+                path = self.session(days, os.getpid())
+                self.assertEqual(le.find_session_gcodes(), [path])
+                os.remove(path)
+
+    def test_BUG_another_windows_plate_is_not_offered_instead(self):
+        mine = self.session(5, os.getpid())
+        self.session(0, 999999)
+        self.assertEqual(le.find_session_gcodes(), [mine])
+
+    def test_old_sessions_of_other_windows_stay_hidden(self):
+        self.session(5, 999999)
+        self.assertEqual(le.find_session_gcodes(), [])
+
+    def test_todays_slice_still_comes_first(self):
+        self.session(5, os.getpid())
+        today = self.session(0, os.getpid())
+        self.assertEqual(le.find_session_gcodes(), [today])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

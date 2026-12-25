@@ -4,7 +4,7 @@
 
 | | |
 | :--- | :--- |
-| **Version** | 1.3.0 (not published yet) |
+| **Version** | 1.3.1 (not published yet; 1.3.0 is the published one) |
 | **Type** | Pages tab ("Listing Exporter") with three views: ✍️ Write, 🚀 Upload and 💲 Quote |
 | **File** | `Listing_Exporter_any_any.py` |
 | **Orca Cloud** | [Listing Exporter](https://cloud.orcaslicer.com/app/plugins/shared-plugins/56775fdc-ead0-45b8-84ab-c7bf9d11f8e8) (published 2026-11-29, rated Low risk) |
