@@ -4,7 +4,7 @@
 
 | | |
 | :--- | :--- |
-| **Version** | 1.8.0 (test build, not published yet) |
+| **Version** | 1.8.1 (test build, not published yet; 1.8.0 is the published one) |
 | **Type** | Pages tab ("Creality Cloud Workbench"). Folder and file keep the old name. |
 | **File** | `Workbench_for_Creality_Cloud_any_any.py` |
 | **Cloud calls** | See [CAPTURE.md](CAPTURE.md) |
