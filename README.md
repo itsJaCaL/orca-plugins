@@ -15,7 +15,7 @@ OrcaSlicer plugins by JaCaL (3D RoyaL Lab). Every plugin lives in its own folder
 | [Orca Mega Debugger](Orca%20Mega%20Debugger/README.md) | 1.3.0 | Pages tab + slicing pipeline | [Open](https://cloud.orcaslicer.com/app/plugins/shared-plugins/58199527-b821-47ba-abe8-401b34c98155) |
 | [MagForge](MagForge/README.md) | 1.2.0 | Pages tab + slicing pipeline | [Open](https://cloud.orcaslicer.com/app/plugins/shared-plugins/55759785-848b-4abe-8942-3d4d456f3f01) |
 | [Listing Exporter](Listing%20Exporter/README.md) | 1.3.1 | Pages tab | [Open](https://cloud.orcaslicer.com/app/plugins/shared-plugins/56775fdc-ead0-45b8-84ab-c7bf9d11f8e8) |
-| [Holiday Pop-ups](Holiday%20Pop-ups/README.md) | 1.0.0 | Script (no tab) | Not published yet |
+| [Holiday Pop-ups](Holiday%20Pop-ups/README.md) | 1.0.0 | Script (no tab) | [Open](https://cloud.orcaslicer.com/app/plugins/shared-plugins/5601bbc9-04cb-4a22-84bc-4c0c2a5bd0ce) |
 
 The easiest way to install is from Orca Cloud (links above). The repo can be ahead of Orca Cloud while a new version is being tested.
 

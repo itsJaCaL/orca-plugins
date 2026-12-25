@@ -7,6 +7,7 @@
 | **Version** | 1.0.0 |
 | **Type** | Script (no tab) |
 | **File** | `Holiday_Popups_any_any.py` |
+| **Orca Cloud** | [Plugin page](https://cloud.orcaslicer.com/app/plugins/shared-plugins/5601bbc9-04cb-4a22-84bc-4c0c2a5bd0ce), published 2026-12-25 |
 
 ## What it does
 - **Once a day at most:** at start-up, or at the first thing you do after midnight if OrcaSlicer stays open.
