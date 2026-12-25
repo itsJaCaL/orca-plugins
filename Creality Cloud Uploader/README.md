@@ -4,7 +4,7 @@
 
 | | |
 | :--- | :--- |
-| **Version** | 1.10.1 (test build, not published yet; 1.10.0 is the published one) |
+| **Version** | 1.10.1 |
 | **Type** | Pages tab ("Creality Cloud Uploader") + slicing pipeline step |
 | **File** | `creality_cloud_direct_uploader_any_any.py` |
 | **Orca Cloud** | [Plugin page](https://cloud.orcaslicer.com/app/plugins/shared-plugins/56485060-8704-482c-bc19-b7a6ab3368df) |
