@@ -6,9 +6,9 @@
 # name = "Creality Cloud Workbench"
 # description = "All your Creality Cloud printers in one OrcaSlicer tab: live status, CFS colours, printer files, history, controls, macro buttons and G-code. Unofficial, not affiliated with Creality."
 # author = "JaCaL"
-# version = "1.8.0"
+# version = "1.8.1"
 # ///
-"""Creality Cloud Workbench for OrcaSlicer (v1.8.0).
+"""Creality Cloud Workbench for OrcaSlicer (v1.8.1).
 
 One tab for every printer on your Creality Cloud account: live status, temperatures,
 progress and time left, CFS slot colours, the files stored on each printer, your print
@@ -51,7 +51,7 @@ try:
 except ImportError:
     orca = None
 
-VERSION = "1.8.0"
+VERSION = "1.8.1"
 
 
 # ==== 3D RoyaL Lab languages: start (copied from _shared/i18n_block.py by _shared/apply_i18n.py; keep identical) ====
@@ -1760,28 +1760,37 @@ SLICE_ROOT = os.path.join(tempfile.gettempdir(), "orcaslicer_model")
 MAX_FARM = 20
 
 
+SESSION_LOOKBACK_DAYS = 31
+
+
 def find_session_gcodes() -> list[str]:
-    """Sliced plates Orca wrote for this window today or yesterday, newest first."""
-    dirs = []
-    now = time.time()
-    for day in (now, now - 86400):
-        t = time.localtime(day)
-        folder = os.path.join(SLICE_ROOT, f"{_DAYS[t.tm_wday]}_{_MONTHS[t.tm_mon - 1]}_{t.tm_mday:02d}")
-        try:
-            dirs += [os.path.join(folder, n) for n in os.listdir(folder) if os.path.isdir(os.path.join(folder, n))]
-        except OSError:
-            pass
-    if not dirs:
-        return []
-    dirs.sort(key=os.path.getmtime, reverse=True)
+    """Sliced plates Orca wrote for this window, newest first."""
     # Each Orca window has its own session folder "HH_MM_SS#<process id>#N": prefer this window's.
     own_ids = {str(os.getpid())}
     try:
         own_ids.add(str(os.getppid()))
     except Exception:
         pass
-    own = [d for d in dirs if len(os.path.basename(d).split("#")) > 1 and os.path.basename(d).split("#")[1] in own_ids]
-    for session in own or dirs:
+    # The day in the path is when Orca made the folder, not when the plate was sliced: a window left open for
+    # days keeps writing to its first day's folder. So look back a month for this window's own folders, and
+    # only at today and yesterday for anyone else's.
+    own, others = [], []
+    now = time.localtime(time.time())
+    for back in range(SESSION_LOOKBACK_DAYS + 1):
+        t = time.localtime(time.mktime((now.tm_year, now.tm_mon, now.tm_mday - back, 12, 0, 0, 0, 0, -1)))
+        folder = os.path.join(SLICE_ROOT, f"{_DAYS[t.tm_wday]}_{_MONTHS[t.tm_mon - 1]}_{t.tm_mday:02d}")
+        try:
+            names = os.listdir(folder)
+        except OSError:
+            continue
+        for name in names:
+            path = os.path.join(folder, name)
+            parts = name.split("#")
+            is_own = len(parts) > 1 and parts[1] in own_ids
+            if (is_own or back <= 1) and os.path.isdir(path):
+                (own if is_own else others).append(path)
+    dirs = sorted(own or others, key=os.path.getmtime, reverse=True)
+    for session in dirs:
         found = []
         meta = os.path.join(session, "Metadata")
         for folder in (meta, session):

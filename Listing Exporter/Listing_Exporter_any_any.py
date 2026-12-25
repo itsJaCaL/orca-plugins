@@ -6,9 +6,9 @@
 # name = "Listing Exporter"
 # description = "Write your model listing from the sliced plate, post it to Thingiverse, and fill the upload forms on every other site."
 # author = "JaCaL"
-# version = "1.3.0"
+# version = "1.3.1"
 # ///
-"""Listing Exporter for OrcaSlicer (v1.3.0).
+"""Listing Exporter for OrcaSlicer (v1.3.1).
 
 Reads the sliced plate (preview picture, print time, filament, settings) and writes
 the title, summary, description, print settings and tags for each model site.
@@ -43,7 +43,7 @@ try:
 except ImportError:  # tests and the preview server run without OrcaSlicer
     orca = None
 
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 
 
 # ==== 3D RoyaL Lab languages: start (copied from _shared/i18n_block.py by _shared/apply_i18n.py; keep identical) ====
@@ -538,37 +538,37 @@ def orca_temp_root() -> str:
 
 
 # ---------------------------------------------------------------- finding sliced plates
+SESSION_LOOKBACK_DAYS = 31
+
+
 def find_session_gcodes() -> list[str]:
     """Orca writes each sliced plate to <temp>/orcaslicer_model/<Day_Mon_DD>/<session>/Metadata/.<pid>.<plate>.gcode."""
     base = orca_temp_root()
-    sessions = []
-    now = time.time()
-    for day in (now, now - 86400):
-        t = time.localtime(day)
+    # Each Orca window has its own session folder "HH_MM_SS#<process id>#N": prefer this window's.
+    own_ids = {str(os.getpid())}
+    try:
+        own_ids.add(str(os.getppid()))
+    except Exception:
+        pass
+    # The day in the path is when Orca made the folder, not when the plate was sliced: a window left open for
+    # days keeps writing to its first day's folder. So look back a month for this window's own folders, and
+    # only at today and yesterday for anyone else's.
+    own, others = [], []
+    now = time.localtime(time.time())
+    for back in range(SESSION_LOOKBACK_DAYS + 1):
+        t = time.localtime(time.mktime((now.tm_year, now.tm_mon, now.tm_mday - back, 12, 0, 0, 0, 0, -1)))
         folder = os.path.join(base, f"{_DAYS[t.tm_wday]}_{_MONTHS[t.tm_mon - 1]}_{t.tm_mday:02d}")
         try:
-            for name in os.listdir(folder):
-                p = os.path.join(folder, name)
-                if os.path.isdir(p):
-                    sessions.append(p)
+            names = os.listdir(folder)
         except OSError:
-            pass
-    if not sessions:
-        return []
-    sessions.sort(key=os.path.getmtime, reverse=True)
-
-    # With several Orca windows open, prefer this window's session folder ("HH_MM_SS#<pid>#N").
-    own_ids = set()
-    for fn in (os.getpid, getattr(os, "getppid", None)):
-        try:
-            if fn:
-                own_ids.add(str(fn()))
-        except Exception:
-            pass
-    own = [d for d in sessions if len(os.path.basename(d).split("#")) > 1 and os.path.basename(d).split("#")[1] in own_ids]
-    if own:
-        sessions = own
-
+            continue
+        for name in names:
+            path = os.path.join(folder, name)
+            parts = name.split("#")
+            is_own = len(parts) > 1 and parts[1] in own_ids
+            if (is_own or back <= 1) and os.path.isdir(path):
+                (own if is_own else others).append(path)
+    sessions = sorted(own or others, key=os.path.getmtime, reverse=True)
     for session in sessions:
         found = []
         meta = os.path.join(session, "Metadata")

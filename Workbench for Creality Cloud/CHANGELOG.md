@@ -3,6 +3,10 @@
 Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
 Paste the top entry into the Orca Cloud **Changelog** box when you publish.
 
+## 1.8.1 (not published yet)
+
+- **Fixed: sliced plates went missing until you restarted OrcaSlicer.** If OrcaSlicer (or the same project) stayed open for more than a day or two, 📤 Send to printers couldn't find your new slices, and only closing and reopening OrcaSlicer helped. The plugin only looked in today's and yesterday's folders, but OrcaSlicer keeps using the folder from the day it was opened. It now finds this window's slices however long it's been open (up to a month).
+
 ## 1.8.0 (published 2026-12-22 via GitHub)
 
 K1 cameras, a printers panel beside the slicer, camera zoom and snapshots, and preset sets.

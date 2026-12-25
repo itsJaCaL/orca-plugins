@@ -3,6 +3,10 @@
 Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
 Paste the top entry into the Orca Cloud **Changelog** box when you publish.
 
+## 1.3.1 (not published yet)
+
+- **Fixed: sliced plates went missing until you restarted OrcaSlicer.** If OrcaSlicer (or the same project) stayed open for more than a day or two, the plugin couldn't find your new slices, and only closing and reopening OrcaSlicer helped. The plugin only looked in today's and yesterday's folders, but OrcaSlicer keeps using the folder from the day it was opened. It now finds this window's slices however long it's been open (up to a month).
+
 ## 1.3.0 (published 2026-12-22 via GitHub)
 
 - **💲 Quote: price quotes from the sliced plate.** A third view next to Write and Upload works out what to charge. Print time, grams of each filament and the filament prices come straight from the plate and your OrcaSlicer filament presets (you can type your own price per kg). Add your machine's hourly rate, or let it work one out from the purchase price, lifetime hours, maintenance and power use. Then add labour per plate and per part, a failed-print allowance, filament waste, packaging, your target margin and how to round the price.

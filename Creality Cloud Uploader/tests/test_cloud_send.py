@@ -388,6 +388,26 @@ class SendTest(unittest.TestCase):
         self.run_workers()
         self.assertEqual(len(self.cloud.prints), 1)
 
+    def test_BUG_failing_to_prepare_the_plate_unlocks_the_buttons(self):
+        """Anything that failed between "upload started" and the upload itself left every button greyed out."""
+        def broken(*a):
+            raise OSError("disk full")
+        u._build_formatted_gcode_name = broken
+        self.press()
+        self.assertEqual(self.messages[-1]["type"], "upload_result")
+        self.assertIn("disk full", self.messages[-1]["error"])
+        u._build_formatted_gcode_name = lambda *a: "Cube.gcode"
+        self.assertTrue(self.send()["success"])
+
+    def test_BUG_cancel_with_nothing_running_unlocks_the_buttons(self):
+        self.page.on_message({"action": "cancel_upload"})
+        self.assertEqual([m["type"] for m in self.messages], ["upload_result"])
+
+    def test_cancel_while_running_leaves_the_buttons_locked(self):
+        self.press()
+        self.page.on_message({"action": "cancel_upload"})
+        self.assertEqual(self.messages[-1]["type"], "upload_progress")
+
     def test_can_send_again_after_the_first_finished(self):
         self.send()
         self.send()
@@ -595,6 +615,54 @@ class SendTest(unittest.TestCase):
         with contextlib.redirect_stdout(err), contextlib.redirect_stderr(err):
             self.workers.pop(0)()
         self.assertFalse(re.search("SECRET-TOKEN", err.getvalue()))
+
+
+class OrcaLeftOpenTest(unittest.TestCase):
+    """Orca names a project's temp folder once, by the day it was made (Model::get_backup_path), and keeps writing
+    slices there. Up to 1.10.0 only today's and yesterday's folders were read, so with Orca left open for
+    longer every slice was invisible until it was restarted (BoriSRT, 2026-12-25)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = os.path.join(self.tmp.name, "orcaslicer_model")
+        self.real = tempfile.gettempdir
+        tempfile.gettempdir = lambda: self.tmp.name
+
+    def tearDown(self):
+        tempfile.gettempdir = self.real
+        self.tmp.cleanup()
+
+    def session(self, days_ago, pid):
+        import datetime
+        d = datetime.date.today() - datetime.timedelta(days=days_ago)
+        day = f"{u._DAYS[d.weekday()]}_{u._MONTHS[d.month - 1]}_{d.day:02d}"
+        meta = os.path.join(self.root, day, f"10_00_00#{pid}#7", "Metadata")
+        os.makedirs(meta)
+        path = os.path.join(meta, f".{pid}.0.gcode")
+        with open(path, "w") as f:
+            f.write("G28\n")
+        return path
+
+    def test_BUG_slices_are_found_when_orca_has_been_open_for_days(self):
+        for days in (2, 5, 20):
+            with self.subTest(days=days):
+                path = self.session(days, os.getpid())
+                self.assertEqual(u.find_session_gcodes(), [path])
+                os.remove(path)
+
+    def test_BUG_another_windows_plate_is_not_offered_instead(self):
+        mine = self.session(5, os.getpid())
+        self.session(0, 999999)
+        self.assertEqual(u.find_session_gcodes(), [mine])
+
+    def test_old_sessions_of_other_windows_stay_hidden(self):
+        self.session(5, 999999)
+        self.assertEqual(u.find_session_gcodes(), [])
+
+    def test_todays_slice_still_comes_first(self):
+        self.session(5, os.getpid())
+        today = self.session(0, os.getpid())
+        self.assertEqual(u.find_session_gcodes(), [today])
 
 
 if __name__ == "__main__":

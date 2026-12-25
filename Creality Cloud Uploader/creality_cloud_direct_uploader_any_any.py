@@ -6,9 +6,9 @@
 # name = "Cloud Uploader for Creality"
 # description = "Upload sliced G-code to Creality Cloud and start prints on your Creality printers without leaving OrcaSlicer. Unofficial, not affiliated with Creality."
 # author = "JaCaL"
-# version = "1.10.0"
+# version = "1.10.1"
 # ///
-"""Cloud Uploader for Creality for OrcaSlicer (v1.10.0).
+"""Cloud Uploader for Creality for OrcaSlicer (v1.10.1).
 
 Signs in to Creality Cloud, finds your bound printers, names files from slicer
 metadata, uploads the finished (post-processed) G-code and starts the print.
@@ -394,27 +394,11 @@ def _scoped_temp_roots() -> list[str]:
     return [base, base + os.sep + "*"]
 
 
+SESSION_LOOKBACK_DAYS = 31
+
+
 def find_session_gcodes() -> list[str]:
     base = os.path.join(tempfile.gettempdir(), "orcaslicer_model")
-    candidate_session_dirs = []
-
-    now_time = time.time()
-    for day in (now_time, now_time - 86400):
-        t = time.localtime(day)
-        day_folder = os.path.join(base, f"{_DAYS[t.tm_wday]}_{_MONTHS[t.tm_mon - 1]}_{t.tm_mday:02d}")
-        if os.path.exists(day_folder):
-            try:
-                for s_name in os.listdir(day_folder):
-                    s_path = os.path.join(day_folder, s_name)
-                    if os.path.isdir(s_path):
-                        candidate_session_dirs.append(s_path)
-            except Exception:
-                pass
-
-    if not candidate_session_dirs:
-        return []
-
-    candidate_session_dirs.sort(key=os.path.getmtime, reverse=True)
 
     # Each Orca window has its own session folder named "HH_MM_SS#<process id>#N". With several
     # Orca windows open, use this window's folder so another window's plates don't show up.
@@ -425,10 +409,30 @@ def find_session_gcodes() -> list[str]:
                 own_ids.add(str(fn()))
         except Exception:
             pass
-    own = [d for d in candidate_session_dirs
-           if len(os.path.basename(d).split("#")) > 1 and os.path.basename(d).split("#")[1] in own_ids]
-    if own:
-        candidate_session_dirs = own
+
+    # The day in the path is when Orca made the folder, not when the plate was sliced: a window left open for
+    # days keeps writing to its first day's folder. So look back a month for this window's own folders, and
+    # only at today and yesterday for anyone else's.
+    own, others = [], []
+    now = time.localtime(time.time())
+    for back in range(SESSION_LOOKBACK_DAYS + 1):
+        t = time.localtime(time.mktime((now.tm_year, now.tm_mon, now.tm_mday - back, 12, 0, 0, 0, 0, -1)))
+        day_folder = os.path.join(base, f"{_DAYS[t.tm_wday]}_{_MONTHS[t.tm_mon - 1]}_{t.tm_mday:02d}")
+        try:
+            names = os.listdir(day_folder)
+        except OSError:
+            continue
+        for s_name in names:
+            s_path = os.path.join(day_folder, s_name)
+            parts = s_name.split("#")
+            is_own = len(parts) > 1 and parts[1] in own_ids
+            if (is_own or back <= 1) and os.path.isdir(s_path):
+                (own if is_own else others).append(s_path)
+
+    candidate_session_dirs = own or others
+    if not candidate_session_dirs:
+        return []
+    candidate_session_dirs.sort(key=os.path.getmtime, reverse=True)
 
     found = []
     for session_dir in candidate_session_dirs:
@@ -2447,7 +2451,7 @@ nav button.on,nav button.active,.cat-tab.on,.cat-tab.active,.tab.on,.tab.active{
 </style>
 <div class="wrap">
   <div class="head-row">
-    <h3 class="head-title">🚀 Cloud Uploader for Creality <span class="ver-pill">v1.10.0</span></h3>
+    <h3 class="head-title">🚀 Cloud Uploader for Creality <span class="ver-pill">v1.10.1</span></h3>
     <div style="display:flex;align-items:center;gap:8px;">
       <select id="LANG_SELECT" title="Language / Idioma" style="width:auto;flex:none;padding:3px 6px;font-size:12px;margin:0;">
         <option value="auto">🌐 Auto</option>
@@ -3945,6 +3949,11 @@ class CrealityCloudUploaderPage(orca.pages.PagesPluginCapabilityBase):
                 self.post_message({"type": "upload_result", "not_upload": True, "success": False, "error": str(e)})
 
         elif action == "cancel_upload":
+            if not getattr(self, "_uploading", False):
+                # The page thinks an upload is running but none is: give the buttons back.
+                self.post_message({"type": "upload_result", "success": True, "warning": True, "cancelled": True,
+                                   "headline": "Cancelled. Nothing was uploaded."})
+                return
             evt = getattr(self, "_upload_cancel", None)
             if evt is not None and not evt.is_set():
                 evt.set()
@@ -4038,9 +4047,15 @@ class CrealityCloudUploaderPage(orca.pages.PagesPluginCapabilityBase):
             except Exception:
                 active_target_gcode = last_gcode
 
-            file_name = _build_formatted_gcode_name(
-                active_target_gcode, filename_format_template,
-                _printer_label(cfg.get("PRINTER_PRESETS", ""), cfg["CXY_DEVICE_ID"], ""))
+            try:
+                file_name = _build_formatted_gcode_name(
+                    active_target_gcode, filename_format_template,
+                    _printer_label(cfg.get("PRINTER_PRESETS", ""), cfg["CXY_DEVICE_ID"], ""))
+            except Exception as e:
+                # The page has already locked its buttons, so it must always get a result.
+                log(f"[Cloud Uploader] Couldn't prepare the plate: {type(e).__name__}: {str(e)[:500]}")
+                self.post_message({"type": "upload_result", "success": False, "error": str(e)})
+                return
             page_instance = self
             cancel = self._upload_cancel
             stage = {"saved": False}  # True once the file is in the user's Cloud Files
@@ -4353,9 +4368,9 @@ class CrealityCloudUploaderPage(orca.pages.PagesPluginCapabilityBase):
             self._uploading = True
             try:
                 threading.Thread(target=worker_task, daemon=True).start()
-            except Exception:
+            except Exception as e:
                 self._uploading = False
-                raise
+                self.post_message({"type": "upload_result", "success": False, "error": str(e)})
 
 
 @orca.plugin

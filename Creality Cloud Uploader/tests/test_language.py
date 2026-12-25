@@ -202,7 +202,7 @@ class PageText(html.parser.HTMLParser):
 
 
 # Product names, version, codes and examples that are the same in both languages.
-SAME_IN_BOTH = {"🚀 Cloud Uploader for Creality", "v1.10.0", "?", "1", "2", "3", "🌐 Auto", "English", "Português",
+SAME_IN_BOTH = {"🚀 Cloud Uploader for Creality", "v1.10.1", "?", "1", "2", "3", "🌐 Auto", "English", "Português",
                 "Creality UID (", "Creality Token (", "model_user_id", "model_token", ")", ".",
                 "{input_filename_base}_{print_time}_{layer_height}mm_{filament_type}_{printer_model}.gcode"}
 

@@ -3,6 +3,11 @@
 Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
 Paste the top entry into the Orca Cloud **Changelog** box when you publish.
 
+## 1.10.1 (not published yet)
+
+- **Fixed: sliced plates went missing until you restarted OrcaSlicer.** If OrcaSlicer (or the same project) stayed open for more than a day or two, the plugin said "No active temp G-code found" or didn't list your new slices, and only closing and reopening OrcaSlicer helped. The plugin only looked in today's and yesterday's folders, but OrcaSlicer keeps using the folder from the day it was opened. It now finds this window's slices however long it's been open (up to a month). Thanks @BoriSRT.
+- **Fixed: buttons could stay greyed out.** If something went wrong while the plate was being prepared, the upload buttons stayed locked and Cancel did nothing. You now get the error and the buttons back.
+
 ## 1.10.0 (published 2026-12-22 via GitHub)
 
 - **📋 Add to Workbench queue.** A new button that saves the plate to your Creality Cloud files and lines it up in Creality Cloud Workbench's queue for the chosen printer. Nothing goes to the printer: start it from Workbench when the bed is clear. Needs Workbench 1.8.0 or newer.
