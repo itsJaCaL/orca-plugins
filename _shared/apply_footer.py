@@ -30,6 +30,8 @@ ITEMS = [
      "Write your model listing from the sliced plate, post it to Thingiverse and fill the forms on the other sites."),
     ("Workbench for Creality Cloud", "Creality Cloud Workbench", URL + "5f958c86-6a2e-4998-b31f-57b3d1ced411",
      "Every Creality Cloud printer in one tab: live status, controls, macros, CFS, printer files and history."),
+    ("Holiday Pop-ups", "Holiday Pop-ups", URL + "5601bbc9-04cb-4a22-84bc-4c0c2a5bd0ce",
+     "A small greeting on your country's holidays."),
     (None, "CrealityBridge", "https://github.com/itsJaCaL/crealitybridge",
      "Open-source bridge that connects any Klipper printer to Creality Cloud: app control, live video, "
      "Happy Hare gates as CFS slots and calibrate before printing."),

@@ -105,7 +105,8 @@ _SKIP_JS_BEFORE = re.compile(
     r"|\.style\.\w+\s*=\s*$|cssText\s*[+]?=\s*$|\.(className|id|type|name|value|src|href)\s*[+]?=\s*$|"
     r"\b(action|type|cmd|kind|key|id|mode|state|status_code|className|class|op|tab|view|sort)\s*[:=]=*\s*$|"
     r"(===?|!==?)\s*$|\bcase\s+$|\[\s*$|\.dataset\.\w+\s*=\s*$|\bin\s+$")
-_JS_BLOCK = re.compile(r"// ==== 3D RoyaL Lab languages: start.*?// ==== 3D RoyaL Lab languages: end ====", re.S)
+_JS_BLOCK = re.compile(r"// ==== 3D RoyaL Lab languages: start.*?// ==== 3D RoyaL Lab languages: end ====|"
+                       r"// ==== 3D RoyaL Lab more plugins: start.*?// ==== 3D RoyaL Lab more plugins: end ====", re.S)  # has its own Portuguese
 
 
 _JS_ESC = re.compile(r"\\(u\{[0-9A-Fa-f]+\}|u[0-9A-Fa-f]{4}|x[0-9A-Fa-f]{2}|.)", re.S)

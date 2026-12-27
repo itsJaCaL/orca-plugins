@@ -233,6 +233,8 @@ PT_BR = {
     "Country": "País",
     "Automatic": "Automático",
     "not found, pick yours": "não encontrado, escolha o seu",
+    "More plugins by JaCaL": "Mais plugins de JaCaL",
+    "Free on Orca Cloud. Search for them by name:": "Gratuitos na Orca Cloud. Procure pelo nome:",
     "Pop-up sent. It shows on the Prepare and Preview tabs.":
         "Aviso enviado. Ele aparece nas abas Preparar e Pré-visualizar.",
     "This OrcaSlicer version can't show pop-ups.": "Esta versão do OrcaSlicer não consegue mostrar avisos.",
@@ -1452,6 +1454,20 @@ p{margin:0 0 14px}select{font:inherit;max-width:100%;padding:5px;margin-left:8px
 </style></head><body>
 <p><label><input type="checkbox" id="on">__LABEL__</label></p>
 <label>__COUNTRY__<select id="country"></select></label>
+<!-- ==== 3D RoyaL Lab more plugins: start (made by _shared/apply_more_plugins.py; edit it there) ==== -->
+<details style="margin-top:18px"><summary style="cursor:pointer">🧩 __MORE__</summary>
+<p style="margin:8px 0">__MORE_WHERE__</p><ul style="margin:0">
+<li>Cloud Uploader for Creality</li>
+<li>Model Browser for Creality Cloud</li>
+<li>Profile Bridge for Creality Print</li>
+<li>Local Model Library</li>
+<li>Dynamic Flow Temp</li>
+<li>MagForge</li>
+<li>Orca Mega Debugger</li>
+<li>Listing Exporter</li>
+<li>Creality Cloud Workbench</li>
+</ul></details>
+<!-- ==== 3D RoyaL Lab more plugins: end ==== -->
 <script>
 const on = document.getElementById("on");
 const country = document.getElementById("country"), auto = "__AUTO__";
@@ -1474,7 +1490,9 @@ def config_page(lang: str) -> str:
     page = CONFIG_HTML
     for key, text in {"LANG": "pt-BR" if lang == "pt" else "en", "LABEL": tr("Show a pop-up on holidays", lang),
                       "COUNTRY": tr("Country", lang), "AUTOMATIC": tr("Automatic", lang), "AUTO": detect_country(),
-                      "MISSING": tr("not found, pick yours", lang), "CODES": " ".join(HOLIDAYS)}.items():
+                      "MISSING": tr("not found, pick yours", lang),
+                      "MORE_WHERE": tr("Free on Orca Cloud. Search for them by name:", lang),
+                      "MORE": tr("More plugins by JaCaL", lang), "CODES": " ".join(HOLIDAYS)}.items():
         page = page.replace(f"__{key}__", text)
     return page
 

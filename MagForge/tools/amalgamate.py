@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 import re
 
-ORDER = ["i18n", "assets", "meshio", "pocket", "solids", "clearance", "layers", "match", "library", "detect", "live",
+ORDER = ["i18n", "moreplugins", "assets", "meshio", "pocket", "solids", "clearance", "layers", "match", "library", "detect", "live",
          "plan", "patterns", "bom", "coupon", "gcode_post", "session", "plugin"]
 # Modules that keep state in globals they change with `global` (the shared language block): they go at the
 # top level of the file, as written, and a small stand-in object reads and writes those globals.

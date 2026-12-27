@@ -94,6 +94,12 @@ However many test builds it takes, the public sees `1.0.0` and then `1.0.1`. Bum
 - `python _shared\apply_i18n.py "<plugin folder>"` adds or updates both blocks. Safe to re-run. By hand, once: `<span id="rlLangBox"></span>` in the header, `if (rlI18nMessage(msg)) return;` first in `orca.onMessage`, `if i18n_on_message(self, data): return` first in `on_message`, and `i18n_page(...)` around the page HTML.
 - Each plugin's `tests\test_language.py` (using `_shared\i18n_check.py`) fails if a text on the page, in the page's code or in a message from the plugin has no Portuguese. `python _shared\i18n_check.py "<plugin folder>"` lists what is missing. `python _shared\i18n_preview.py "<plugin folder>"` writes `dev\lang_preview.html` to look at the page in a browser.
 
+**More plugins button:** every tab's header has a small 🧩 More plugins button. It lists the other plugins (English and Portuguese), and a click opens that plugin's Orca Cloud page in the web browser. `_shared\apply_more_plugins.py` holds the button and the short lines; names and links come from `ITEMS` in `_shared\apply_footer.py`.
+- `python _shared\apply_more_plugins.py` updates every plugin. Safe to re-run. After it, rebuild MagForge with `python MagForge\tools\build.py`.
+- A new plugin: add it to both lists, then by hand, once: `<span id="rlMoreBox"></span>` in the header and `if more_plugins_on_message(data): return` first in `on_message`.
+- Holiday Pop-ups has only a settings page, which Orca doesn't let open web pages, so it lists the names as text.
+- Written on 2026-12-28 without raising any version: each plugin's next release brings it out, so give it a line in that CHANGELOG entry.
+
 ## Orca Cloud description: what formatting works
 
 Tested in the Orca Cloud editor's Preview on 2026-11-20.

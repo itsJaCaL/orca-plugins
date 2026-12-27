@@ -24,7 +24,7 @@ try:
 except ImportError:  # tests
     orca = None
 
-from . import assets, gcode_post, i18n, live
+from . import assets, gcode_post, i18n, live, moreplugins
 from .session import Session, safe_call, VERSION, CommandError
 
 i18n.orca = orca
@@ -561,6 +561,8 @@ if orca is not None:
             try:
                 if isinstance(data, str) and '"rl_i18n"' in data:
                     data = json.loads(data)
+                if moreplugins.more_plugins_on_message(data):
+                    return
                 if i18n.i18n_on_message(self, data):
                     push_dock()  # the side panel follows the tab's language
                     return

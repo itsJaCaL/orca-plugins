@@ -56,6 +56,42 @@ except ImportError:  # lets the indexer be tested outside OrcaSlicer
 VERSION = "1.6.1"
 
 
+# ==== 3D RoyaL Lab more plugins: start (made by _shared/apply_more_plugins.py; edit it there) ====
+RL_MORE_URL = "https://cloud.orcaslicer.com/app/plugins/shared-plugins/"
+RL_MORE_IDS = (
+    "56485060-8704-482c-bc19-b7a6ab3368df",
+    "58125aac-0db4-4f11-891a-692891cb2708",
+    "52f6c3bb-a15e-40a9-9d78-bc07eaa9778f",
+    "5e8d3425-234e-488e-8a09-c62d048597db",
+    "55759785-848b-4abe-8942-3d4d456f3f01",
+    "58199527-b821-47ba-abe8-401b34c98155",
+    "56775fdc-ead0-45b8-84ab-c7bf9d11f8e8",
+    "5f958c86-6a2e-4998-b31f-57b3d1ced411",
+    "5601bbc9-04cb-4a22-84bc-4c0c2a5bd0ce",
+)
+
+
+def more_plugins_on_message(data) -> bool:
+    """Call at the top of the page's on_message. True when the message was the More plugins list's own.
+    Opens only the pages above, in the web browser."""
+    if isinstance(data, str) and '"rl_more"' in data:
+        try:
+            import json as _json
+            data = _json.loads(data)
+        except ValueError:
+            return False
+    if not isinstance(data, dict) or "rl_more" not in data:
+        return False
+    if data["rl_more"] in RL_MORE_IDS:
+        try:
+            import webbrowser as _browser
+            _browser.open_new_tab(RL_MORE_URL + data["rl_more"])
+        except Exception:
+            pass
+    return True
+# ==== 3D RoyaL Lab more plugins: end ====
+
+
 # ==== 3D RoyaL Lab languages: start (copied from _shared/i18n_block.py by _shared/apply_i18n.py; keep identical) ====
 # English is written in the code. PT_BR (each plugin's own table, just below this block) holds Portuguese
 # (Brazil): English line -> Portuguese line, where "{name}" stands for a part that changes (a number, a file
@@ -3270,6 +3306,7 @@ nav button.on,nav button.active,.cat-tab.on,.cat-tab.active,.tab.on,.tab.active{
     </select>
     <div class="spacer"></div>
     <button class="btn primary" id="loadSel" disabled>Add selected to plate</button>
+    <span id="rlMoreBox" class="rl-more-short"></span>
     <span id="rlLangBox"></span>
     <button class="icon-btn" id="openSettings" title="Settings">&#9881; Settings</button>
   </div>
@@ -3963,6 +4000,95 @@ orca.onMessage(msg=>{
 renderChips(); updateNav(); updateSel();
 send({action:"ready"});
 </script>
+<script>
+// ==== 3D RoyaL Lab more plugins: start (made by _shared/apply_more_plugins.py; edit it there) ====
+// The button in <span id="rlMoreBox">. The page sends only a plugin id; the plugin's Python opens its page.
+(function () {
+    const LIST = [
+        ["56485060-8704-482c-bc19-b7a6ab3368df", "Cloud Uploader for Creality", "Send sliced G-code to Creality Cloud and start the print.", "Envie o G-code fatiado para a Creality Cloud e inicie a impressão."],
+        ["58125aac-0db4-4f11-891a-692891cb2708", "Model Browser for Creality Cloud", "Search Creality Cloud and put models on your plate.", "Pesquise na Creality Cloud e coloque modelos na placa."],
+        ["52f6c3bb-a15e-40a9-9d78-bc07eaa9778f", "Profile Bridge for Creality Print", "Bring your Creality Print profiles into OrcaSlicer.", "Traga seus perfis do Creality Print para o OrcaSlicer."],
+        ["5e8d3425-234e-488e-8a09-c62d048597db", "Dynamic Flow Temp", "Nozzle temperature that follows your flow.", "Temperatura do bico que acompanha o fluxo."],
+        ["55759785-848b-4abe-8942-3d4d456f3f01", "MagForge", "Find magnet holes, match magnets and add the pauses.", "Encontre furos para ímãs, escolha os ímãs e adicione as pausas."],
+        ["58199527-b821-47ba-abe8-401b34c98155", "Orca Mega Debugger", "Tools for people who write OrcaSlicer plugins.", "Ferramentas para quem cria plugins do OrcaSlicer."],
+        ["56775fdc-ead0-45b8-84ab-c7bf9d11f8e8", "Listing Exporter", "Write your model listing from the sliced plate.", "Escreva o anúncio do modelo a partir da placa fatiada."],
+        ["5f958c86-6a2e-4998-b31f-57b3d1ced411", "Creality Cloud Workbench", "All your Creality Cloud printers in one tab.", "Todas as suas impressoras da Creality Cloud em uma aba."],
+        ["5601bbc9-04cb-4a22-84bc-4c0c2a5bd0ce", "Holiday Pop-ups", "A small greeting on your country’s holidays.", "Uma pequena saudação nos feriados do seu país."]
+    ];
+    const box = document.getElementById("rlMoreBox");
+    if (!box) return;
+    const pt = () => /^pt/i.test(document.documentElement.lang || "");
+    const make = (tag, cls, text) => {
+        const e = document.createElement(tag);
+        e.className = cls;
+        if (text) e.textContent = text;
+        return e;
+    };
+    const style = make("style", "");
+    style.textContent = `
+html #rlMoreBox button.rl-more-open{flex:none;width:auto;margin:0;padding:3px 8px;border:1px solid transparent !important;border-radius:8px;background:transparent !important;color:var(--rl-muted) !important;font:600 12px/1.4 var(--rl-font);white-space:nowrap;cursor:pointer;box-shadow:none}
+html #rlMoreBox button.rl-more-open:hover{color:var(--rl-fg) !important;border-color:var(--rl-border) !important;filter:none}
+html #rlMoreBox.rl-more-icon .rl-more-word{display:none}
+@media (max-width:1500px){html #rlMoreBox.rl-more-short .rl-more-word{display:none}}
+html .rl-more-bg{position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;background:var(--rl-overlay)}
+html .rl-more-win{box-sizing:border-box;width:min(520px,94vw);max-height:88vh;overflow:auto;padding:16px;border:1px solid var(--rl-border-strong);border-radius:12px;background:var(--rl-panel);color:var(--rl-fg);font:13px/1.4 var(--rl-font);text-align:left}
+html .rl-more-head{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:15px;font-weight:700}
+html .rl-more-note{margin:0 0 10px;color:var(--rl-muted);font-size:12px}
+html .rl-more-win button{box-sizing:border-box;flex:none;margin:0;border:1px solid var(--rl-border);border-radius:8px;background:var(--rl-card);color:var(--rl-fg);font:13px/1.4 var(--rl-font);cursor:pointer;box-shadow:none}
+html .rl-more-win button:hover{border-color:var(--rl-accent);filter:none}
+html .rl-more-win button.rl-more-x{margin-left:auto;padding:2px 9px}
+html .rl-more-win button.rl-more-item{display:block;width:100%;margin-top:6px;padding:8px 11px;text-align:left;white-space:normal}
+html .rl-more-item b{display:block;color:var(--rl-accent-text)}
+html .rl-more-item span{color:var(--rl-muted);font-size:12px}`;
+    document.head.append(style);
+    const open = make("button", "rl-more-open");
+    open.type = "button";
+    let bg = null;
+    const close = () => { if (bg) { bg.remove(); bg = null; open.focus(); } };
+    const show = () => {
+        close();
+        const p = pt();
+        bg = make("div", "rl-more-bg");
+        const win = make("div", "rl-more-win"), head = make("div", "rl-more-head");
+        const x = make("button", "rl-more-x", "✕");
+        bg.setAttribute("translate", "no");
+        win.setAttribute("role", "dialog");
+        win.setAttribute("aria-modal", "true");
+        win.setAttribute("aria-label", p ? "Mais plugins" : "More plugins");
+        x.type = "button";
+        x.setAttribute("aria-label", p ? "Fechar" : "Close");
+        x.onclick = close;
+        head.append(make("span", "", p ? "🧩 Mais plugins de JaCaL" : "🧩 More plugins by JaCaL"), x);
+        win.append(head, make("p", "rl-more-note", p ? "Gratuitos na Orca Cloud. Abrem no seu navegador."
+                                                      : "Free on Orca Cloud. They open in your web browser."));
+        for (const [id, name, en, br] of LIST) {
+            const b = make("button", "rl-more-item");
+            b.type = "button";
+            b.append(make("b", "", name), make("span", "", p ? br : en));
+            b.onclick = () => orca.postMessage({rl_more: id});
+            win.append(b);
+        }
+        bg.append(win);
+        bg.onclick = e => { if (e.target === bg) close(); };
+        document.body.append(bg);
+        x.focus();
+    };
+    open.onclick = show;
+    document.addEventListener("keydown", e => { if (bg && e.key === "Escape") { e.stopPropagation(); close(); } }, true);
+    const label = () => {
+        const word = pt() ? "Mais plugins" : "More plugins";
+        open.replaceChildren("🧩", make("span", "rl-more-word", " " + word));
+        open.title = word + (pt() ? ": outros plugins gratuitos de JaCaL" : ": other free plugins by JaCaL");
+        open.setAttribute("aria-label", word);
+        if (bg) show();
+    };
+    box.setAttribute("translate", "no");
+    box.append(open);
+    label();
+    new MutationObserver(label).observe(document.documentElement, {attributes: true, attributeFilter: ["lang"]});
+})();
+// ==== 3D RoyaL Lab more plugins: end ====
+</script>
 </body>
 </html>
 """
@@ -3993,6 +4119,8 @@ if orca is not None:
             return i18n_page(PAGE_HTML.replace("__VERSION__", VERSION))
 
         def on_message(self, data):
+            if more_plugins_on_message(data):
+                return
             if isinstance(data, dict) and i18n_on_message(self, data):
                 return
             App.get().handle(self, data)
