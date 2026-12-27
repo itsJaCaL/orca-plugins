@@ -3,6 +3,10 @@
 Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
 Paste the top entry into the Orca Cloud **Changelog** box when you publish.
 
+## 1.3.2 (not yet published)
+
+- **Button words are back in light mode.** On some computers, buttons such as Refresh, Copy summary, New quote and Cancel were blank in OrcaSlicer's light theme (white words on a white button).
+
 ## 1.3.1 (published 2026-12-25 via GitHub)
 
 - **Fixed: sliced plates went missing until you restarted OrcaSlicer.** If OrcaSlicer (or the same project) stayed open for more than a day or two, the plugin couldn't find your new slices, and only closing and reopening OrcaSlicer helped. The plugin only looked in today's and yesterday's folders, but OrcaSlicer keeps using the folder from the day it was opened. It now finds this window's slices however long it's been open (up to a month).

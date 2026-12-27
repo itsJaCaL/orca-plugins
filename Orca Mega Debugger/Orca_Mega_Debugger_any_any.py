@@ -6,9 +6,9 @@
 # name = "Orca Mega Debugger"
 # description = "Plugin developer toolkit: explore the orca API, watch events and slicing steps, see plugin output, errors and Orca's log."
 # author = "JaCaL"
-# version = "1.3.0"
+# version = "1.3.1"
 # ///
-"""Orca Mega Debugger for OrcaSlicer (v1.3.0).
+"""Orca Mega Debugger for OrcaSlicer (v1.3.1).
 
 A developer toolkit for writing OrcaSlicer plugins: API explorer, live state,
 lifecycle event feed, slicing-pipeline probe, captured plugin output and
@@ -37,7 +37,7 @@ try:
 except ImportError:  # lets the toolkit be tested outside OrcaSlicer
     orca = None
 
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 PLUGIN_NAME = "Orca Mega Debugger"
 
 TAB_ICON_SVG = """<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 1024 1024"><rect width="1024" height="1024" rx="224" fill="#1a1d21"/><path d="M370 520H250M654 520H774" stroke="#19b3a3" stroke-width="62" stroke-linecap="round"/><path d="M370 620H232M654 620H792" stroke="#19b3a3" stroke-width="62" stroke-linecap="round"/><path d="M370 720H250M654 720H774" stroke="#19b3a3" stroke-width="62" stroke-linecap="round"/><path d="M440 300L380 220M584 300L644 220" stroke="#19b3a3" stroke-width="62" stroke-linecap="round"/><ellipse cx="512" cy="620" rx="150" ry="200" fill="#19b3a3"/><circle cx="512" cy="380" r="92" fill="#7ff0dc"/><path d="M512 450V810" stroke="#00796b" stroke-width="43.4"/><path d="M420 560h184M430 680h164" stroke="#00796b" stroke-width="31.0" stroke-linecap="round" opacity="0.7"/></svg>"""
@@ -942,7 +942,9 @@ PAGE_HTML = r"""<!doctype html>
 }
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:13px/1.45 var(--rl-font)}
-button,input,select,textarea{font:inherit;color:inherit}
+/* "html" makes these win over Orca's own plugin defaults (button{color:white}), which can load after this
+   sheet and left white words on white buttons in light mode. Classes like .btn.primary still win over these. */
+html button,html input,html select,html textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 .app{display:flex;flex-direction:column;height:100vh;overflow:hidden}
 .top{display:flex;align-items:center;gap:12px;padding:9px 16px;background:var(--panel);border-bottom:1px solid var(--border)}

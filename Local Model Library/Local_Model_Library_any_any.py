@@ -6,9 +6,9 @@
 # name = "Local Model Library"
 # description = "Browse every 3D model on your PC by folder and put it on the OrcaSlicer build plate in one click."
 # author = "JaCaL"
-# version = "1.6.0"
+# version = "1.6.1"
 # ///
-"""Local Model Library for OrcaSlicer (v1.6.0).
+"""Local Model Library for OrcaSlicer (v1.6.1).
 
 A full-tab browser for the 3D model files already on your computer.
 
@@ -53,7 +53,7 @@ except ImportError:  # lets the indexer be tested outside OrcaSlicer
     orca = None
 
 
-VERSION = "1.6.0"
+VERSION = "1.6.1"
 
 
 # ==== 3D RoyaL Lab languages: start (copied from _shared/i18n_block.py by _shared/apply_i18n.py; keep identical) ====
@@ -3001,7 +3001,9 @@ PAGE_HTML = r"""<!doctype html>
 }
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--rl-canvas);color:var(--fg);font:13px/1.45 var(--rl-font)}
-button,input,select,textarea{font:inherit;color:inherit}
+/* "html" makes these win over Orca's own plugin defaults (button{color:white}), which can load after this
+   sheet and left white words on white buttons in light mode. Classes like .btn.primary still win over these. */
+html button,html input,html select,html textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 .app{display:flex;flex-direction:column;height:100vh;overflow:hidden}
 

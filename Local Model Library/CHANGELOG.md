@@ -3,6 +3,10 @@
 Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
 Paste the top entry into the Orca Cloud **Changelog** box when you publish.
 
+## 1.6.1 (not yet published)
+
+- **Button words are back in light mode.** On some computers, buttons such as Add, Browse, Full rescan, Cancel and Add to plate were blank in OrcaSlicer's light theme (white words on a white button). Thanks @Tolzi_Woodwork for the pictures.
+
 ## 1.6.0 (published 2026-12-22 via GitHub)
 
 - **Em português.** The tab, its settings window and its messages are now in Portuguese (Brazil) as well as English. The plugin picks the language by itself from OrcaSlicer's or your computer's language. To choose it yourself, use the new language box next to Settings (Auto, English or Português). Technical names like G-code stay as they are. Thanks @lenonmoreschi for asking.

@@ -4,7 +4,7 @@
 
 | | |
 | :--- | :--- |
-| **Version** | 1.6.0 |
+| **Version** | 1.6.1 |
 | **Type** | Pages tab ("Model Library") |
 | **File** | `Local_Model_Library_any_any.py` |
 | **Orca Cloud** | [Plugin page](https://cloud.orcaslicer.com/app/plugins/shared-plugins/547349b5-7598-40ba-80dc-bc7ed65e0aad), published 2026-11-20, review: Low risk |

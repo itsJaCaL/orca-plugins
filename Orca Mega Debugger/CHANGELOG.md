@@ -3,6 +3,10 @@
 Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
 Paste the top entry into the Orca Cloud **Changelog** box when you publish.
 
+## 1.3.1 (not yet published)
+
+- **Button words are back in light mode.** On some computers, buttons such as Refresh, Search, Pause and Clear were blank in OrcaSlicer's light theme (white words on a white button).
+
 ## 1.3.0 (published 2026-12-12, Orca Cloud review: Low risk)
 
 - 📄 **Export API docs now covers everything.** It walks the whole `orca` module and writes every module and class it finds, with signatures, full docs and enum values, plus a contents list at the top. Before, it only covered printer agents and preset editing, so newer parts such as `orca.host.Plater`, `orca.host.Model` (`current_plate_index`) and `orca.LifecycleEventContext` were missing. Anything Orca adds in later versions shows up by itself.

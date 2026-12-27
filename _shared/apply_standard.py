@@ -36,16 +36,16 @@ PLUGINS = [
          summary="Reads the sliced G-code, works out the volumetric flow of every move and adds\n"
                  "M104 temperature changes ahead of time (with lookahead, peak hold and a\n"
                  "first-layer bypass). Runs automatically on export / print."),
-    dict(folder="Local Model Library", name="Local Model Library", version="1.6.0", kind="Pages tab",
+    dict(folder="Local Model Library", name="Local Model Library", version="1.6.1", kind="Pages tab",
          description="Browse every 3D model on your PC by folder and put it on the OrcaSlicer build plate in one click.",
          summary=None),  # keeps its existing, longer docstring body
-    dict(folder="Orca Mega Debugger", name="Orca Mega Debugger", version="1.3.0", kind="Pages tab + slicing pipeline probe",
+    dict(folder="Orca Mega Debugger", name="Orca Mega Debugger", version="1.3.1", kind="Pages tab + slicing pipeline probe",
          description="Plugin developer toolkit: explore the orca API, watch events and slicing steps, see plugin output, errors and Orca's log.",
          summary="A developer toolkit for writing OrcaSlicer plugins: API explorer, live state,\n"
                  "lifecycle event feed, slicing-pipeline probe, captured plugin output and\n"
                  "crashes, Orca's log (permission blocks), a Python console, a bridge timing\n"
                  "test and a one-click Markdown debug report."),
-    dict(folder="Listing Exporter", name="Listing Exporter", version="1.3.0", kind="Pages tab",
+    dict(folder="Listing Exporter", name="Listing Exporter", version="1.3.2", kind="Pages tab",
          description="Write your model listing from the sliced plate, post it to Thingiverse, and fill the upload forms on every other site.",
          summary="Reads the sliced plate (preview picture, print time, filament, settings) and writes\n"
                  "the title, summary, description, print settings and tags for each model site.\n"

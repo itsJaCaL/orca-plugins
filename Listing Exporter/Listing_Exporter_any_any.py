@@ -6,9 +6,9 @@
 # name = "Listing Exporter"
 # description = "Write your model listing from the sliced plate, post it to Thingiverse, and fill the upload forms on every other site."
 # author = "JaCaL"
-# version = "1.3.1"
+# version = "1.3.2"
 # ///
-"""Listing Exporter for OrcaSlicer (v1.3.1).
+"""Listing Exporter for OrcaSlicer (v1.3.2).
 
 Reads the sliced plate (preview picture, print time, filament, settings) and writes
 the title, summary, description, print settings and tags for each model site.
@@ -43,7 +43,7 @@ try:
 except ImportError:  # tests and the preview server run without OrcaSlicer
     orca = None
 
-VERSION = "1.3.1"
+VERSION = "1.3.2"
 
 
 # ==== 3D RoyaL Lab languages: start (copied from _shared/i18n_block.py by _shared/apply_i18n.py; keep identical) ====
@@ -2260,7 +2260,9 @@ html:root[data-orca-theme="light"]{
 }
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--rl-canvas);color:var(--fg);font:13px/1.45 var(--rl-font)}
-button,input,select,textarea{font:inherit;color:inherit}
+/* "html" makes these win over Orca's own plugin defaults (button{color:white}), which can load after this
+   sheet and left white words on white buttons in light mode. Classes like .btn.primary still win over these. */
+html button,html input,html select,html textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 button:disabled{opacity:.5;cursor:default}
 .app{display:flex;flex-direction:column;height:100vh;overflow:hidden}
