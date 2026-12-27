@@ -3,7 +3,7 @@
 Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
 Paste the top entry into the Orca Cloud **Changelog** box when you publish.
 
-## 1.3.2 (not yet published)
+## 1.3.2 (published 2026-12-28 via GitHub)
 
 - **Button words are back in light mode.** On some computers, buttons such as Refresh, Copy summary, New quote and Cancel were blank in OrcaSlicer's light theme (white words on a white button).
 
