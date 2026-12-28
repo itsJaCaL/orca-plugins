@@ -3,6 +3,12 @@
 Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
 Paste the top entry into the Orca Cloud **Changelog** box when you publish.
 
+## 1.3.3 (not yet published)
+
+- **Fixed: quotes and saved listings could end up in the Windows temp folder.** If OrcaSlicer hadn't signed you in yet when the plugin loaded, everything you saved in that session went to a temp folder, where a clean-up could delete it. The plugin now always uses its own OrcaSlicer data folder.
+- **Your older files are brought across.** The first time this version loads, it copies any quotes and listings it finds in the temp folder into its own folder. OrcaSlicer asks once to let it read the old folder. Nothing is deleted or replaced.
+- 🧩 **More plugins** button: opens a list of my other free plugins.
+
 ## 1.3.2 (published 2026-12-28 via GitHub)
 
 - **Button words are back in light mode.** On some computers, buttons such as Refresh, Copy summary, New quote and Cancel were blank in OrcaSlicer's light theme (white words on a white button).

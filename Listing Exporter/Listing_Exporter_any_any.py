@@ -6,9 +6,9 @@
 # name = "Listing Exporter"
 # description = "Write your model listing from the sliced plate, post it to Thingiverse, and fill the upload forms on every other site."
 # author = "JaCaL"
-# version = "1.3.2"
+# version = "1.3.3"
 # ///
-"""Listing Exporter for OrcaSlicer (v1.3.2).
+"""Listing Exporter for OrcaSlicer (v1.3.3).
 
 Reads the sliced plate (preview picture, print time, filament, settings) and writes
 the title, summary, description, print settings and tags for each model site.
@@ -43,7 +43,7 @@ try:
 except ImportError:  # tests and the preview server run without OrcaSlicer
     orca = None
 
-VERSION = "1.3.2"
+VERSION = "1.3.3"
 
 
 # ==== 3D RoyaL Lab more plugins: start (made by _shared/apply_more_plugins.py; edit it there) ====
@@ -550,6 +550,30 @@ _MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct",
 
 # ---------------------------------------------------------------- storage
 _STORAGE = None
+MOVED_NOTE = "copied_from_temp.txt"
+
+
+def temp_storage() -> Path:
+    """Where versions up to 1.3.2 could end up saving (Windows may clean this folder)."""
+    return Path(tempfile.gettempdir()) / "listing_exporter"
+
+
+def _guess_orca_storage():
+    """Where Orca keeps this plugin's data, worked out from the install folder:
+    orca_plugins/Listing_Exporter_any_any.py/<file>  -> plugin_data/Listing_Exporter_any_any
+    orca_plugins/_subscribed/<user>/<plugin>/<file> -> plugin_data/_subscribed/<user>/<plugin>
+    orca.host.plugin.storage() refuses while Orca starts up and isn't signed in yet."""
+    try:
+        here = Path(__file__).resolve()
+    except NameError:
+        return None
+    for parent in here.parents:
+        if parent.name == "orca_plugins":
+            parts = list(here.parent.relative_to(parent).parts)
+            if parts and parts[-1].lower().endswith(".py"):
+                parts[-1] = parts[-1][:-3]
+            return parent.joinpath("plugin_data", *parts) if parts else None
+    return None
 
 
 def storage_dir(create=True):
@@ -560,13 +584,54 @@ def storage_dir(create=True):
         try:
             path = Path(orca.host.plugin.storage())
         except Exception:
-            path = None
+            path = _guess_orca_storage()
     if path is None:
-        path = Path(os.environ.get("LISTING_EXPORTER_STORAGE") or (Path(tempfile.gettempdir()) / "listing_exporter"))
+        path = Path(os.environ.get("LISTING_EXPORTER_STORAGE") or temp_storage())
     _STORAGE = path
     if create:
         path.mkdir(parents=True, exist_ok=True)
     return path
+
+
+def has_temp_files() -> bool:
+    """True while saved quotes or listings from an older version still need copying out of the temp folder."""
+    old, new = temp_storage(), storage_dir(create=False)
+    return old != new and not (new / MOVED_NOTE).exists() and any((old / d).is_dir() for d in ("quotes", "listings"))
+
+
+def copy_temp_files() -> int:
+    """Copy quotes and listings saved in the temp folder into the plugin's own folder, once. Never replaces
+    or deletes a file: a different file with the same name is kept beside it. Returns how many were copied."""
+    if not has_temp_files():
+        return 0
+    old, new, count = temp_storage(), storage_dir(), 0
+
+    def stop(err):
+        raise err   # os.walk skips folders it can't read; that must not count as done
+
+    for sub in ("quotes", "listings"):
+        if not (old / sub).is_dir():
+            continue
+        for folder, dirs, names in os.walk(old / sub, onerror=stop):
+            if "upload these" in dirs:   # made again each time by "Show files to drag in"
+                dirs.remove("upload these")
+            for name in names:
+                src = Path(folder) / name
+                blob = src.read_bytes()
+                dst = new / src.relative_to(old)
+                n = 1
+                while dst.exists() and dst.read_bytes() != blob:
+                    n += 1
+                    dst = new / src.relative_to(old).with_name(f"{src.stem} ({n}){src.suffix}")
+                if dst.exists():
+                    continue
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                part = dst.with_name(dst.name + ".part")   # so a half-written copy never looks finished
+                part.write_bytes(blob)
+                os.replace(part, dst)
+                count += 1
+    (new / MOVED_NOTE).write_text(f"{count} file(s) copied from {old}\n", encoding="utf-8")
+    return count
 
 
 def orca_temp_root() -> str:
@@ -3612,6 +3677,14 @@ if orca is not None:
             super().__init__(*a, **kw)
             self._ctl = ListingController(self)
 
+        def on_load(self):
+            try:
+                count = copy_temp_files()
+                if count:
+                    print(f"[Listing Exporter] Copied {count} saved file(s) out of the temp folder to {storage_dir()}")
+            except Exception as exc:   # the old files are untouched, so it tries again next time Orca starts
+                print(f"[Listing Exporter] Couldn't copy the files saved in the temp folder: {exc}")
+
         def get_name(self):
             return "Listing Exporter"
 
@@ -3647,6 +3720,8 @@ if orca is not None:
                      "network_http": [TV_API, TV_WEB], "network_socket": ["127.0.0.1", "localhost"]}
             try:  # the plugin only writes inside its own plugin_data folder
                 perms["fs_readwrite"] = [str(storage_dir(create=False))]
+                if has_temp_files():   # only asked for until the old files are copied
+                    perms["fs_read"] += [str(temp_storage()), str(temp_storage()) + os.sep + "*"]
             except Exception:
                 pass
             if os.name == "nt":

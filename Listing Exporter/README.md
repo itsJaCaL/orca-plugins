@@ -4,7 +4,7 @@
 
 | | |
 | :--- | :--- |
-| **Version** | 1.3.2 |
+| **Version** | 1.3.3 |
 | **Type** | Pages tab ("Listing Exporter") with three views: ✍️ Write, 🚀 Upload and 💲 Quote |
 | **File** | `Listing_Exporter_any_any.py` |
 | **Orca Cloud** | [Listing Exporter](https://cloud.orcaslicer.com/app/plugins/shared-plugins/56775fdc-ead0-45b8-84ab-c7bf9d11f8e8) (published 2026-11-29, rated Low risk) |
@@ -95,6 +95,7 @@ Plugins → arrow next to Install plugin → **Install local plugin** → pick t
 | :--- | :--- |
 | `fs_read`: `<temp>\orcaslicer_model` and `<temp>\orcaslicer_model\*` | Read the sliced plates' G-code. Declared with `\*` since 1.1.1, so the plates are covered by the one approval at load. |
 | `fs_readwrite`: its own plugin data folder | Tab icon, saved listings, your picked files |
+| `fs_read`: `<temp>\listing_exporter` (once, only if it holds quotes or listings) | Copies files that versions up to 1.3.2 saved there into the plugin's own data folder |
 | `process`: `explorer.exe` (`open` / `xdg-open`) | **Show in folder** |
 | `threading` | Uploads and the sign-in listener run in the background |
 | `network_http`: `api.thingiverse.com`, `www.thingiverse.com` | Thingiverse sign-in and uploads. The storage server Thingiverse hands out per file is approved the first time it's used. |
@@ -107,6 +108,7 @@ Plugins → arrow next to Install plugin → **Install local plugin** → pick t
 | `DESCRIPTION.md` | Ready for the Orca Cloud description box (starts with a plain-English note on what it can do on your PC) |
 | `CHANGELOG.md` | Version history |
 | `tests/test_quote.py` | Quote sums, rounding, quote numbers and revisions, the PDF file, reading time/grams/prices from a plate (`python tests/test_quote.py`) |
+| `tests/test_storage.py` | Where files are saved, and copying old ones out of the temp folder (`python tests/test_storage.py`) |
 | `tests/test_language.py` | Checks every text on the tab has Portuguese and English is unchanged (`python tests/test_language.py`) |
 | `branding/` | Orange logo and tab icon (from `_shared\make_logos.py`) |
 | `dev/make_preview.py` | Builds `dev/preview.html`: the real page with real plates and a stand-in `orca`. Open `preview.html#upload` or `#review` to land on those screens |
