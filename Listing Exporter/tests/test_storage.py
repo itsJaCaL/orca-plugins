@@ -1,4 +1,4 @@
-"""Where files are saved, 1.3.4: never the temp folder inside OrcaSlicer, and old files are copied out of it.
+"""Where files are saved, 1.3.3: never the temp folder inside OrcaSlicer, and old files are copied out of it.
 No OrcaSlicer needed: a stand-in `orca` refuses storage() the way Orca does before it has signed in.
 
 Run:  python tests/test_storage.py
