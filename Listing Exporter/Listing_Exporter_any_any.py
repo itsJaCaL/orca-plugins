@@ -6,9 +6,9 @@
 # name = "Listing Exporter"
 # description = "Write your model listing from the sliced plate, post it to Thingiverse, and fill the upload forms on every other site."
 # author = "JaCaL"
-# version = "1.3.3"
+# version = "1.3.4"
 # ///
-"""Listing Exporter for OrcaSlicer (v1.3.3).
+"""Listing Exporter for OrcaSlicer (v1.3.4).
 
 Reads the sliced plate (preview picture, print time, filament, settings) and writes
 the title, summary, description, print settings and tags for each model site.
@@ -43,7 +43,7 @@ try:
 except ImportError:  # tests and the preview server run without OrcaSlicer
     orca = None
 
-VERSION = "1.3.3"
+VERSION = "1.3.4"
 
 
 # ==== 3D RoyaL Lab more plugins: start (made by _shared/apply_more_plugins.py; edit it there) ====
@@ -347,6 +347,7 @@ PT_BR = {
     "Slice a plate in OrcaSlicer first.": "Fatie uma placa no OrcaSlicer primeiro.",
     "That picture couldn't be read.": "Não foi possível ler essa imagem.",
     "Saved {number} as a PDF.": "{number} salvo como PDF.",
+    "Saved as {number}. {old} was kept.": "Salvo como {number}. {old} foi mantido.",
     "Show it": "Mostrar",
     "no JPEG frame header": "a imagem JPEG está incompleta",
     "not a JPEG": "não é um JPEG",
@@ -1113,6 +1114,10 @@ def pdf_from_jpeg(jpeg: bytes) -> bytes:
     return bytes(out)
 
 
+def quote_exists(label: str) -> bool:
+    return (storage_dir(create=False) / "quotes" / f"{label}.pdf").exists()
+
+
 def save_quote(label: str, jpeg_data_url: str, summary: str) -> str:
     """Write <storage>/quotes/<label>.pdf (and the copy-summary text beside it). Returns the PDF's path."""
     m = re.match(r"data:image/jpeg;base64,(.+)", jpeg_data_url or "", re.S)
@@ -1676,7 +1681,10 @@ class ListingController:
             elif action == "quote_revision":
                 cur = self.config().get("quote_cur")
                 if isinstance(cur, dict) and cur.get("n"):
-                    self.save(quote_cur={"n": int(cur["n"]), "rev": int(cur.get("rev") or 0) + 1})
+                    n, rev = int(cur["n"]), int(cur.get("rev") or 0) + 1
+                    while quote_exists(quote_label(n, rev)):
+                        rev += 1
+                    self.save(quote_cur={"n": n, "rev": rev})
                 else:
                     self.send({"type": "toast", "text": "Save this quote as a PDF first, then make a revision of it."})
                 self.quote(data)
@@ -1744,7 +1752,10 @@ class ListingController:
         cur = cfg.get("quote_cur")
         if isinstance(cur, dict) and cur.get("n"):
             return int(cur["n"]), int(cur.get("rev") or 0), True
-        return int(cfg.get("quote_last") or 0) + 1, 0, False
+        n = int(cfg.get("quote_last") or 0) + 1
+        while quote_exists(quote_label(n)):   # saved before the settings were reset, or copied from the temp folder
+            n += 1
+        return n, 0, False
 
     def quote(self, data):
         inputs = quote_inputs(data.get("inputs") if "inputs" in data else self.config().get("quote"))
@@ -1760,9 +1771,16 @@ class ListingController:
         label = quote_label(n, rev)
         if data.get("number") and data.get("number") != label:
             raise ValueError("The quote number changed. Press Save PDF again.")
+        key = str(data.get("key") or "")[:1000]
+        if saved and quote_exists(label) and (self.config().get("quote_cur") or {}).get("key") != key:
+            # Another job, customer or day: never replace the saved quote. The number is drawn in the picture,
+            # so the page draws it again with the next number and sends it back.
+            self.save(quote_cur=None)
+            self.send({"type": "quote_renumber", "number": quote_label(self.quote_number()[0]), "old": label})
+            return
         path = save_quote(label, data.get("jpeg") or "", data.get("summary") or "")
-        if not saved:
-            self.save(quote_last=n, quote_cur={"n": n, "rev": 0})
+        self.save(quote_last=max(n, int(self.config().get("quote_last") or 0)),
+                  quote_cur={"n": n, "rev": rev, "key": key})
         self.send({"type": "quote_saved", "path": path, "number": label})
 
     # -- plates
@@ -3321,7 +3339,7 @@ function esc(s){ return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","
 const Q_KEYS = ["rate","purchase","life_hours","maintenance","watts","kwh_price","labour_plate","labour_part",
   "failure_pct","waste_pct","packaging","margin_pct","rounding","currency","business","details","customer","notes",
   "valid_days","show_breakdown"];
-let QUOTE = null, QNUM = "", QSAVED = false, QFILLED = false, QFIL_FOR = "", QLOGO = "", qTimer = null;
+let QUOTE = null, QNUM = "", QKEPT = "", QSAVED = false, QFILLED = false, QFIL_FOR = "", QLOGO = "", qTimer = null;
 
 function qLocale(){ return LANG === "pt" ? "pt-BR" : undefined; }
 function money(x){
@@ -3471,10 +3489,16 @@ async function qDraw(){
   wrapText(ctx, foot, M, c.height - M, W - 2 * M, 30);
   return c.toDataURL("image/jpeg", 0.9);
 }
+// What makes it the same quote: the day, customer, item and slice. Prices and notes can change and be saved again.
+function qKey(){
+  const r = QUOTE, now = new Date();
+  return JSON.stringify([[now.getFullYear(), now.getMonth() + 1, now.getDate()].join("-"), $("q_customer").value.trim(),
+    qTitle(), r.hours, r.parts, r.filaments.map(f => [f.type, f.colour, f.grams])]);
+}
 async function qSavePdf(){
   if (!PLATE || !QUOTE) return toast("Slice a plate in OrcaSlicer first.", true);
   $("qPdf").disabled = true;
-  try { send({action:"quote_pdf", number: QNUM, jpeg: await qDraw(), summary: qSummary()}); }
+  try { send({action:"quote_pdf", number: QNUM, key: qKey(), jpeg: await qDraw(), summary: qSummary()}); }
   finally { setTimeout(() => $("qPdf").disabled = false, 800); }
 }
 function qPickLogo(file){
@@ -3494,7 +3518,7 @@ function qSetLogo(src){ QLOGO = src || ""; $("qLogo").src = QLOGO; $("qLogo").st
 document.querySelectorAll("#quoteView .q").forEach(e => e.addEventListener(e.tagName === "SELECT" || e.type === "checkbox" ? "change" : "input", () => qAsk()));
 ["qModeTyped","qModeWorked"].forEach(id => $(id).addEventListener("change", () => { qShowMode(); qAsk(); }));
 $("q_currency").addEventListener("input", qRender);
-$("qPdf").onclick = qSavePdf;
+$("qPdf").onclick = () => { QKEPT = ""; qSavePdf(); };
 $("qCopy").onclick = () => QUOTE && PLATE ? copyText(qSummary()) : toast("Slice a plate in OrcaSlicer first.", true);
 $("qRev").onclick = () => send({action:"quote_revision", path: PLATE ? PLATE.path : "", inputs: qInputs()});
 $("qNew").onclick = () => send({action:"quote_new", path: PLATE ? PLATE.path : "", inputs: qInputs()});
@@ -3563,12 +3587,15 @@ orca.onMessage(msg => {
   } else if (msg.type === "quote") {
     if (!QFILLED && msg.inputs) qFill(msg.inputs);
     QUOTE = msg.result; QNUM = msg.number; QSAVED = msg.saved; qRender();
+  } else if (msg.type === "quote_renumber") {
+    QNUM = msg.number; QSAVED = false; QKEPT = msg.old; qRender(); qSavePdf();
   } else if (msg.type === "quote_saved") {
+    const said = QKEPT ? L("Saved as {number}. {old} was kept.", {number: msg.number, old: QKEPT}) : L("Saved {number} as a PDF.", {number: msg.number});
     QNUM = msg.number; QSAVED = true; qRender();
     $("qSaved").innerHTML = "";
-    $("qSaved").append(el("span", "", L("Saved {number} as a PDF.", {number: msg.number}) + " "),
+    $("qSaved").append(el("span", "", said + " "),
       Object.assign(el("a", "", T("Show it")), {href: "#", onclick: e => { e.preventDefault(); send({action:"reveal", path: msg.path}); }}));
-    toast(L("Saved {number} as a PDF.", {number: msg.number}));
+    toast(said);
   } else if (msg.type === "error") {
     toast(msg.error, true);
   }

@@ -4,7 +4,7 @@
 
 | | |
 | :--- | :--- |
-| **Version** | 1.3.3 |
+| **Version** | 1.3.4 |
 | **Type** | Pages tab ("Listing Exporter") with three views: ✍️ Write, 🚀 Upload and 💲 Quote |
 | **File** | `Listing_Exporter_any_any.py` |
 | **Orca Cloud** | [Listing Exporter](https://cloud.orcaslicer.com/app/plugins/shared-plugins/56775fdc-ead0-45b8-84ab-c7bf9d11f8e8) (published 2026-11-29, rated Low risk) |
@@ -72,7 +72,7 @@ Works out a price for printing the loaded plate and saves it as a PDF quote.
 | The rest | Labour per plate and per part, failed prints %, filament waste %, packaging, target margin, rounding |
 
 Sums: machine = hours × rate; filament waste = filament × waste %; failed prints = (machine + filament + waste + labour) × failure %; cost = all of that + packaging; price = cost ÷ (1 − margin %), rounded **up** to the chosen step. The margin is a share of the price and is capped at 95%.
-Quote numbers: the first PDF saved takes the next number (Q-0001…), **New revision** adds -R1, -R2…, **New quote** starts the next number. The PDF is a picture the page draws on a canvas, wrapped in a one-page PDF by the plugin (no PDF library). It goes to `plugin_data\quotes\Q-0001.pdf`, with the copy-summary text beside it as `Q-0001.txt`. The quote settings, business details and logo are saved with the plugin's settings.
+Quote numbers: the first PDF saved takes the next number (Q-0001…), **New revision** adds -R1, -R2…, **New quote** starts the next number. Save PDF only replaces a saved quote when the day, customer, item and slice are the same; otherwise it takes the next free number by itself. The PDF is a picture the page draws on a canvas, wrapped in a one-page PDF by the plugin (no PDF library). It goes to `plugin_data\quotes\Q-0001.pdf`, with the copy-summary text beside it as `Q-0001.txt`. The quote settings, business details and logo are saved with the plugin's settings.
 
 ## Why only Thingiverse posts automatically (checked 2026-11-29)
 | Site | Finding |

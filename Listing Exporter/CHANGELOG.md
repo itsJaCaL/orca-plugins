@@ -3,8 +3,9 @@
 Versions: `X.0.0` public release · `x.Y.0` feature · `x.x.Z` fix · `0.x.x` internal testing.
 Paste the top entry into the Orca Cloud **Changelog** box when you publish.
 
-## 1.3.3 (not yet published)
+## 1.3.4 (not yet published)
 
+- **Fixed: Save PDF could replace an older quote.** It kept using the last quote's number until you pressed New quote. A different customer, item, slice or day now gets the next number by itself, and the older quote stays. Changing the price or notes on the same quote still updates it.
 - **Fixed: quotes and saved listings could end up in the Windows temp folder.** If OrcaSlicer hadn't signed you in yet when the plugin loaded, everything you saved in that session went to a temp folder, where a clean-up could delete it. The plugin now always uses its own OrcaSlicer data folder.
 - **Your older files are brought across.** The first time this version loads, it copies any quotes and listings it finds in the temp folder into its own folder. OrcaSlicer asks once to let it read the old folder. Nothing is deleted or replaced.
 - 🧩 **More plugins** button: opens a list of my other free plugins.

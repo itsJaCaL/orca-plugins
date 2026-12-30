@@ -133,10 +133,11 @@ class NumbersAndPdf(unittest.TestCase):
     def last(self, kind):
         return [m for m in self.page.sent if m.get("type") == kind][-1]
 
-    def save_pdf(self, number):
+    def save_pdf(self, number, key=""):
         jpeg = "data:image/jpeg;base64," + base64.b64encode(tiny_jpeg()).decode()
-        self.ctl.handle({"action": "quote_pdf", "number": number, "jpeg": jpeg, "summary": "Quote " + number})
-        return self.last("quote_saved")
+        self.ctl.handle({"action": "quote_pdf", "number": number, "key": key, "jpeg": jpeg,
+                         "summary": "Quote " + number + key})
+        return self.page.sent[-1]
 
     def test_numbers_revisions_and_files(self):
         self.ctl.handle({"action": "quote", "path": "", "inputs": {"rate": "2"}})
@@ -154,6 +155,41 @@ class NumbersAndPdf(unittest.TestCase):
         self.save_pdf("Q-0002")
         self.assertEqual(sorted(os.listdir(os.path.join(self.folder, "quotes"))),
                          ["Q-0001-R1.pdf", "Q-0001-R1.txt", "Q-0001.pdf", "Q-0001.txt", "Q-0002.pdf", "Q-0002.txt"])
+
+    def text(self, label):
+        with open(os.path.join(self.folder, "quotes", label + ".txt"), encoding="utf-8") as f:
+            return f.read()
+
+    def test_BUG_another_job_never_replaces_a_saved_quote(self):
+        self.save_pdf("Q-0001", "badge")
+        asked = self.save_pdf("Q-0001", "cube")
+        self.assertEqual((asked["type"], asked["number"], asked["old"]), ("quote_renumber", "Q-0002", "Q-0001"))
+        self.assertEqual(self.save_pdf("Q-0002", "cube")["type"], "quote_saved")
+        self.assertEqual((self.text("Q-0001"), self.text("Q-0002")), ("Quote Q-0001badge", "Quote Q-0002cube"))
+
+    def test_BUG_quote_saved_by_an_older_version_is_kept(self):
+        self.save_pdf("Q-0001", "badge")
+        self.page.cfg = json.dumps({"quote_last": 1, "quote_cur": {"n": 1, "rev": 0}})   # what 1.3.2 saved
+        self.assertEqual(self.save_pdf("Q-0001", "cube")["type"], "quote_renumber")
+        self.assertEqual(self.text("Q-0001"), "Quote Q-0001badge")
+
+    def test_BUG_new_numbers_skip_files_already_there(self):
+        self.save_pdf("Q-0001", "badge")
+        self.page.cfg = "{}"                                                            # settings reset
+        self.ctl.handle({"action": "quote", "path": ""})
+        self.assertEqual(self.last("quote")["number"], "Q-0002")
+
+    def test_same_quote_saves_again_under_its_number(self):
+        self.save_pdf("Q-0001", "cube")
+        self.assertEqual(self.save_pdf("Q-0001", "cube")["type"], "quote_saved")
+        self.assertEqual(len(os.listdir(os.path.join(self.folder, "quotes"))), 2)
+
+    def test_revision_can_change_the_job_and_never_replaces(self):
+        self.save_pdf("Q-0001", "cube")
+        self.ctl.handle({"action": "quote_revision", "path": ""})
+        self.assertEqual(self.save_pdf("Q-0001-R1", "cube red")["type"], "quote_saved")
+        self.assertEqual(self.save_pdf("Q-0001-R1", "badge")["number"], "Q-0002")
+        self.assertEqual(self.text("Q-0001-R1"), "Quote Q-0001-R1cube red")
 
     def test_revision_needs_a_saved_quote(self):
         self.ctl.handle({"action": "quote_revision", "path": ""})
